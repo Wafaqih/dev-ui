@@ -1,4 +1,8 @@
-import { getDummyAuthToken } from '@/src/utils/dummySession';
+import {
+  ApiError,
+  buildSessionHeaders,
+  notifyUnauthorizedSession,
+} from '@/src/utils/apiClient';
 import {
   PLAN_DEFINITIONS,
   type PaidPlanTier,
@@ -56,12 +60,10 @@ export const DEFAULT_STARTER_ENTITLEMENT: UserEntitlement = {
 };
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
-  const token = getDummyAuthToken();
-  return {
-    Authorization: `Bearer ${token}`,
+  return buildSessionHeaders({
     Accept: 'application/json',
     'Content-Type': 'application/json',
-  };
+  });
 }
 
 async function parseApiJson<T>(
@@ -116,16 +118,22 @@ export async function fetchMyEntitlement(
       : '';
   const response = await fetch(`/api/billing/me${query}`, {
     method: 'GET',
-    credentials: 'same-origin',
+    credentials: 'include',
     headers,
   });
 
-  const payload = await parseApiJson<Partial<UserEntitlement> & { error?: string }>(
-    response,
-    'Gagal memuat status paket.',
-  );
+  const payload = await parseApiJson<
+    Partial<UserEntitlement> & { error?: string; code?: string }
+  >(response, 'Gagal memuat status paket.');
   if (!response.ok || typeof payload.effectiveTier !== 'string') {
-    throw new Error(payload.error || 'Gagal memuat status paket.');
+    if (response.status === 401) {
+      notifyUnauthorizedSession();
+    }
+    throw new ApiError(
+      response.status,
+      payload.error || 'Gagal memuat status paket.',
+      payload.code || (response.status === 401 ? 'UNAUTHENTICATED' : 'API_ERROR'),
+    );
   }
   return payload as UserEntitlement;
 }
@@ -136,7 +144,7 @@ export async function checkAndIncrementFormQuotaOnServer(
   const headers = await getAuthHeaders();
   const response = await fetch('/api/billing/forms/check-and-increment', {
     method: 'POST',
-    credentials: 'same-origin',
+    credentials: 'include',
     headers,
     body: JSON.stringify({
       existingForms:
@@ -177,7 +185,7 @@ export async function createQrisCheckout(
   const headers = await getAuthHeaders();
   const response = await fetch('/api/billing/checkout', {
     method: 'POST',
-    credentials: 'same-origin',
+    credentials: 'include',
     headers,
     body: JSON.stringify({
       planTier,
@@ -185,12 +193,15 @@ export async function createQrisCheckout(
     }),
   });
 
-  const payload = await parseApiJson<Partial<BillingTransaction> & { error?: string }>(
-    response,
-    'Gagal membuat pembayaran QRIS.',
-  );
+  const payload = await parseApiJson<
+    Partial<BillingTransaction> & { error?: string; code?: string }
+  >(response, 'Gagal membuat pembayaran QRIS.');
   if (!response.ok) {
-    throw new Error(payload.error || 'Gagal membuat pembayaran QRIS.');
+    throw new ApiError(
+      response.status,
+      payload.error || 'Gagal membuat pembayaran QRIS.',
+      payload.code || 'API_ERROR',
+    );
   }
   if (!isValidTransactionPayload(payload)) {
     throw new Error(
@@ -210,7 +221,7 @@ export async function checkTransactionStatus(idOrRef: string): Promise<{
     `/api/billing/status/${encodeURIComponent(idOrRef)}`,
     {
       method: 'GET',
-      credentials: 'same-origin',
+      credentials: 'include',
       headers,
     },
   );
@@ -268,7 +279,7 @@ export async function fetchAdminStorageStatus(): Promise<AdminStorageStatus> {
   const headers = await getAuthHeaders();
   const response = await fetch('/api/admin/storage-status', {
     method: 'GET',
-    credentials: 'same-origin',
+    credentials: 'include',
     headers,
   });
   const payload = await parseApiJson<{ status?: AdminStorageStatus; error?: string }>(
@@ -288,7 +299,7 @@ export async function triggerAdminStorageCheck(): Promise<{
   const headers = await getAuthHeaders();
   const response = await fetch('/api/admin/storage-status/check', {
     method: 'POST',
-    credentials: 'same-origin',
+    credentials: 'include',
     headers,
   });
   const payload = await parseApiJson<{

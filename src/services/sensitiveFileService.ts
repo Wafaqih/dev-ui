@@ -1,6 +1,10 @@
-import { getDummyAuthToken } from '@/src/utils/dummySession';
 import type { UploadedFileAnswer } from '@/src/types/form';
-import { ApiError, apiFetch, notifyTopic } from '@/src/utils/apiClient';
+import {
+  ApiError,
+  apiFetch,
+  buildSessionHeaders,
+  notifyTopic,
+} from '@/src/utils/apiClient';
 
 export interface VaultUnlockSession {
   unlockToken: string;
@@ -49,22 +53,21 @@ export async function uploadSensitiveSubmissionFile(
   questionId: string,
   file: File,
 ): Promise<UploadedFileAnswer> {
-  const token = getDummyAuthToken();
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 45000);
 
   try {
     const response = await fetch('/api/sensitive-files/upload', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
+      credentials: 'include',
+      headers: buildSessionHeaders({
         'Content-Type': 'application/octet-stream',
         'X-Form-Id': formId,
         'X-Submission-Id': submissionId,
         'X-Question-Id': questionId,
         'X-File-Name': encodeURIComponent(file.name),
         'X-File-Content-Type': file.type || 'application/octet-stream',
-      },
+      }),
       body: file,
       cache: 'no-store',
       signal: controller.signal,
@@ -174,7 +177,6 @@ export async function fetchDecryptedSensitiveFileBlob(
     );
   }
 
-  const token = getDummyAuthToken();
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 30000);
 
@@ -183,11 +185,11 @@ export async function fetchDecryptedSensitiveFileBlob(
       `/api/forms/${encodeURIComponent(formId)}/sensitive-files/access`,
       {
         method: 'POST',
-        headers: {
+        credentials: 'include',
+        headers: buildSessionHeaders({
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
           'X-Vault-Unlock-Token': session.unlockToken,
-        },
+        }),
         body: JSON.stringify(input),
         cache: 'no-store',
         signal: controller.signal,

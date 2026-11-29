@@ -1,4 +1,3 @@
-import { getDummyAuthToken } from '@/src/utils/dummySession';
 import type {
   FormQuestion,
   FormSummary,
@@ -22,6 +21,7 @@ import { hydrateTimestamps } from '@/src/types/timestamp';
 import {
   ApiError,
   apiFetch,
+  buildSessionHeaders,
   isPermissionDeniedError,
   notifyTopic,
 } from '@/src/utils/apiClient';
@@ -214,14 +214,13 @@ async function getCloudinaryUploadConfig(
   questionId: string,
   file: File,
 ): Promise<CloudinarySignResponse> {
-  const idToken = getDummyAuthToken();
   const signRes = await withTimeout(
     fetch('/api/cloudinary/sign', {
       method: 'POST',
-      headers: {
+      credentials: 'include',
+      headers: buildSessionHeaders({
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
+      }),
       body: JSON.stringify({
         formId,
         submissionId,

@@ -30,6 +30,7 @@ import {
 } from './src/middleware/auth.ts';
 import { createAppRoutes } from './src/routes/appRoutes.ts';
 import { isAppHttpError, isSafeId, isTransientDbError } from './src/db/errors.ts';
+import { assertAccountSecuredDb } from './src/db/usersAndTeams.ts';
 import { getUploadQuestionForFormUploadDb } from './src/db/formsAndSubmissions.ts';
 import { db } from './src/db/index.ts';
 import { takeItemLists, forms, liveSheetShares, teamInvites } from './src/db/schema.ts';
@@ -769,15 +770,6 @@ async function startServer(): Promise<void> {
       }
 
       const planTier: PaidPlanTier = rawTier;
-      const apiKey = getPaymenkuApiKey();
-      if (!apiKey) {
-        res.status(503).json({
-          error:
-            'Pembayaran QRIS Paymenku belum dikonfigurasi. Atur PAYMENKU_API_KEY pada Secrets environment.',
-        });
-        return;
-      }
-
       const planDef = PLAN_DEFINITIONS[planTier];
       const amount = planDef.promoPriceIdr;
       const durationDays = planDef.durationDays ?? 30;
@@ -787,6 +779,15 @@ async function startServer(): Promise<void> {
         .toUpperCase()}`;
 
       try {
+        await assertAccountSecuredDb(uid);
+        const apiKey = getPaymenkuApiKey();
+        if (!apiKey) {
+          res.status(503).json({
+            error:
+              'Pembayaran QRIS Paymenku belum dikonfigurasi. Atur PAYMENKU_API_KEY pada Secrets environment.',
+          });
+          return;
+        }
         const sub = await getOrCreateSubscription(uid, email);
         if (sub.isPermanentAgency || isPermanentAgencyEmail(sub.email)) {
           res.status(400).json({
@@ -916,6 +917,10 @@ async function startServer(): Promise<void> {
 
         res.json(serializeTransaction(updated));
       } catch (error) {
+        if (isAppHttpError(error)) {
+          res.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
         if (isTransientDbError(error)) {
           console.warn(
             'Transient DB error in POST /api/billing/checkout:',

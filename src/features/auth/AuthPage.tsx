@@ -1,70 +1,269 @@
-import { Check, Loader2, UserCheck } from 'lucide-react';
-import { DUMMY_ACCOUNTS } from '@/src/config/dummyAccounts';
+import { useState, type FormEvent } from 'react';
+import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuth } from '@/src/features/auth/AuthContext';
+import {
+  normalizeUsernamePreview,
+  USER_NAME_MAX_LENGTH,
+  USER_NAME_MIN_LENGTH,
+} from '@/src/utils/validation';
 
 interface AuthFormCardProps {
   reason?: string | null;
+  initialMode?: 'register' | 'login';
   className?: string;
 }
 
-export function AuthFormCard({ reason, className = '' }: AuthFormCardProps) {
-  const { profile, authBusy, switchDummyAccount, closeAuthPrompt } = useAuth();
+function GoogleLogoIcon() {
+  return (
+    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  );
+}
 
-  const handleSelectDummy = async (uid: string) => {
-    await switchDummyAccount(uid);
-    closeAuthPrompt();
+export function AuthFormCard({
+  reason,
+  initialMode = 'register',
+  className = '',
+}: AuthFormCardProps) {
+  const {
+    authBusy,
+    authError,
+    clearAuthError,
+    instantRegister,
+    loginWithPassword,
+    loginWithGoogle,
+  } = useAuth();
+
+  const [mode, setMode] = useState<'register' | 'login'>(initialMode);
+  const [displayName, setDisplayName] = useState('');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const previewUsername = normalizeUsernamePreview(displayName);
+
+  const handleSwitchMode = (nextMode: 'register' | 'login') => {
+    clearAuthError();
+    setMode(nextMode);
+  };
+
+  const handleInstantRegister = async (e: FormEvent) => {
+    e.preventDefault();
+    if (authBusy) return;
+    await instantRegister(displayName);
+  };
+
+  const handlePasswordLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    if (authBusy) return;
+    await loginWithPassword(identifier, password);
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (authBusy) return;
+    await loginWithGoogle();
   };
 
   return (
-    <div className={`bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5 ${className}`}>
+    <div
+      className={`bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5 ${className}`}
+    >
       <div>
         <h2 className="text-lg font-semibold text-slate-900">
-          Pilih Akun Dummy
+          {mode === 'register' ? 'Daftar Cepat' : 'Masuk ke Forbiz'}
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          {reason || 'Aplikasi berjalan tanpa autentikasi. Pilih akun dummy di bawah untuk mengakses seluruh fitur.'}
+          {reason ||
+            (mode === 'register'
+              ? 'Cukup masukkan nama tampilan untuk langsung mulai menggunakan Forbiz.'
+              : 'Masuk dengan username atau email dan password Anda.')}
         </p>
       </div>
 
-      <div className="space-y-2.5">
-        {DUMMY_ACCOUNTS.map((acc) => {
-          const isActive = profile?.uid === acc.uid;
-          return (
+      {authError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700"
+        >
+          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+          <span>{authError}</span>
+        </div>
+      )}
+
+      {mode === 'register' ? (
+        <form onSubmit={(e) => void handleInstantRegister(e)} className="space-y-4">
+          <div>
+            <label
+              htmlFor="auth-display-name"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
+            >
+              Nama Tampilan
+            </label>
+            <input
+              id="auth-display-name"
+              type="text"
+              required
+              autoFocus
+              disabled={authBusy}
+              minLength={USER_NAME_MIN_LENGTH}
+              maxLength={USER_NAME_MAX_LENGTH}
+              value={displayName}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                if (authError) clearAuthError();
+              }}
+              placeholder="Contoh: Budi Santoso"
+              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600 disabled:bg-slate-50"
+            />
+            {previewUsername && (
+              <p className="mt-1.5 text-xs text-slate-500">
+                Username akun:{' '}
+                <span className="font-mono text-slate-700">@{previewUsername}</span>
+              </p>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={authBusy}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+          >
+            {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+            Mulai Sekarang
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={(e) => void handlePasswordLogin(e)} className="space-y-4">
+          <div>
+            <label
+              htmlFor="auth-login-identifier"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
+            >
+              Username atau Email
+            </label>
+            <input
+              id="auth-login-identifier"
+              type="text"
+              required
+              autoFocus
+              autoComplete="username"
+              disabled={authBusy}
+              value={identifier}
+              onChange={(e) => {
+                setIdentifier(e.target.value);
+                if (authError) clearAuthError();
+              }}
+              placeholder="username atau email@contoh.com"
+              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600 disabled:bg-slate-50"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="auth-login-password"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
+            >
+              Password
+            </label>
+            <div className="relative">
+              <input
+                id="auth-login-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                disabled={authBusy}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (authError) clearAuthError();
+                }}
+                placeholder="Masukkan password akun"
+                className="w-full pr-10 px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600 disabled:bg-slate-50"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={authBusy}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+          >
+            {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+            Masuk
+          </button>
+        </form>
+      )}
+
+      <div className="relative flex items-center py-1">
+        <div className="flex-grow border-t border-slate-200" />
+        <span className="px-3 text-xs text-slate-400 shrink-0">atau</span>
+        <div className="flex-grow border-t border-slate-200" />
+      </div>
+
+      <button
+        type="button"
+        disabled={authBusy}
+        onClick={() => void handleGoogleSignIn()}
+        className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+      >
+        <GoogleLogoIcon />
+        <span>Masuk dengan Google</span>
+      </button>
+
+      <div className="pt-1 text-center text-sm text-slate-600">
+        {mode === 'register' ? (
+          <>
+            Sudah punya akun?{' '}
             <button
-              key={acc.uid}
               type="button"
               disabled={authBusy}
-              onClick={() => void handleSelectDummy(acc.uid)}
-              className={`w-full text-left p-3.5 rounded-xl border transition-colors cursor-pointer flex items-start justify-between gap-3 ${
-                isActive
-                  ? 'border-brand-500 bg-brand-50/50'
-                  : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
-              }`}
+              onClick={() => handleSwitchMode('login')}
+              className="font-semibold text-brand-600 hover:text-brand-700 cursor-pointer"
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-semibold text-slate-900">
-                    {acc.name}
-                  </span>
-                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                    {acc.roleLabel}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5">{acc.email}</p>
-                <p className="text-xs text-slate-600 mt-1">{acc.description}</p>
-              </div>
-              <span className="shrink-0 mt-0.5">
-                {authBusy ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
-                ) : isActive ? (
-                  <Check className="w-4 h-4 text-brand-600" />
-                ) : (
-                  <UserCheck className="w-4 h-4 text-slate-400" />
-                )}
-              </span>
+              Masuk
             </button>
-          );
-        })}
+          </>
+        ) : (
+          <>
+            Belum punya akun?{' '}
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={() => handleSwitchMode('register')}
+              className="font-semibold text-brand-600 hover:text-brand-700 cursor-pointer"
+            >
+              Daftar cepat
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -87,7 +286,8 @@ export function AuthPage({ subtitle }: AuthPageProps = {}) {
             />
           </div>
           <p className="mt-1.5 text-sm text-slate-600">
-            {subtitle ?? 'Solusi digital untuk menyederhanakan pengelolaan pekerjaan, koordinasi tim, pengumpulan data, dan pelaporan.'}
+            {subtitle ??
+              'Solusi digital untuk menyederhanakan pengelolaan pekerjaan, koordinasi tim, pengumpulan data, dan pelaporan.'}
           </p>
         </div>
 

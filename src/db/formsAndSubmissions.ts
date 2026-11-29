@@ -2859,7 +2859,14 @@ export async function resetFormSensitiveVaultPasswordDb(
   const expectedEmail = (userRows[0]?.email || callerEmail || '').trim().toLowerCase();
   const providedEmail = (typeof confirmEmail === 'string' ? confirmEmail : '').trim().toLowerCase();
 
-  if (!expectedEmail || !providedEmail || expectedEmail !== providedEmail) {
+  if (!expectedEmail) {
+    throw new AppHttpError(
+      400,
+      'Akun Anda belum memiliki email. Tambahkan email atau kaitkan akun Google di menu Akun terlebih dahulu untuk mereset password brankas.',
+    );
+  }
+
+  if (!providedEmail || expectedEmail !== providedEmail) {
     throw new AppHttpError(
       403,
       'Email konfirmasi tidak cocok dengan email pemilik akun.',

@@ -2,6 +2,10 @@ import { ApiError } from '@/src/utils/apiClient';
 
 export const USER_NAME_MIN_LENGTH = 2;
 export const USER_NAME_MAX_LENGTH = 80;
+export const USERNAME_MIN_LENGTH = 3;
+export const USERNAME_MAX_LENGTH = 30;
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
 
 export function validateDisplayName(rawName: string): {
   valid: boolean;
@@ -21,6 +25,41 @@ export function validateDisplayName(rawName: string): {
       valid: false,
       sanitized: sanitized.slice(0, USER_NAME_MAX_LENGTH),
       error: `Nama tampilan maksimal ${USER_NAME_MAX_LENGTH} karakter.`,
+    };
+  }
+  return { valid: true, sanitized };
+}
+
+export function normalizeUsernamePreview(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+    .replace(/[\s.-]+/g, '_')
+    .replace(/[^a-z0-9_]/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, USERNAME_MAX_LENGTH);
+}
+
+export function validateUsername(rawUsername: string): {
+  valid: boolean;
+  sanitized: string;
+  error?: string;
+} {
+  const sanitized = rawUsername.trim().replace(/^@+/, '').toLowerCase();
+  if (sanitized.length < USERNAME_MIN_LENGTH || sanitized.length > USERNAME_MAX_LENGTH) {
+    return {
+      valid: false,
+      sanitized,
+      error: `Username harus ${USERNAME_MIN_LENGTH}–${USERNAME_MAX_LENGTH} karakter.`,
+    };
+  }
+  if (!/^[a-z0-9_]+$/.test(sanitized) || !/[a-z0-9]/.test(sanitized)) {
+    return {
+      valid: false,
+      sanitized,
+      error: 'Username hanya boleh berisi huruf kecil, angka, dan garis bawah (_).',
     };
   }
   return { valid: true, sanitized };
@@ -81,6 +120,6 @@ export function getFriendlyAuthErrorMessage(error: unknown): string {
         }
         return innerMessage;
       }
-      return 'Login gagal. Silakan coba beberapa saat lagi.';
+      return 'Proses autentikasi gagal. Silakan coba beberapa saat lagi.';
   }
 }

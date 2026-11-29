@@ -1,12 +1,13 @@
 import { syncJoinedTeamConnectionsName } from '@/src/services/teamService';
 import { hydrateTimestamps, type Unsubscribe } from '@/src/types/timestamp';
-import type { AccountType, UserProfile } from '@/src/types/user';
+import type { AccountType, ThemeMode, UserProfile } from '@/src/types/user';
 import {
   apiFetch,
   createPollingSubscription,
   notifyTopic,
+  setClientSessionToken,
 } from '@/src/utils/apiClient';
-import { validateDisplayName } from '@/src/utils/validation';
+import { validateDisplayName, validateUsername } from '@/src/utils/validation';
 
 export async function getUserProfile(_uid: string): Promise<UserProfile | null> {
   const res = await apiFetch<{ profile: UserProfile | null }>('/api/users/me');
@@ -46,7 +47,7 @@ export async function createUserProfile(
 export async function updateUserProfileName(
   uid: string,
   rawName: string,
-): Promise<void> {
+): Promise<UserProfile> {
   const validation = validateDisplayName(rawName);
   if (!validation.valid) {
     throw new Error(validation.error ?? 'Nama tampilan tidak valid.');
@@ -64,6 +65,57 @@ export async function updateUserProfileName(
     currentAccountType,
   );
   notifyTopic(`user:${uid}`);
+  return hydrateTimestamps(res.profile);
+}
+
+export async function updateUserUsername(
+  uid: string,
+  rawUsername: string,
+): Promise<UserProfile> {
+  const validation = validateUsername(rawUsername);
+  if (!validation.valid) {
+    throw new Error(validation.error ?? 'Username tidak valid.');
+  }
+
+  const res = await apiFetch<{ profile: UserProfile }>('/api/users/me/username', {
+    method: 'PATCH',
+    body: { username: validation.sanitized },
+  });
+
+  notifyTopic(`user:${uid}`);
+  return hydrateTimestamps(res.profile);
+}
+
+export async function updateUserEmail(
+  uid: string,
+  rawEmail: string,
+): Promise<UserProfile> {
+  const res = await apiFetch<{ profile: UserProfile }>('/api/users/me/email', {
+    method: 'PATCH',
+    body: { email: rawEmail.trim() },
+  });
+
+  notifyTopic(`user:${uid}`);
+  return hydrateTimestamps(res.profile);
+}
+
+export async function saveUserPassword(
+  uid: string,
+  input: { newPassword: string; currentPassword?: string },
+): Promise<UserProfile> {
+  const res = await apiFetch<{ profile: UserProfile; sessionToken?: string }>(
+    '/api/users/me/password',
+    {
+      method: 'PUT',
+      body: input,
+    },
+  );
+
+  if (res.sessionToken) {
+    setClientSessionToken(res.sessionToken);
+  }
+  notifyTopic(`user:${uid}`);
+  return hydrateTimestamps(res.profile);
 }
 
 export async function updateUserAccountType(
@@ -76,6 +128,19 @@ export async function updateUserAccountType(
   });
 
   notifyTopic(`user:${uid}`);
+}
+
+export async function updateUserThemePreference(
+  uid: string,
+  themePreference: ThemeMode,
+): Promise<UserProfile> {
+  const res = await apiFetch<{ profile: UserProfile }>('/api/users/me/theme', {
+    method: 'PATCH',
+    body: { themePreference },
+  });
+
+  notifyTopic(`user:${uid}`);
+  return hydrateTimestamps(res.profile);
 }
 
 export function subscribeUserProfile(

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, desc, eq, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ne, or } from 'drizzle-orm';
 import {
   AppHttpError,
   isAppHttpError,
@@ -21,13 +21,17 @@ import {
   userSubscriptions,
 } from './schema.ts';
 import { isPermanentAgencyEmail } from './billing.ts';
+import {
+  hashAccountPassword,
+  verifyAccountPassword,
+} from '../lib/authSession.ts';
 import { resolveEffectiveTier, PLAN_DEFINITIONS, type PlanTier } from '../config/plans.ts';
-import type { DummyAccountPreset } from '../config/dummyAccounts.ts';
 import {
   maskAccountHolder,
   type AccountType,
   type TeamInviteMode,
   type TeamRelationType,
+  type ThemeMode,
 } from '../types/user.ts';
 import {
   buildSocialAccountUrl,
@@ -37,7 +41,9 @@ import {
 } from '../types/socialMedia.ts';
 
 const VALID_ACCOUNT_TYPES = new Set<AccountType>(['standard', 'pic', 'creator', 'team']);
+const VALID_THEME_MODES = new Set<ThemeMode>(['light', 'dark']);
 const VALID_PLATFORMS = new Set<SocialPlatform>(SOCIAL_PLATFORMS);
+const USERNAME_REGEX = /^[a-z0-9_]{3,30}$/;
 
 function generateId(): string {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 24);
@@ -54,19 +60,78 @@ function generateInviteToken(length = 28): string {
   return out;
 }
 
+export function normalizeUsernameInput(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+    .replace(/[\s.-]+/g, '_')
+    .replace(/[^a-z0-9_]/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 30);
+}
+
+export function isValidUsername(username: string): boolean {
+  return USERNAME_REGEX.test(username) && /[a-z0-9]/.test(username);
+}
+
+export async function generateUniqueUsernameDb(displayName: string): Promise<string> {
+  let base = normalizeUsernameInput(displayName);
+  if (base.length < 3) {
+    base = base ? `${base}_user` : 'pengguna';
+  }
+  base = base.slice(0, 24);
+
+  const candidates = [base];
+  for (let i = 0; i < 8; i += 1) {
+    const suffix = crypto.randomInt(10, 9999);
+    candidates.push(`${base.slice(0, 25)}_${suffix}`);
+  }
+
+  for (const candidate of candidates) {
+    if (!isValidUsername(candidate)) continue;
+    const existing = await db
+      .select({ uid: users.uid })
+      .from(users)
+      .where(eq(users.username, candidate))
+      .limit(1);
+    if (!existing[0]) {
+      return candidate;
+    }
+  }
+
+  return `user_${crypto.randomBytes(4).toString('hex')}`;
+}
+
 export function serializeUser(row: typeof users.$inferSelect) {
   return {
     uid: row.uid,
     name: row.name,
-    email: row.email,
+    username: row.username,
+    email: row.email ?? '',
     photoURL: row.photoUrl ?? '',
     accountType: (VALID_ACCOUNT_TYPES.has(row.accountType as AccountType)
       ? row.accountType
       : 'standard') as AccountType,
+    themePreference: (row.themePreference === 'dark' ? 'dark' : 'light') as ThemeMode,
+    hasPassword: Boolean(row.passwordHash),
+    hasGoogleLinked: Boolean(row.googleUid),
+    ...(row.googleEmail ? { googleEmail: row.googleEmail } : {}),
     upgradedAt: row.upgradedAt ? row.upgradedAt.toISOString() : undefined,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+export async function getUserAuthRecordByUid(uid: string) {
+  try {
+    const rows = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    logDbError('getUserAuthRecordByUid', error);
+    throw new Error('Gagal memuat data autentikasi pengguna.', { cause: error });
+  }
 }
 
 export async function getUserByUid(uid: string) {
@@ -76,6 +141,518 @@ export async function getUserByUid(uid: string) {
   } catch (error) {
     logDbError('getUserByUid', error);
     throw new Error('Gagal memuat profil pengguna.', { cause: error });
+  }
+}
+
+export async function assertAccountSecuredDb(uid: string) {
+  const row = await getUserAuthRecordByUid(uid);
+  if (!row) {
+    throw new AppHttpError(404, 'Profil pengguna tidak ditemukan.');
+  }
+  if (!row.passwordHash && !row.googleUid) {
+    throw new AppHttpError(
+      403,
+      'Untuk keamanan data dan transaksi Anda, buat password akun atau kaitkan akun Google terlebih dahulu di menu Akun.',
+      'ACCOUNT_SECURITY_REQUIRED',
+    );
+  }
+  return row;
+}
+
+export async function instantRegisterUserDb(rawName: string) {
+  const cleanName = rawName.trim().slice(0, 80);
+  if (cleanName.length < 2) {
+    throw new AppHttpError(400, 'Nama tampilan minimal 2 karakter.');
+  }
+
+  try {
+    const uid = generateId();
+    const username = await generateUniqueUsernameDb(cleanName);
+    const now = new Date();
+
+    const rows = await withDbRetry(() =>
+      db
+        .insert(users)
+        .values({
+          uid,
+          name: cleanName,
+          username,
+          email: '',
+          passwordHash: null,
+          googleUid: null,
+          googleEmail: null,
+          tokenVersion: 1,
+          photoUrl: '',
+          accountType: 'standard',
+          themePreference: 'light',
+          upgradedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning(),
+    );
+
+    const created = rows[0];
+    if (!created) {
+      throw new Error('Gagal menyimpan akun baru.');
+    }
+
+    return {
+      profile: serializeUser(created),
+      tokenVersion: created.tokenVersion,
+    };
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('instantRegisterUserDb', error);
+    throw new Error('Gagal membuat akun baru.', { cause: error });
+  }
+}
+
+export async function authenticateWithIdentifierPasswordDb(
+  rawIdentifier: string,
+  rawPassword: string,
+) {
+  const trimmedIdentifier = rawIdentifier.trim();
+  const password = typeof rawPassword === 'string' ? rawPassword : '';
+
+  if (!trimmedIdentifier) {
+    throw new AppHttpError(400, 'Masukkan username atau email Anda.');
+  }
+  if (!password) {
+    throw new AppHttpError(400, 'Masukkan password akun Anda.');
+  }
+
+  const atIdx = trimmedIdentifier.indexOf('@');
+  const looksLikeEmail = atIdx > 0 && trimmedIdentifier.includes('.', atIdx);
+
+  try {
+    let userRow: typeof users.$inferSelect | undefined;
+    if (looksLikeEmail) {
+      const cleanEmail = trimmedIdentifier.toLowerCase().slice(0, 254);
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, cleanEmail))
+        .limit(1);
+      userRow = rows[0];
+    } else {
+      const cleanUsername = normalizeUsernameInput(trimmedIdentifier);
+      if (!cleanUsername) {
+        throw new AppHttpError(400, 'Format username tidak valid.');
+      }
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.username, cleanUsername))
+        .limit(1);
+      userRow = rows[0];
+    }
+
+    if (!userRow) {
+      throw new AppHttpError(401, 'Username/email atau password salah.', 'INVALID_CREDENTIALS');
+    }
+    if (!userRow.passwordHash) {
+      throw new AppHttpError(
+        401,
+        'Akun ini belum memiliki password. Masuk dengan Google atau atur password dari perangkat sebelumnya.',
+        'PASSWORD_NOT_SET',
+      );
+    }
+    if (!verifyAccountPassword(password, userRow.passwordHash)) {
+      throw new AppHttpError(401, 'Username/email atau password salah.', 'INVALID_CREDENTIALS');
+    }
+
+    return {
+      profile: serializeUser(userRow),
+      tokenVersion: userRow.tokenVersion,
+    };
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('authenticateWithIdentifierPasswordDb', error);
+    throw new Error('Gagal memverifikasi akun.', { cause: error });
+  }
+}
+
+export async function loginOrRegisterWithGoogleDb(input: {
+  googleUid: string;
+  email: string;
+  emailVerified: boolean;
+  name?: string;
+  photoURL?: string;
+}) {
+  const googleUid = input.googleUid.trim();
+  if (!googleUid || !isSafeId(googleUid)) {
+    throw new AppHttpError(400, 'Identitas Google tidak valid.');
+  }
+  const cleanEmail = input.email.trim().toLowerCase().slice(0, 254);
+  if (!cleanEmail) {
+    throw new AppHttpError(400, 'Akun Google tidak memiliki alamat email yang valid.');
+  }
+
+  let cleanPhoto = '';
+  if (input.photoURL) {
+    try {
+      cleanPhoto = sanitizeExternalUrl(input.photoURL, 1000);
+    } catch {
+      cleanPhoto = '';
+    }
+  }
+
+  const now = new Date();
+  const isPermAgency = Boolean(input.emailVerified && isPermanentAgencyEmail(cleanEmail));
+
+  try {
+    let existing =
+      (
+        await db
+          .select()
+          .from(users)
+          .where(eq(users.googleUid, googleUid))
+          .limit(1)
+      )[0] ??
+      (
+        await db
+          .select()
+          .from(users)
+          .where(eq(users.uid, googleUid))
+          .limit(1)
+      )[0];
+
+    if (!existing && input.emailVerified) {
+      existing = (
+        await db
+          .select()
+          .from(users)
+          .where(eq(users.email, cleanEmail))
+          .limit(1)
+      )[0];
+    }
+
+    if (existing) {
+      const nextEmail = existing.email || cleanEmail;
+      const nextPhoto = existing.photoUrl || cleanPhoto;
+      const nextAccountType = isPermAgency ? 'creator' : existing.accountType;
+      const nextUpgradedAt =
+        isPermAgency && !existing.upgradedAt ? now : existing.upgradedAt;
+
+      const updatedRows = await db
+        .update(users)
+        .set({
+          googleUid,
+          googleEmail: cleanEmail,
+          email: nextEmail,
+          photoUrl: nextPhoto,
+          accountType: nextAccountType,
+          upgradedAt: nextUpgradedAt,
+          updatedAt: now,
+        })
+        .where(eq(users.uid, existing.uid))
+        .returning();
+
+      const updated = updatedRows[0] ?? existing;
+      return {
+        profile: serializeUser(updated),
+        tokenVersion: updated.tokenVersion,
+        isNewUser: false,
+      };
+    }
+
+    const rawName =
+      (input.name ?? '').trim().slice(0, 80) ||
+      cleanEmail.split('@')[0] ||
+      'Pengguna';
+    const finalName = rawName.length >= 2 ? rawName : 'Pengguna';
+    const username = await generateUniqueUsernameDb(finalName);
+
+    const inserted = await db
+      .insert(users)
+      .values({
+        uid: googleUid,
+        name: finalName,
+        username,
+        email: cleanEmail,
+        passwordHash: null,
+        googleUid,
+        googleEmail: cleanEmail,
+        tokenVersion: 1,
+        photoUrl: cleanPhoto,
+        accountType: isPermAgency ? 'creator' : 'standard',
+        upgradedAt: isPermAgency ? now : null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    const created = inserted[0];
+    return {
+      profile: serializeUser(created),
+      tokenVersion: created.tokenVersion,
+      isNewUser: true,
+    };
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('loginOrRegisterWithGoogleDb', error);
+    throw new Error('Gagal masuk dengan akun Google.', { cause: error });
+  }
+}
+
+export async function linkGoogleToAccountDb(
+  uid: string,
+  input: {
+    googleUid: string;
+    email: string;
+    emailVerified: boolean;
+    photoURL?: string;
+  },
+) {
+  const googleUid = input.googleUid.trim();
+  if (!googleUid || !isSafeId(googleUid)) {
+    throw new AppHttpError(400, 'Identitas Google tidak valid.');
+  }
+  const cleanEmail = input.email.trim().toLowerCase().slice(0, 254);
+  if (!cleanEmail) {
+    throw new AppHttpError(400, 'Akun Google tidak memiliki alamat email yang valid.');
+  }
+
+  let cleanPhoto = '';
+  if (input.photoURL) {
+    try {
+      cleanPhoto = sanitizeExternalUrl(input.photoURL, 1000);
+    } catch {
+      cleanPhoto = '';
+    }
+  }
+
+  try {
+    const [existingByGoogle, existingByEmail, currentUser] = await Promise.all([
+      db
+        .select({ uid: users.uid })
+        .from(users)
+        .where(and(eq(users.googleUid, googleUid), ne(users.uid, uid)))
+        .limit(1),
+      input.emailVerified
+        ? db
+            .select({ uid: users.uid })
+            .from(users)
+            .where(and(eq(users.email, cleanEmail), ne(users.uid, uid)))
+            .limit(1)
+        : Promise.resolve([]),
+      db.select().from(users).where(eq(users.uid, uid)).limit(1),
+    ]);
+
+    if (existingByGoogle[0]) {
+      throw new AppHttpError(
+        409,
+        'Akun Google ini sudah terhubung dengan akun Forbiz lain.',
+        'GOOGLE_ALREADY_LINKED',
+      );
+    }
+    if (existingByEmail[0]) {
+      throw new AppHttpError(
+        409,
+        'Email Google ini sudah digunakan oleh akun Forbiz lain.',
+        'EMAIL_ALREADY_IN_USE',
+      );
+    }
+    const userRow = currentUser[0];
+    if (!userRow) {
+      throw new AppHttpError(404, 'Profil pengguna tidak ditemukan.');
+    }
+
+    const now = new Date();
+    const isPermAgency = Boolean(input.emailVerified && isPermanentAgencyEmail(cleanEmail));
+
+    const updated = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(users)
+        .set({
+          googleUid,
+          googleEmail: cleanEmail,
+          email: cleanEmail,
+          photoUrl: userRow.photoUrl || cleanPhoto,
+          accountType: isPermAgency ? 'creator' : userRow.accountType,
+          upgradedAt: isPermAgency && !userRow.upgradedAt ? now : userRow.upgradedAt,
+          updatedAt: now,
+        })
+        .where(eq(users.uid, uid))
+        .returning();
+
+      await tx
+        .update(teamConnections)
+        .set({ memberEmail: cleanEmail, updatedAt: now })
+        .where(eq(teamConnections.memberId, uid));
+
+      await tx
+        .update(userSubscriptions)
+        .set({
+          email: cleanEmail,
+          ...(isPermAgency
+            ? { planTier: 'agency', isPermanentAgency: true, planExpiresAt: null }
+            : {}),
+          updatedAt: now,
+        })
+        .where(eq(userSubscriptions.uid, uid));
+
+      return rows[0];
+    });
+
+    return serializeUser(updated);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('linkGoogleToAccountDb', error);
+    throw new Error('Gagal mengaitkan akun Google.', { cause: error });
+  }
+}
+
+export async function updateUsernameDb(uid: string, rawUsername: string) {
+  const cleanUsername = rawUsername.trim().replace(/^@+/, '').toLowerCase();
+  if (!isValidUsername(cleanUsername)) {
+    throw new AppHttpError(
+      400,
+      'Username harus 3–30 karakter dan hanya boleh berisi huruf kecil, angka, atau garis bawah (_).',
+    );
+  }
+
+  try {
+    const conflict = await db
+      .select({ uid: users.uid })
+      .from(users)
+      .where(and(eq(users.username, cleanUsername), ne(users.uid, uid)))
+      .limit(1);
+
+    if (conflict[0]) {
+      throw new AppHttpError(409, 'Username ini sudah digunakan oleh pengguna lain.');
+    }
+
+    const updated = await db
+      .update(users)
+      .set({ username: cleanUsername, updatedAt: new Date() })
+      .where(eq(users.uid, uid))
+      .returning();
+
+    if (!updated[0]) {
+      throw new AppHttpError(404, 'Profil pengguna tidak ditemukan.');
+    }
+
+    return serializeUser(updated[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateUsernameDb', error);
+    throw new Error('Gagal memperbarui username.', { cause: error });
+  }
+}
+
+export async function updateAccountEmailDb(uid: string, rawEmail: string) {
+  const cleanEmail = rawEmail.trim().toLowerCase().slice(0, 254);
+
+  try {
+    const currentRows = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
+    const current = currentRows[0];
+    if (!current) {
+      throw new AppHttpError(404, 'Profil pengguna tidak ditemukan.');
+    }
+
+    if (cleanEmail) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        throw new AppHttpError(400, 'Format alamat email tidak valid.');
+      }
+      const conflict = await db
+        .select({ uid: users.uid })
+        .from(users)
+        .where(and(eq(users.email, cleanEmail), ne(users.uid, uid)))
+        .limit(1);
+      if (conflict[0]) {
+        throw new AppHttpError(409, 'Email ini sudah digunakan oleh akun lain.');
+      }
+    } else if (current.googleUid) {
+      throw new AppHttpError(
+        400,
+        'Email tidak dapat dikosongkan karena akun ini sudah terhubung dengan Google.',
+      );
+    }
+
+    const now = new Date();
+    const updated = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(users)
+        .set({ email: cleanEmail, updatedAt: now })
+        .where(eq(users.uid, uid))
+        .returning();
+
+      await tx
+        .update(teamConnections)
+        .set({ memberEmail: cleanEmail, updatedAt: now })
+        .where(eq(teamConnections.memberId, uid));
+
+      await tx
+        .update(userSubscriptions)
+        .set({
+          email: cleanEmail || `${uid}@forbiz.local`,
+          updatedAt: now,
+        })
+        .where(eq(userSubscriptions.uid, uid));
+
+      return rows[0];
+    });
+
+    return serializeUser(updated);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateAccountEmailDb', error);
+    throw new Error('Gagal memperbarui alamat email.', { cause: error });
+  }
+}
+
+export async function setAccountPasswordDb(
+  uid: string,
+  input: { newPassword?: unknown; currentPassword?: unknown },
+) {
+  const newPassword = typeof input.newPassword === 'string' ? input.newPassword : '';
+  const currentPassword =
+    typeof input.currentPassword === 'string' ? input.currentPassword : '';
+
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    throw new AppHttpError(400, 'Password minimal 8 karakter dan maksimal 128 karakter.');
+  }
+
+  try {
+    const existingRows = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
+    const existing = existingRows[0];
+    if (!existing) {
+      throw new AppHttpError(404, 'Profil pengguna tidak ditemukan.');
+    }
+
+    if (existing.passwordHash) {
+      if (!currentPassword) {
+        throw new AppHttpError(400, 'Masukkan password saat ini untuk mengubah password.');
+      }
+      if (!verifyAccountPassword(currentPassword, existing.passwordHash)) {
+        throw new AppHttpError(403, 'Password saat ini tidak cocok.');
+      }
+    }
+
+    const nextHash = hashAccountPassword(newPassword);
+    const nextVersion = (existing.tokenVersion ?? 1) + 1;
+    const now = new Date();
+
+    const updated = await db
+      .update(users)
+      .set({
+        passwordHash: nextHash,
+        tokenVersion: nextVersion,
+        updatedAt: now,
+      })
+      .where(eq(users.uid, uid))
+      .returning();
+
+    return {
+      profile: serializeUser(updated[0]),
+      tokenVersion: nextVersion,
+    };
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('setAccountPasswordDb', error);
+    throw new Error('Gagal menyimpan password akun.', { cause: error });
   }
 }
 
@@ -90,9 +667,6 @@ export async function createUserProfileDb(input: {
     throw new AppHttpError(400, 'Nama tampilan minimal 2 karakter.');
   }
   const cleanEmail = input.email.trim().toLowerCase().slice(0, 254);
-  if (cleanEmail.length < 3) {
-    throw new AppHttpError(400, 'Alamat email tidak valid.');
-  }
   let cleanPhoto = '';
   if (input.photoURL) {
     try {
@@ -102,18 +676,34 @@ export async function createUserProfileDb(input: {
     }
   }
   const now = new Date();
-  const isPermAgency = isPermanentAgencyEmail(cleanEmail);
+  const isPermAgency = cleanEmail ? isPermanentAgencyEmail(cleanEmail) : false;
 
   try {
+    const existingRows = await db
+      .select()
+      .from(users)
+      .where(eq(users.uid, input.uid))
+      .limit(1);
+    if (existingRows[0]) {
+      return serializeUser(existingRows[0]);
+    }
+
+    const username = await generateUniqueUsernameDb(cleanName);
     const rows = await withDbRetry(async () => {
       await db
         .insert(users)
         .values({
           uid: input.uid,
           name: cleanName,
+          username,
           email: cleanEmail,
+          passwordHash: null,
+          googleUid: null,
+          googleEmail: null,
+          tokenVersion: 1,
           photoUrl: cleanPhoto,
           accountType: isPermAgency ? 'creator' : 'standard',
+          themePreference: 'light',
           upgradedAt: isPermAgency ? now : null,
           createdAt: now,
           updatedAt: now,
@@ -132,42 +722,6 @@ export async function createUserProfileDb(input: {
     if (isAppHttpError(error)) throw error;
     logDbError('createUserProfileDb', error);
     throw new Error('Gagal membuat profil pengguna.', { cause: error });
-  }
-}
-
-export async function ensureDummyUserDb(preset: DummyAccountPreset) {
-  const cleanEmail = preset.email.trim().toLowerCase().slice(0, 254);
-  const now = new Date();
-  const isPermAgency = isPermanentAgencyEmail(cleanEmail);
-  const accountType = isPermAgency ? 'creator' : preset.defaultAccountType;
-
-  try {
-    const rows = await withDbRetry(async () => {
-      await db
-        .insert(users)
-        .values({
-          uid: preset.uid,
-          name: preset.name,
-          email: cleanEmail,
-          photoUrl: preset.photoURL,
-          accountType,
-          upgradedAt: accountType === 'creator' ? now : null,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoNothing({ target: users.uid });
-
-      return db
-        .select()
-        .from(users)
-        .where(eq(users.uid, preset.uid))
-        .limit(1);
-    });
-
-    return rows[0] ? serializeUser(rows[0]) : null;
-  } catch (error) {
-    logDbError('ensureDummyUserDb', error);
-    throw new Error('Gagal menyiapkan akun dummy.', { cause: error });
   }
 }
 
@@ -246,6 +800,34 @@ export async function updateUserAccountTypeDb(uid: string, rawType: unknown) {
     if (isAppHttpError(error)) throw error;
     logDbError('updateUserAccountTypeDb', error);
     throw new Error('Gagal memperbarui tipe akun.', { cause: error });
+  }
+}
+
+export async function updateUserThemePreferenceDb(uid: string, rawTheme: unknown) {
+  if (typeof rawTheme !== 'string' || !VALID_THEME_MODES.has(rawTheme as ThemeMode)) {
+    throw new AppHttpError(400, 'Pilihan tema tampilan tidak valid.');
+  }
+
+  try {
+    const now = new Date();
+    const updated = await db
+      .update(users)
+      .set({
+        themePreference: rawTheme,
+        updatedAt: now,
+      })
+      .where(eq(users.uid, uid))
+      .returning();
+
+    if (!updated[0]) {
+      throw new AppHttpError(404, 'Profil pengguna tidak ditemukan.');
+    }
+
+    return serializeUser(updated[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateUserThemePreferenceDb', error);
+    throw new Error('Gagal menyimpan preferensi tema tampilan.', { cause: error });
   }
 }
 
@@ -354,6 +936,7 @@ export async function saveMyPaymentInfoDb(
   uid: string,
   input: { providerName?: unknown; accountNumber?: unknown; accountHolder?: unknown },
 ) {
+  await assertAccountSecuredDb(uid);
   const clean = sanitizePaymentInput(input);
   const now = new Date();
   try {
@@ -415,6 +998,7 @@ export async function addMyPaymentMethodDb(
   input: { providerName?: unknown; accountNumber?: unknown; accountHolder?: unknown },
   setAsDisplayed: boolean,
 ) {
+  await assertAccountSecuredDb(uid);
   const clean = sanitizePaymentInput(input);
   const id = generateId();
   const now = new Date();
@@ -472,6 +1056,7 @@ export async function updateMyPaymentMethodDb(
   if (!isSafeId(methodId)) {
     throw new AppHttpError(400, 'ID metode pembayaran tidak valid.');
   }
+  await assertAccountSecuredDb(uid);
   const clean = sanitizePaymentInput(input);
   const now = new Date();
 
@@ -858,7 +1443,8 @@ export async function createTeamInviteDb(input: {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       throw new AppHttpError(400, 'Masukkan alamat email yang valid.');
     }
-    if (normalizedEmail === input.inviterEmail.trim().toLowerCase()) {
+    const cleanInviterEmail = input.inviterEmail.trim().toLowerCase();
+    if (cleanInviterEmail && normalizedEmail === cleanInviterEmail) {
       throw new AppHttpError(400, 'Anda tidak dapat mengundang email Anda sendiri.');
     }
   }
@@ -970,7 +1556,7 @@ export async function createTeamInviteDb(input: {
       const targetUsers = await db
         .select({ uid: users.uid })
         .from(users)
-        .where(sql`lower(${users.email}) = ${normalizedEmail}`)
+        .where(eq(users.email, normalizedEmail))
         .limit(1);
 
       const targetUser = targetUsers[0];
@@ -1152,11 +1738,16 @@ export async function acceptTeamInviteDb(
       if (invite.status !== 'pending') {
         throw new AppHttpError(400, 'Undangan ini sudah tidak aktif atau telah diproses.');
       }
-      if (
-        invite.inviteMode === 'email' &&
-        invite.targetEmail.toLowerCase() !== normalizedViewerEmail
-      ) {
-        throw new AppHttpError(403, 'Undangan ini ditujukan untuk email yang berbeda.');
+      if (invite.inviteMode === 'email') {
+        if (!normalizedViewerEmail) {
+          throw new AppHttpError(
+            403,
+            'Tambahkan email atau kaitkan akun Google di menu Akun untuk menerima undangan berbasis email.',
+          );
+        }
+        if (invite.targetEmail.toLowerCase() !== normalizedViewerEmail) {
+          throw new AppHttpError(403, 'Undangan ini ditujukan untuk email yang berbeda.');
+        }
       }
 
       const userRows = await tx

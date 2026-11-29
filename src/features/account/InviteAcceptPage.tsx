@@ -100,7 +100,7 @@ export function InviteAcceptPage() {
     if (!invite || busy || eligibilityMessage) return;
     if (!profile) {
       openAuthPrompt(
-        'Daftar atau masuk dengan akun Google untuk menerima undangan tim ini.',
+        'Daftar atau masuk akun Forbiz untuk menerima undangan tim ini.',
         (freshProfile) => {
           void executeAccept(freshProfile);
         },
@@ -114,7 +114,7 @@ export function InviteAcceptPage() {
     if (!invite || busy) return;
     if (!profile) {
       openAuthPrompt(
-        'Masuk dengan akun Google yang diundang untuk menolak undangan ini.',
+        'Masuk dengan akun yang diundang untuk menolak undangan ini.',
         () => {
           void executeDecline();
         },
@@ -192,7 +192,10 @@ export function InviteAcceptPage() {
             </h1>
             <p className="mt-1.5 text-sm text-slate-600">
               <strong>{invite.inviterName}</strong> mengundang{' '}
-              {profile ? `akun Anda (${profile.email})` : 'Anda'} untuk bergabung sebagai{' '}
+              {profile
+                ? `akun Anda (${profile.email || `@${profile.username}`})`
+                : 'Anda'}{' '}
+              untuk bergabung sebagai{' '}
               <strong>
                 {invite.relationType === 'partner' ? 'Partner/Tim' : 'Anggota'}
               </strong>

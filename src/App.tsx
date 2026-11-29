@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
+import { ThemeProvider } from '@/src/contexts/ThemeContext';
 import { AccountPage } from '@/src/features/account/AccountPage';
 import { InviteAcceptPage } from '@/src/features/account/InviteAcceptPage';
 import { AuthProvider, useAuth } from '@/src/features/auth/AuthContext';
@@ -80,9 +81,11 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
+        <ThemeProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </ThemeProvider>
       </AuthProvider>
     </ErrorBoundary>
   );

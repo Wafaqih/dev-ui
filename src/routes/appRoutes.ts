@@ -1,10 +1,11 @@
 import { Router, type Response } from 'express';
-import { findDummyAccountByUid } from '../config/dummyAccounts.ts';
 import {
   requireAuth,
-  resolveOptionalDummyUser,
+  resolveOptionalAuthUserFromRequest,
   type AuthRequest,
 } from '../middleware/auth.ts';
+import { clearSessionCookie, setSessionCookie } from '../lib/authSession.ts';
+import { adminAuth } from '../lib/firebase-admin.ts';
 import { isAppHttpError, isTransientDbError } from '../db/errors.ts';
 import {
   importLegacyFirestoreDataDb,
@@ -14,6 +15,7 @@ import {
   acceptTeamInviteDb,
   addMyPaymentMethodDb,
   addSocialAccountDb,
+  authenticateWithIdentifierPasswordDb,
   createTeamInviteDb,
   createUserProfileDb,
   declineTeamInviteDb,
@@ -22,24 +24,30 @@ import {
   deleteSocialAccountDb,
   deleteTeamInviteDb,
   downgradePartnerToMemberDb,
-  ensureDummyUserDb,
   getPaymentInfoForViewerDb,
   getTeamInviteByTokenDb,
   getUserByUid,
+  instantRegisterUserDb,
+  linkGoogleToAccountDb,
   listIncomingTeamInvitesDb,
   listJoinedTeamConnectionsDb,
   listMyPaymentMethodsDb,
   listMyTeamConnectionsDb,
   listSentTeamInvitesDb,
   listSocialAccountsDb,
+  loginOrRegisterWithGoogleDb,
   removeTeamConnectionDb,
   revokeTeamInviteDb,
   saveMyPaymentInfoDb,
   selectDisplayedPaymentMethodDb,
+  setAccountPasswordDb,
   syncJoinedTeamConnectionsNameDb,
+  updateAccountEmailDb,
   updateMyPaymentMethodDb,
   updateSocialAccountDb,
   updateUserAccountTypeDb,
+  updateUserThemePreferenceDb,
+  updateUsernameDb,
   updateUserProfileNameDb,
 } from '../db/usersAndTeams.ts';
 import {
@@ -188,7 +196,7 @@ function handleRouteError(res: Response, error: unknown, fallbackMessage: string
 async function resolveOptionalAuthUser(
   req: AuthRequest,
 ): Promise<{ uid: string; email: string; name?: string } | null> {
-  return resolveOptionalDummyUser(req);
+  return resolveOptionalAuthUserFromRequest(req);
 }
 
 async function resolveOptionalAuthUid(req: AuthRequest): Promise<string | undefined> {
@@ -200,14 +208,110 @@ export function createAppRoutes(): Router {
   const router = Router();
 
   // ==========================================================================
+  // Auth & Session
+  // ==========================================================================
+  router.get('/auth/session', async (req: AuthRequest, res: Response) => {
+    try {
+      const authUser = await resolveOptionalAuthUser(req);
+      if (!authUser) {
+        res.json({ authenticated: false, profile: null });
+        return;
+      }
+      const profile = await getUserByUid(authUser.uid);
+      res.json({
+        authenticated: Boolean(profile),
+        profile: profile ?? null,
+      });
+    } catch (error) {
+      handleRouteError(res, error, 'Gagal memeriksa sesi akun.');
+    }
+  });
+
+  router.post('/auth/instant-register', async (req: AuthRequest, res: Response) => {
+    try {
+      const result = await instantRegisterUserDb(
+        String(req.body?.name ?? req.body?.displayName ?? ''),
+      );
+      const sessionToken = setSessionCookie(
+        res,
+        req,
+        result.profile.uid,
+        result.tokenVersion,
+      );
+      res.json({ profile: result.profile, sessionToken });
+    } catch (error) {
+      handleRouteError(res, error, 'Gagal membuat akun baru.');
+    }
+  });
+
+  router.post('/auth/login', async (req: AuthRequest, res: Response) => {
+    try {
+      const result = await authenticateWithIdentifierPasswordDb(
+        String(req.body?.identifier ?? ''),
+        String(req.body?.password ?? ''),
+      );
+      const sessionToken = setSessionCookie(
+        res,
+        req,
+        result.profile.uid,
+        result.tokenVersion,
+      );
+      res.json({ profile: result.profile, sessionToken });
+    } catch (error) {
+      handleRouteError(res, error, 'Gagal masuk ke akun.');
+    }
+  });
+
+  router.post('/auth/google', async (req: AuthRequest, res: Response) => {
+    try {
+      const idToken =
+        typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '';
+      if (!idToken) {
+        res.status(400).json({ error: 'Token Google wajib disertakan.' });
+        return;
+      }
+
+      let decoded;
+      try {
+        decoded = await adminAuth.verifyIdToken(idToken);
+      } catch {
+        res.status(401).json({ error: 'Verifikasi akun Google gagal atau sesi telah kedaluwarsa.' });
+        return;
+      }
+
+      const result = await loginOrRegisterWithGoogleDb({
+        googleUid: decoded.uid,
+        email: decoded.email ?? '',
+        emailVerified: Boolean(decoded.email_verified),
+        name:
+          (typeof req.body?.displayName === 'string' && req.body.displayName.trim()) ||
+          (typeof decoded.name === 'string' ? decoded.name : ''),
+        photoURL: typeof decoded.picture === 'string' ? decoded.picture : '',
+      });
+
+      const sessionToken = setSessionCookie(
+        res,
+        req,
+        result.profile.uid,
+        result.tokenVersion,
+      );
+      res.json({ profile: result.profile, isNewUser: result.isNewUser, sessionToken });
+    } catch (error) {
+      handleRouteError(res, error, 'Gagal masuk dengan akun Google.');
+    }
+  });
+
+  router.post('/auth/logout', (req: AuthRequest, res: Response) => {
+    clearSessionCookie(res, req);
+    res.json({ ok: true });
+  });
+
+  // ==========================================================================
   // Users
   // ==========================================================================
   router.get('/users/me', requireAuth, async (req: AuthRequest, res: Response) => {
     try {
-      let profile = await getUserByUid(req.user!.uid);
-      if (!profile) {
-        profile = await ensureDummyUserDb(findDummyAccountByUid(req.user!.uid));
-      }
+      const profile = await getUserByUid(req.user!.uid);
       res.json({ profile });
     } catch (error) {
       handleRouteError(res, error, 'Gagal memuat profil pengguna.');
@@ -240,6 +344,74 @@ export function createAppRoutes(): Router {
     }
   });
 
+  router.patch('/users/me/username', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const profile = await updateUsernameDb(
+        req.user!.uid,
+        String(req.body?.username ?? ''),
+      );
+      res.json({ profile });
+    } catch (error) {
+      handleRouteError(res, error, 'Gagal memperbarui username.');
+    }
+  });
+
+  router.patch('/users/me/email', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const profile = await updateAccountEmailDb(
+        req.user!.uid,
+        String(req.body?.email ?? ''),
+      );
+      res.json({ profile });
+    } catch (error) {
+      handleRouteError(res, error, 'Gagal memperbarui alamat email.');
+    }
+  });
+
+  router.put('/users/me/password', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const result = await setAccountPasswordDb(req.user!.uid, req.body ?? {});
+      const sessionToken = setSessionCookie(
+        res,
+        req,
+        result.profile.uid,
+        result.tokenVersion,
+      );
+      res.json({ profile: result.profile, sessionToken });
+    } catch (error) {
+      handleRouteError(res, error, 'Gagal menyimpan password akun.');
+    }
+  });
+
+  router.post('/users/me/link-google', requireAuth, async (req: AuthRequest, res: Response) => {
+    try {
+      const idToken =
+        typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '';
+      if (!idToken) {
+        res.status(400).json({ error: 'Token Google wajib disertakan.' });
+        return;
+      }
+
+      let decoded;
+      try {
+        decoded = await adminAuth.verifyIdToken(idToken);
+      } catch {
+        res.status(401).json({ error: 'Verifikasi akun Google gagal atau sesi telah kedaluwarsa.' });
+        return;
+      }
+
+      const profile = await linkGoogleToAccountDb(req.user!.uid, {
+        googleUid: decoded.uid,
+        email: decoded.email ?? '',
+        emailVerified: Boolean(decoded.email_verified),
+        photoURL: typeof decoded.picture === 'string' ? decoded.picture : '',
+      });
+      res.json({ profile });
+    } catch (error) {
+      handleRouteError(res, error, 'Gagal mengaitkan akun Google.');
+    }
+  });
+
   router.patch(
     '/users/me/account-type',
     requireAuth,
@@ -252,6 +424,22 @@ export function createAppRoutes(): Router {
         res.json({ profile });
       } catch (error) {
         handleRouteError(res, error, 'Gagal memperbarui tipe akun.');
+      }
+    },
+  );
+
+  router.patch(
+    '/users/me/theme',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const profile = await updateUserThemePreferenceDb(
+          req.user!.uid,
+          req.body?.themePreference,
+        );
+        res.json({ profile });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal menyimpan preferensi tema tampilan.');
       }
     },
   );

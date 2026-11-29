@@ -1,13 +1,19 @@
 import type { CompatTimestamp as Timestamp } from '@/src/types/timestamp';
 
 export type AccountType = 'standard' | 'pic' | 'creator' | 'team';
+export type ThemeMode = 'light' | 'dark';
 
 export interface UserProfile {
   uid: string;
   name: string;
+  username: string;
   email: string;
   photoURL: string;
   accountType?: AccountType;
+  themePreference?: ThemeMode;
+  hasPassword: boolean;
+  hasGoogleLinked: boolean;
+  googleEmail?: string;
   upgradedAt?: Timestamp;
   createdAt: Timestamp;
   updatedAt: Timestamp;

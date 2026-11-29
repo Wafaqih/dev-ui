@@ -17,7 +17,6 @@ import {
 import { LinkifiedText } from '@/src/components/LinkifiedText';
 import { ContentBlockDisplay } from '@/src/components/ContentBlockDisplay';
 import { ReadOnlyTextDisplay } from '@/src/components/ReadOnlyTextDisplay';
-import { DUMMY_ACCOUNTS } from '@/src/config/dummyAccounts';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { subscribeForm } from '@/src/services/formBuilderService';
 import {
@@ -120,7 +119,7 @@ export function FormFillPage() {
   const { formId } = useParams<{ formId: string }>();
   const [searchParams] = useSearchParams();
   const reviseSubmissionId = searchParams.get('revise');
-  const { profile, authStatus, authBusy, switchDummyAccount, openAuthPrompt } = useAuth();
+  const { profile, authStatus, openAuthPrompt } = useAuth();
 
   const [loading, setLoading] = useState(true);
   const [formState, setFormState] = useState<'ok' | 'not_found' | 'unavailable'>('ok');
@@ -1356,28 +1355,21 @@ export function FormFillPage() {
                   <span>
                     Mengisi sebagai{' '}
                     <strong className="font-semibold text-slate-900">
-                      {profile ? profile.name : 'Tamu'}
+                      {profile ? `${profile.name} (@${profile.username})` : 'Tamu'}
                     </strong>
                   </span>
-                  {profile && (
-                    <select
-                      aria-label="Ganti akun dummy pengisi"
-                      value={profile.uid}
-                      disabled={authBusy || submitting}
-                      onChange={(e) => {
-                        const nextUid = e.target.value;
-                        if (nextUid && nextUid !== profile.uid) {
-                          void switchDummyAccount(nextUid);
-                        }
-                      }}
-                      className="text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-brand-600 cursor-pointer disabled:opacity-50"
+                  {!profile && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openAuthPrompt(
+                          'Masuk atau daftar cepat agar riwayat pengisian tersimpan di akun Anda.',
+                        )
+                      }
+                      className="text-xs font-medium text-brand-600 hover:text-brand-700 underline underline-offset-2 cursor-pointer"
                     >
-                      {DUMMY_ACCOUNTS.map((acc) => (
-                        <option key={acc.uid} value={acc.uid}>
-                          {acc.name} ({acc.roleLabel})
-                        </option>
-                      ))}
-                    </select>
+                      Masuk / Daftar
+                    </button>
                   )}
                 </div>
                 <span className="text-xs text-slate-500">

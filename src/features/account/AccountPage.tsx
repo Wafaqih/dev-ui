@@ -1,23 +1,35 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   Check,
-  CheckCircle2,
+  ChevronRight,
   Copy,
   CreditCard,
+  Eye,
+  EyeOff,
   HardDrive,
+  KeyRound,
   Link2,
   Loader2,
+  LogOut,
   Mail,
+  Moon,
   Pencil,
   Plus,
   RefreshCw,
   Share2,
+  ShieldAlert,
+  ShieldCheck,
+  Sun,
   Trash2,
+  User,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import { AccountRoleBadge } from '@/src/components/AccountRoleBadge';
+import { SuccessToast, type SuccessToastItem } from '@/src/components/SuccessToast';
 import { TierBadgeIcon } from '@/src/components/TierBadgeIcon';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import { UserAvatar } from '@/src/components/UserAvatar';
@@ -26,7 +38,7 @@ import {
   PLAN_DEFINITIONS,
   type PaidPlanTier,
 } from '@/src/config/plans';
-import { DUMMY_ACCOUNTS } from '@/src/config/dummyAccounts';
+import { useTheme } from '@/src/contexts/ThemeContext';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
 import {
@@ -86,26 +98,82 @@ import {
 import { formatIndonesianDate } from '@/src/utils/date';
 import { buildShareUrl } from '@/src/utils/shareUrl';
 import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
   USER_NAME_MAX_LENGTH,
   USER_NAME_MIN_LENGTH,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
   validateDisplayName,
+  validateUsername,
 } from '@/src/utils/validation';
 
+type AccountSettingsTab = 'profil' | 'keamanan' | 'pembayaran' | 'tim';
 type AccountTeamTab = 'member' | 'partner' | 'incoming' | 'joined';
 
+function formatShortPassDate(ms: number): string {
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(ms));
+}
+
 export function AccountPage() {
-  const { profile, entitlement, updateProfileName, switchDummyAccount } = useAuth();
+  const {
+    profile,
+    entitlement,
+    authBusy,
+    updateProfileName,
+    updateUsername,
+    updateEmail,
+    setAccountPassword,
+    linkGoogleAccount,
+    logout,
+  } = useAuth();
+  const location = useLocation();
+
+  const [settingsTab, setSettingsTab] = useState<AccountSettingsTab>('profil');
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [upgradeInitialTier, setUpgradeInitialTier] = useState<PaidPlanTier>('creator');
 
   const [nameInput, setNameInput] = useState(profile?.name ?? '');
-  const [savingName, setSavingName] = useState(false);
-  const [switchingAccountUid, setSwitchingAccountUid] = useState<string | null>(null);
+  const [accountUsernameInput, setAccountUsernameInput] = useState(profile?.username ?? '');
+  const [emailInput, setEmailInput] = useState(profile?.email ?? '');
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<{
-    type: 'success' | 'error';
+    type: 'error';
     message: string;
   } | null>(null);
+
+  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [showAccountPasswords, setShowAccountPasswords] = useState(false);
+  const [editingPassword, setEditingPassword] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState<{
+    type: 'error';
+    message: string;
+  } | null>(null);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const [securityFeedback, setSecurityFeedback] = useState<{
+    type: 'error';
+    message: string;
+  } | null>(null);
+
+  const [successToast, setSuccessToast] = useState<SuccessToastItem | null>(null);
+  const toastIdRef = useRef(0);
+  const showSuccessToast = (message: string) => {
+    toastIdRef.current += 1;
+    setSuccessToast({ id: toastIdRef.current, message });
+  };
+
+  const securitySectionRef = useRef<HTMLElement | null>(null);
+  const socialSectionRef = useRef<HTMLElement | null>(null);
+  const newPasswordInputRef = useRef<HTMLInputElement | null>(null);
 
   const [storageStatus, setStorageStatus] = useState<AdminStorageStatus | null>(null);
   const [storageLoading, setStorageLoading] = useState(false);
@@ -123,7 +191,7 @@ export function AccountPage() {
   const [savingPayment, setSavingPayment] = useState(false);
   const [selectingPaymentId, setSelectingPaymentId] = useState<string | null>(null);
   const [paymentFeedback, setPaymentFeedback] = useState<{
-    type: 'success' | 'error';
+    type: 'error';
     message: string;
   } | null>(null);
   const legacyMigratedRef = useRef(false);
@@ -139,10 +207,9 @@ export function AccountPage() {
   const [followersInput, setFollowersInput] = useState('');
   const [savingSocial, setSavingSocial] = useState(false);
   const [socialFeedback, setSocialFeedback] = useState<{
-    type: 'success' | 'error';
+    type: 'error';
     message: string;
   } | null>(null);
-  const [mainAccountTab, setMainAccountTab] = useState<'saya' | 'sosial'>('saya');
 
   // Team & Invite State
   const accountType: AccountType = profile?.accountType ?? 'standard';
@@ -166,7 +233,7 @@ export function AccountPage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviting, setInviting] = useState(false);
   const [inviteFeedback, setInviteFeedback] = useState<{
-    type: 'success' | 'error';
+    type: 'error';
     message: string;
   } | null>(null);
   const [incomingError, setIncomingError] = useState<string | null>(null);
@@ -181,10 +248,10 @@ export function AccountPage() {
   const [modalError, setModalError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (profile?.name) {
-      setNameInput(profile.name);
-    }
-  }, [profile?.name]);
+    setNameInput(profile?.name ?? '');
+    setAccountUsernameInput(profile?.username ?? '');
+    setEmailInput(profile?.email ?? '');
+  }, [profile?.email, profile?.name, profile?.username]);
 
   const canManageTeamSection = true;
 
@@ -195,10 +262,47 @@ export function AccountPage() {
   }, [activeTab, canManageTeamSection]);
 
   const profileUid = profile?.uid ?? null;
-  const profileEmail = profile?.email ?? null;
+  const profileEmail = profile?.email?.trim() || '';
 
   useEffect(() => {
-    if (!profileUid || !profileEmail) return;
+    if (!profileUid) return;
+    if (location.hash === '#keamanan') {
+      setSettingsTab('keamanan');
+      setEditingPassword(true);
+      window.setTimeout(() => {
+        securitySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        newPasswordInputRef.current?.focus();
+      }, 120);
+    } else if (location.hash === '#sosial') {
+      setSettingsTab('profil');
+      window.setTimeout(() => {
+        socialSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    } else if (location.hash === '#pembayaran') {
+      setSettingsTab('pembayaran');
+    } else if (location.hash === '#tim') {
+      setSettingsTab('tim');
+    }
+  }, [location.hash, profileUid]);
+
+  useEffect(() => {
+    if (!successToast) return;
+    const timer = window.setTimeout(() => {
+      setSuccessToast(null);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [successToast]);
+
+  useEffect(() => {
+    if (!profileUid) {
+      setMyPayment(null);
+      setPaymentMethods([]);
+      setPaymentMethodsLoaded(false);
+      setSocialAccounts([]);
+      setJoinedConnections([]);
+      setMyConnections([]);
+      return;
+    }
 
     const unsubPayment = subscribeMyPaymentInfo(profileUid, (info) => {
       setMyPayment(info);
@@ -213,10 +317,6 @@ export function AccountPage() {
       setSocialAccounts(accs);
     });
 
-    const unsubIncoming = subscribeIncomingTeamInvites(
-      profileEmail,
-      setIncomingInvites,
-    );
     const unsubJoined = subscribeJoinedTeamConnections(
       profileUid,
       setJoinedConnections,
@@ -227,9 +327,24 @@ export function AccountPage() {
       unsubPayment();
       unsubMethods();
       unsubSocial();
-      unsubIncoming();
       unsubJoined();
       unsubConnections();
+    };
+  }, [profileUid]);
+
+  useEffect(() => {
+    if (!profileUid || !profileEmail) {
+      setIncomingInvites([]);
+      return;
+    }
+
+    const unsubIncoming = subscribeIncomingTeamInvites(
+      profileEmail,
+      setIncomingInvites,
+    );
+
+    return () => {
+      unsubIncoming();
     };
   }, [profileEmail, profileUid]);
 
@@ -288,6 +403,7 @@ export function AccountPage() {
       if (res.alertsCreated > 0) {
         notifyTopic('notifications:mine');
       }
+      showSuccessToast('Status penyimpanan diperbarui.');
     } catch (error) {
       setStorageError(
         error instanceof Error
@@ -429,39 +545,245 @@ export function AccountPage() {
     );
   }
 
-  const isNameUnchanged = nameInput.trim() === profile.name;
+  const isAccountSecured = Boolean(profile.hasPassword || profile.hasGoogleLinked);
+
+  const normalizedUsernameInput = accountUsernameInput
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase();
+  const normalizedEmailInput = emailInput.trim().toLowerCase();
+  const isNameChanged = nameInput.trim() !== profile.name;
+  const isUsernameChanged = normalizedUsernameInput !== profile.username;
+  const isEmailChanged = normalizedEmailInput !== (profile.email || '').toLowerCase();
+  const isProfileUnchanged = !isNameChanged && !isUsernameChanged && !isEmailChanged;
+
   const activePaymentId = myPayment?.activeMethodId ?? paymentMethods[0]?.id ?? null;
 
-  const handleSaveName = async (e: FormEvent) => {
+  const maxFormsTotal = entitlement.limits.maxFormsTotal;
+  const formQuotaPercent =
+    maxFormsTotal && maxFormsTotal > 0
+      ? Math.min(100, Math.round((entitlement.formsCreatedTotal / maxFormsTotal) * 100))
+      : null;
+
+  const passStatusMeta = entitlement.isPermanent
+    ? {
+        label: 'Aktif Permanen',
+        tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+        detail: 'Akses penuh Agensi tanpa masa berlaku.',
+      }
+    : entitlement.isActivePass && entitlement.planExpiresAtMs
+      ? {
+          label: 'Pass Aktif',
+          tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+          detail: `Berlaku hingga ${formatShortPassDate(entitlement.planExpiresAtMs)}`,
+        }
+      : entitlement.isExpired && entitlement.planExpiresAtMs
+        ? {
+            label: 'Berakhir',
+            tone: 'text-amber-700 bg-amber-50 border-amber-200',
+            detail: `Berakhir ${formatShortPassDate(entitlement.planExpiresAtMs)} · Formulir lama tetap menerima respons`,
+          }
+        : {
+            label: 'Gratis',
+            tone: 'text-slate-600 bg-slate-100 border-slate-200',
+            detail: 'Terima undangan & isi form tanpa batas.',
+          };
+
+  const scrollToSecuritySection = () => {
+    setSettingsTab('keamanan');
+    setEditingPassword(true);
+    window.setTimeout(() => {
+      securitySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      newPasswordInputRef.current?.focus();
+    }, 60);
+  };
+
+  const openEditProfile = () => {
+    setNameInput(profile.name);
+    setAccountUsernameInput(profile.username);
+    setEmailInput(profile.email ?? '');
+    setProfileFeedback(null);
+    setEditingProfile(true);
+  };
+
+  const cancelEditProfile = () => {
+    setNameInput(profile.name);
+    setAccountUsernameInput(profile.username);
+    setEmailInput(profile.email ?? '');
+    setProfileFeedback(null);
+    setEditingProfile(false);
+  };
+
+  const openEditPassword = () => {
+    setCurrentPasswordInput('');
+    setNewPasswordInput('');
+    setConfirmPasswordInput('');
+    setShowAccountPasswords(false);
+    setPasswordFeedback(null);
+    setEditingPassword(true);
+    window.setTimeout(() => {
+      newPasswordInputRef.current?.focus();
+    }, 60);
+  };
+
+  const cancelEditPassword = () => {
+    setCurrentPasswordInput('');
+    setNewPasswordInput('');
+    setConfirmPasswordInput('');
+    setShowAccountPasswords(false);
+    setPasswordFeedback(null);
+    setEditingPassword(false);
+  };
+
+  const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
+    if (savingProfile || isProfileUnchanged) return;
     setProfileFeedback(null);
 
-    const validation = validateDisplayName(nameInput);
-    if (!validation.valid) {
+    const nameValidation = validateDisplayName(nameInput);
+    if (!nameValidation.valid) {
       setProfileFeedback({
         type: 'error',
-        message: validation.error ?? 'Nama tampilan tidak valid.',
+        message: nameValidation.error ?? 'Nama tampilan tidak valid.',
       });
       return;
     }
 
-    setSavingName(true);
-    try {
-      await updateProfileName(validation.sanitized);
+    const usernameValidation = validateUsername(accountUsernameInput);
+    if (!usernameValidation.valid) {
       setProfileFeedback({
-        type: 'success',
-        message: 'Nama tampilan berhasil diperbarui.',
+        type: 'error',
+        message: usernameValidation.error ?? 'Username tidak valid.',
       });
+      return;
+    }
+
+    if (
+      normalizedEmailInput &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmailInput)
+    ) {
+      setProfileFeedback({
+        type: 'error',
+        message: 'Format alamat email tidak valid.',
+      });
+      return;
+    }
+
+    if (!normalizedEmailInput && profile.hasGoogleLinked) {
+      setProfileFeedback({
+        type: 'error',
+        message: 'Email tidak dapat dikosongkan selama akun Google masih terhubung.',
+      });
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      if (isNameChanged) {
+        await updateProfileName(nameValidation.sanitized);
+      }
+      if (isUsernameChanged) {
+        await updateUsername(usernameValidation.sanitized);
+      }
+      if (isEmailChanged) {
+        await updateEmail(normalizedEmailInput);
+      }
+      const changedCount =
+        Number(isNameChanged) + Number(isUsernameChanged) + Number(isEmailChanged);
+      const successMsg =
+        changedCount === 1
+          ? isNameChanged
+            ? 'Nama tampilan berhasil diperbarui.'
+            : isUsernameChanged
+              ? 'Username berhasil diperbarui.'
+              : 'Email berhasil diperbarui.'
+          : 'Profil berhasil diperbarui.';
+      setEditingProfile(false);
+      showSuccessToast(successMsg);
     } catch (error) {
       setProfileFeedback({
         type: 'error',
         message:
-          error instanceof Error
-            ? error.message
-            : 'Gagal menyimpan nama tampilan.',
+          error instanceof Error ? error.message : 'Gagal memperbarui profil.',
       });
     } finally {
-      setSavingName(false);
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSavePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (savingPassword) return;
+    setPasswordFeedback(null);
+
+    if (profile.hasPassword && !currentPasswordInput) {
+      setPasswordFeedback({
+        type: 'error',
+        message: 'Masukkan password saat ini.',
+      });
+      return;
+    }
+    if (
+      newPasswordInput.length < PASSWORD_MIN_LENGTH ||
+      newPasswordInput.length > PASSWORD_MAX_LENGTH
+    ) {
+      setPasswordFeedback({
+        type: 'error',
+        message: `Password baru harus ${PASSWORD_MIN_LENGTH}–${PASSWORD_MAX_LENGTH} karakter.`,
+      });
+      return;
+    }
+    if (newPasswordInput !== confirmPasswordInput) {
+      setPasswordFeedback({
+        type: 'error',
+        message: 'Konfirmasi password tidak cocok.',
+      });
+      return;
+    }
+
+    const wasPasswordSet = profile.hasPassword;
+    setSavingPassword(true);
+    try {
+      await setAccountPassword(
+        newPasswordInput,
+        wasPasswordSet ? currentPasswordInput : undefined,
+      );
+      setCurrentPasswordInput('');
+      setNewPasswordInput('');
+      setConfirmPasswordInput('');
+      setShowAccountPasswords(false);
+      setEditingPassword(false);
+      showSuccessToast(
+        wasPasswordSet
+          ? 'Password akun berhasil diubah.'
+          : 'Password akun berhasil dibuat.',
+      );
+    } catch (error) {
+      setPasswordFeedback({
+        type: 'error',
+        message:
+          error instanceof Error ? error.message : 'Gagal menyimpan password akun.',
+      });
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleLinkGoogle = async () => {
+    if (linkingGoogle || authBusy) return;
+    setSecurityFeedback(null);
+    setLinkingGoogle(true);
+    try {
+      await linkGoogleAccount();
+      showSuccessToast('Akun Google berhasil dikaitkan.');
+    } catch (error) {
+      setSecurityFeedback({
+        type: 'error',
+        message:
+          error instanceof Error ? error.message : 'Gagal mengaitkan akun Google.',
+      });
+    } finally {
+      setLinkingGoogle(false);
     }
   };
 
@@ -509,10 +831,7 @@ export function AccountPage() {
           },
           isDisplayed,
         );
-        setPaymentFeedback({
-          type: 'success',
-          message: 'Informasi payment diperbarui.',
-        });
+        showSuccessToast('Informasi payment diperbarui.');
       } else {
         const shouldDisplay = paymentMethods.length === 0 || !myPayment;
         await addMyPaymentMethod(
@@ -524,10 +843,7 @@ export function AccountPage() {
           },
           shouldDisplay,
         );
-        setPaymentFeedback({
-          type: 'success',
-          message: 'Informasi payment ditambahkan.',
-        });
+        showSuccessToast('Informasi payment ditambahkan.');
       }
       closePaymentForm();
     } catch (error) {
@@ -549,6 +865,7 @@ export function AccountPage() {
     setSelectingPaymentId(method.id);
     try {
       await selectDisplayedPaymentMethod(profile.uid, method);
+      showSuccessToast('Metode payment utama diperbarui.');
     } catch (error) {
       setPaymentFeedback({
         type: 'error',
@@ -577,10 +894,7 @@ export function AccountPage() {
       if (editingPaymentId === method.id) {
         closePaymentForm();
       }
-      setPaymentFeedback({
-        type: 'success',
-        message: 'Informasi payment dihapus.',
-      });
+      showSuccessToast('Informasi payment dihapus.');
     } catch (error) {
       setPaymentFeedback({
         type: 'error',
@@ -678,10 +992,7 @@ export function AccountPage() {
           accountUrl: finalUrl,
           followersCount: parsedFollowers,
         });
-        setSocialFeedback({
-          type: 'success',
-          message: 'Akun media sosial berhasil diperbarui.',
-        });
+        showSuccessToast('Akun media sosial berhasil diperbarui.');
       } else {
         await addSocialAccount(profile.uid, {
           platform: activeSocialPlatform,
@@ -689,10 +1000,7 @@ export function AccountPage() {
           accountUrl: finalUrl,
           followersCount: parsedFollowers,
         });
-        setSocialFeedback({
-          type: 'success',
-          message: 'Akun media sosial berhasil ditambahkan.',
-        });
+        showSuccessToast('Akun media sosial berhasil ditambahkan.');
       }
       closeSocialForm();
     } catch (error) {
@@ -717,10 +1025,7 @@ export function AccountPage() {
       if (editingSocialId === accId) {
         closeSocialForm();
       }
-      setSocialFeedback({
-        type: 'success',
-        message: 'Akun media sosial berhasil dihapus.',
-      });
+      showSuccessToast('Akun media sosial berhasil dihapus.');
     } catch (error) {
       setSocialFeedback({
         type: 'error',
@@ -846,22 +1151,16 @@ export function AccountPage() {
           await navigator.clipboard.writeText(url);
           setCopiedInviteId(created.id);
           window.setTimeout(() => setCopiedInviteId(null), 2000);
-          setInviteFeedback({
-            type: 'success',
-            message:
-              'Tautan undangan dibuat dan disalin. Berlaku untuk semua penerima.',
-          });
+          showSuccessToast(
+            'Tautan undangan dibuat dan disalin. Berlaku untuk semua penerima.',
+          );
         } catch {
-          setInviteFeedback({
-            type: 'success',
-            message: 'Tautan undangan berhasil dibuat untuk semua penerima.',
-          });
+          showSuccessToast(
+            'Tautan undangan berhasil dibuat untuk semua penerima.',
+          );
         }
       } else {
-        setInviteFeedback({
-          type: 'success',
-          message: `Undangan dikirim ke ${created.targetEmail}.`,
-        });
+        showSuccessToast(`Undangan dikirim ke ${created.targetEmail}.`);
       }
     } catch (error) {
       setInviteFeedback({
@@ -904,6 +1203,7 @@ export function AccountPage() {
     setBusyActionId(invite.id);
     try {
       await acceptTeamInvite(invite, profile);
+      showSuccessToast('Undangan tim berhasil diterima.');
     } catch (error) {
       setIncomingError(
         error instanceof Error ? error.message : 'Gagal menyetujui undangan.',
@@ -918,6 +1218,7 @@ export function AccountPage() {
     setBusyActionId(inviteId);
     try {
       await declineTeamInvite(inviteId);
+      showSuccessToast('Undangan tim ditolak.');
     } catch (error) {
       setIncomingError(
         error instanceof Error ? error.message : 'Gagal menolak undangan.',
@@ -950,6 +1251,7 @@ export function AccountPage() {
     try {
       await revokeTeamInvite(inviteId);
       await deleteTeamInvite(inviteId);
+      showSuccessToast('Undangan berhasil dibatalkan.');
     } catch (error) {
       const msg =
         error instanceof Error ? error.message : 'Gagal membatalkan undangan.';
@@ -977,6 +1279,14 @@ export function AccountPage() {
       return;
     }
     const normalizedEmail = conn.memberEmail.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setConfirmPromoteId(null);
+      const msg =
+        'Anggota ini belum menambahkan email. Gunakan tautan undangan di tab Partner/Tim.';
+      setInviteFeedback({ type: 'error', message: msg });
+      if (selectedConnectionId) setModalError(msg);
+      return;
+    }
     if (pendingPartnerInviteByEmail.has(normalizedEmail)) {
       setConfirmPromoteId(null);
       return;
@@ -995,10 +1305,9 @@ export function AccountPage() {
         targetEmail: normalizedEmail,
       });
       setConfirmPromoteId(null);
-      setInviteFeedback({
-        type: 'success',
-        message: `Permintaan Partner/Tim dikirim ke ${conn.memberName || normalizedEmail}. Menunggu konfirmasi anggota.`,
-      });
+      showSuccessToast(
+        `Permintaan Partner/Tim dikirim ke ${conn.memberName || normalizedEmail}.`,
+      );
     } catch (error) {
       const msg =
         error instanceof Error
@@ -1019,6 +1328,7 @@ export function AccountPage() {
       await downgradePartnerToMember(connectionId);
       setConfirmDemoteId(null);
       setSelectedConnectionId(null);
+      showSuccessToast('Status Partner/Tim berhasil dilepas.');
     } catch (error) {
       const msg =
         error instanceof Error ? error.message : 'Gagal melepas Partner/Tim.';
@@ -1039,6 +1349,7 @@ export function AccountPage() {
       if (selectedConnectionId === connectionId) {
         setSelectedConnectionId(null);
       }
+      showSuccessToast('Koneksi tim berhasil dihapus.');
     } catch (error) {
       const msg =
         error instanceof Error ? error.message : 'Gagal menghapus koneksi tim.';
@@ -1049,1258 +1360,1758 @@ export function AccountPage() {
     }
   };
 
-  const handleSwitchDummyAccount = async (uid: string) => {
-    if (switchingAccountUid || uid === profile.uid) return;
-    setSwitchingAccountUid(uid);
-    try {
-      await switchDummyAccount(uid);
-    } finally {
-      setSwitchingAccountUid(null);
-    }
-  };
+  const settingsTabs: {
+    id: AccountSettingsTab;
+    label: string;
+    icon: typeof User;
+    badge?: number;
+  }[] = [
+    { id: 'profil', label: 'Profil', icon: User },
+    { id: 'keamanan', label: 'Keamanan', icon: ShieldCheck },
+    { id: 'pembayaran', label: 'Pembayaran', icon: CreditCard },
+    {
+      id: 'tim',
+      label: 'Tim & Undangan',
+      icon: Users,
+      badge: incomingInvites.length > 0 ? incomingInvites.length : undefined,
+    },
+  ];
 
   return (
-    <div className="space-y-8 max-w-3xl">
-      <div className="pb-6 border-b border-slate-200">
+    <div className="space-y-6">
+      {/* 1. Page Header */}
+      <div className="pb-2">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
           Akun
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Kelola profil, tipe akun, informasi payment, dan jaringan tim Anda.
+        <p className="mt-1 text-sm text-slate-500">
+          Kelola profil, keamanan akses, metode pembayaran, dan jaringan tim Anda.
         </p>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-slate-200">
-        <button
-          type="button"
-          onClick={() => setMainAccountTab('saya')}
-          className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-            mainAccountTab === 'saya'
-              ? 'border-brand-600 text-brand-700'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          Saya
-        </button>
-        <button
-          type="button"
-          onClick={() => setMainAccountTab('sosial')}
-          className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-            mainAccountTab === 'sosial'
-              ? 'border-brand-600 text-brand-700'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          Media Sosial
-        </button>
-      </div>
+      {/* Security Warning Banner (only if browser-local account is unsecured) */}
+      {!isAccountSecured && (
+        <div className="p-4 sm:p-5 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-semibold text-amber-950">
+                Akun ini baru tersimpan di browser Anda
+              </h2>
+              <p className="text-xs text-amber-800 leading-relaxed">
+                Buat password atau kaitkan akun Google agar data formulir dan penghasilan Anda tetap aman saat pindah perangkat.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={scrollToSecuritySection}
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Buat Password
+            </button>
+            <button
+              type="button"
+              disabled={linkingGoogle || authBusy}
+              onClick={() => void handleLinkGoogle()}
+              className="px-3.5 py-2 text-xs font-semibold text-amber-950 bg-white hover:bg-amber-100/70 border border-amber-300 rounded-xl transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+            >
+              Kaitkan Google
+            </button>
+          </div>
+        </div>
+      )}
 
-      {mainAccountTab === 'sosial' && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Share2 className="w-4 h-4 text-brand-600" />
-            <p className="text-xs text-slate-600">
-              Kelola akun berdasarkan jenis media sosial untuk dipilih saat mengisi formulir.
-            </p>
+      {/* 2 & 3. Top Overview Grid: Profile Identity + Membership / Pass */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Profile Overview */}
+        <section className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <UserAvatar name={profile.name} photoURL={profile.photoURL} size="lg" />
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-lg font-bold tracking-tight text-slate-900 truncate">
+                    {profile.name}
+                  </h2>
+                  <AccountRoleBadge
+                    accountType={accountType}
+                    planTier={entitlement.effectiveTier}
+                  />
+                </div>
+                <div className="flex items-center gap-2 flex-wrap text-sm text-slate-500">
+                  <span className="font-mono text-slate-700">@{profile.username}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Bergabung {formatIndonesianDate(profile.createdAt)}</span>
+                </div>
+                {profile.email && (
+                  <p className="text-xs text-slate-500 truncate">
+                    {profile.email}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={() => void logout()}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Keluar
+            </button>
           </div>
 
-          {socialFeedback && (
-            <div
-              role="status"
-              className={`flex items-start gap-2.5 p-3 rounded-lg border text-sm ${
-                socialFeedback.type === 'success'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-red-50 border-red-200 text-red-700'
-              }`}
-            >
-              {socialFeedback.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-4 text-xs text-slate-500 flex-wrap">
+            <span className="inline-flex items-center gap-1.5">
+              {isAccountSecured ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span className="text-slate-700 font-medium">Akun terproteksi</span>
+                </>
               ) : (
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <>
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span className="text-amber-700 font-medium">Belum ada password / Google</span>
+                </>
               )}
-              <span>{socialFeedback.message}</span>
+            </span>
+            <span className="tabular-nums">
+              {myConnections.length} Anggota · {socialAccounts.length} Media Sosial
+            </span>
+          </div>
+        </section>
+
+        {/* Membership / Pass Overview */}
+        <section className="lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                    entitlement.effectiveTier === 'agency'
+                      ? 'bg-slate-900 border-slate-800'
+                      : entitlement.effectiveTier === 'pic'
+                        ? 'bg-emerald-50 border-emerald-200'
+                        : entitlement.effectiveTier === 'creator'
+                          ? 'bg-brand-50 border-brand-200'
+                          : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <TierBadgeIcon tier={entitlement.effectiveTier} className="w-6 h-6" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-base font-bold text-slate-900 truncate">
+                      {activePlanDef.name}
+                    </h3>
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 text-xs font-medium border rounded-md ${passStatusMeta.tone}`}
+                    >
+                      {passStatusMeta.label}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {passStatusMeta.detail}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-500">Kuota Formulir</span>
+                <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                  {maxFormsTotal === null
+                    ? `${entitlement.formsCreatedTotal} (Unlimited)`
+                    : `${entitlement.formsCreatedTotal} / ${maxFormsTotal}`}
+                </span>
+              </div>
+              {formQuotaPercent !== null && (
+                <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      formQuotaPercent >= 100
+                        ? 'bg-amber-500'
+                        : 'bg-brand-600'
+                    }`}
+                    style={{ width: `${Math.max(4, formQuotaPercent)}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {!entitlement.isPermanent && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => openUpgradeModal()}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>
+                  {entitlement.isActivePass ? 'Perpanjang / Upgrade' : 'Aktifkan Pass'}
+                </span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
           )}
+        </section>
+      </div>
 
-          <div className="space-y-3">
-            {SOCIAL_PLATFORMS.map((platform) => {
-              const platformAccounts = socialAccounts.filter(
-                (acc) => acc.platform === platform,
-              );
-              const isFormOpenHere =
-                socialFormMode !== 'closed' && activeSocialPlatform === platform;
-              const hasBody = platformAccounts.length > 0 || isFormOpenHere;
+      {/* 4. Account Settings Navigation (Horizontal Tabs) */}
+      <div
+        role="tablist"
+        aria-label="Pengaturan Akun"
+        className="flex items-center gap-6 border-b border-slate-200 overflow-x-auto"
+      >
+        {settingsTabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = settingsTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              id={`account-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls={`account-panel-${tab.id}`}
+              onClick={() => setSettingsTab(tab.id)}
+              className={`inline-flex items-center gap-2 pb-3 text-sm border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isActive
+                  ? 'border-brand-600 text-brand-700 font-semibold'
+                  : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span>{tab.label}</span>
+              {tab.badge !== undefined && (
+                <span className="px-1.5 py-0.5 text-xs font-mono font-semibold text-brand-700 bg-brand-50 border border-brand-200 rounded-md tabular-nums">
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-              return (
-                <section
-                  key={platform}
-                  className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+      {/* 5. TAB PROFIL */}
+      {settingsTab === 'profil' && (
+        <div
+          id="account-panel-profil"
+          role="tabpanel"
+          aria-labelledby="account-tab-profil"
+          className="space-y-6"
+        >
+          {/* Detail Profil */}
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Detail Profil
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Informasi identitas dan kontak yang digunakan pada akun Anda.
+                </p>
+              </div>
+              {!editingProfile && (
+                <button
+                  type="button"
+                  onClick={openEditProfile}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
                 >
-                  <div
-                    className={`px-5 py-3.5 flex items-center justify-between gap-3 ${
-                      hasBody ? 'border-b border-slate-100 bg-slate-50/60' : ''
+                  <Pencil className="w-3.5 h-3.5" />
+                  Ubah Profil
+                </button>
+              )}
+            </div>
+
+            {!editingProfile ? (
+              <dl className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-4 border-t border-slate-100">
+                <div className="min-w-0">
+                  <dt className="text-xs font-medium text-slate-500">
+                    Nama Tampilan
+                  </dt>
+                  <dd className="mt-1 text-sm font-semibold text-slate-900 truncate">
+                    {profile.name}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs font-medium text-slate-500">
+                    Username
+                  </dt>
+                  <dd className="mt-1 text-sm font-mono text-slate-900 truncate">
+                    @{profile.username}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs font-medium text-slate-500">
+                    Email
+                  </dt>
+                  <dd
+                    className={`mt-1 text-sm truncate ${
+                      profile.email ? 'text-slate-900' : 'text-slate-400'
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <h2 className="text-sm font-semibold text-slate-900">
-                        {platform}
-                      </h2>
-                      {platformAccounts.length > 0 && (
-                        <span className="text-xs text-slate-500 tabular-nums">
-                          ({platformAccounts.length})
-                        </span>
+                    {profile.email || 'Belum diisi'}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <form
+                onSubmit={(e) => void handleSaveProfile(e)}
+                className="pt-4 border-t border-slate-100 space-y-4"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label
+                      htmlFor="account-display-name"
+                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                    >
+                      Nama Tampilan
+                    </label>
+                    <input
+                      id="account-display-name"
+                      type="text"
+                      required
+                      minLength={USER_NAME_MIN_LENGTH}
+                      maxLength={USER_NAME_MAX_LENGTH}
+                      value={nameInput}
+                      onChange={(e) => {
+                        setNameInput(e.target.value);
+                        if (profileFeedback) setProfileFeedback(null);
+                      }}
+                      className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="account-username"
+                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                    >
+                      Username
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400 select-none">
+                        @
+                      </span>
+                      <input
+                        id="account-username"
+                        type="text"
+                        required
+                        minLength={USERNAME_MIN_LENGTH}
+                        maxLength={USERNAME_MAX_LENGTH}
+                        value={accountUsernameInput}
+                        onChange={(e) => {
+                          setAccountUsernameInput(e.target.value.replace(/^@+/, ''));
+                          if (profileFeedback) setProfileFeedback(null);
+                        }}
+                        className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="account-email"
+                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                    >
+                      Email (Opsional)
+                    </label>
+                    <input
+                      id="account-email"
+                      type="email"
+                      value={emailInput}
+                      onChange={(e) => {
+                        setEmailInput(e.target.value);
+                        if (profileFeedback) setProfileFeedback(null);
+                      }}
+                      placeholder="nama@email.com"
+                      className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingProfile || isProfileUnchanged}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {savingProfile && <Loader2 className="w-4 h-4 animate-spin" />}
+                    Simpan Profil
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingProfile}
+                    onClick={cancelEditProfile}
+                    className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {profileFeedback && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+              >
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{profileFeedback.message}</span>
+              </div>
+            )}
+          </section>
+
+          {/* Media Sosial */}
+          <section
+            id="sosial"
+            ref={socialSectionRef}
+            className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden scroll-mt-6"
+          >
+            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-brand-600 flex items-center justify-center shrink-0">
+                  <Share2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Akun Media Sosial
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Simpan akun berdasarkan platform agar cepat dipilih saat mengisi formulir.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {socialFeedback && (
+              <div className="px-6 pt-4">
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+                >
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>{socialFeedback.message}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="divide-y divide-slate-100">
+              {SOCIAL_PLATFORMS.map((platform) => {
+                const platformAccounts = socialAccounts.filter(
+                  (acc) => acc.platform === platform,
+                );
+                const isFormOpenHere =
+                  socialFormMode !== 'closed' && activeSocialPlatform === platform;
+
+                return (
+                  <div key={platform} className="px-6 py-4 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <h3 className="text-sm font-semibold text-slate-900">
+                          {platform}
+                        </h3>
+                        {platformAccounts.length > 0 && (
+                          <span className="text-xs text-slate-500 tabular-nums">
+                            ({platformAccounts.length})
+                          </span>
+                        )}
+                      </div>
+
+                      {!isFormOpenHere && (
+                        <button
+                          type="button"
+                          onClick={() => openAddSocialForm(platform)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Tambah
+                        </button>
                       )}
                     </div>
 
-                    {!isFormOpenHere && (
-                      <button
-                        type="button"
-                        onClick={() => openAddSocialForm(platform)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        Tambah
-                      </button>
-                    )}
-                  </div>
-
-                  {platformAccounts.length > 0 && (
-                    <div className="divide-y divide-slate-100">
-                      {platformAccounts.map((acc) => (
-                        <div
-                          key={acc.id}
-                          className="px-5 py-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50/50 transition-colors"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-medium text-slate-900">
-                                @{acc.username}
-                              </span>
-                              {acc.followersCount !== null &&
-                                acc.followersCount !== undefined && (
-                                  <span className="text-xs text-slate-500 tabular-nums">
-                                    · {formatFollowersCount(acc.followersCount)} followers
-                                  </span>
-                                )}
+                    {platformAccounts.length > 0 && (
+                      <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                        {platformAccounts.map((acc) => (
+                          <div
+                            key={acc.id}
+                            className="px-4 py-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50/60 transition-colors"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm font-semibold text-slate-900">
+                                  @{acc.username}
+                                </span>
+                                {acc.followersCount !== null &&
+                                  acc.followersCount !== undefined && (
+                                    <span className="text-xs text-slate-500 font-mono tabular-nums">
+                                      · {formatFollowersCount(acc.followersCount)} followers
+                                    </span>
+                                  )}
+                              </div>
+                              {acc.accountUrl && (
+                                <a
+                                  href={acc.accountUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-0.5 text-xs text-brand-600 hover:underline truncate block"
+                                >
+                                  {acc.accountUrl}
+                                </a>
+                              )}
                             </div>
-                            {acc.accountUrl && (
-                              <a
-                                href={acc.accountUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="mt-0.5 text-xs text-brand-600 hover:underline truncate block"
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={savingSocial}
+                                onClick={() => openEditSocialForm(acc)}
+                                aria-label={`Ubah ${acc.username}`}
+                                title="Ubah"
+                                className="p-1.5 text-slate-400 hover:text-slate-800 rounded-lg transition-colors cursor-pointer"
                               >
-                                {acc.accountUrl}
-                              </a>
-                            )}
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingSocial}
+                                onClick={() => void handleDeleteSocialAccount(acc.id)}
+                                aria-label={`Hapus ${acc.username}`}
+                                title="Hapus"
+                                className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {isFormOpenHere && (
+                      <form
+                        onSubmit={handleSaveSocial}
+                        className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3"
+                      >
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label
+                              htmlFor={`social-username-${platform}`}
+                              className="block text-xs font-medium text-slate-700 mb-1.5"
+                            >
+                              Username
+                            </label>
+                            <input
+                              id={`social-username-${platform}`}
+                              type="text"
+                              required
+                              maxLength={SOCIAL_USERNAME_MAX_LENGTH}
+                              value={usernameInput}
+                              onChange={(e) => handleSocialUsernameChange(e.target.value)}
+                              placeholder="namapengguna"
+                              className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+                            />
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              disabled={savingSocial}
-                              onClick={() => openEditSocialForm(acc)}
-                              aria-label={`Ubah ${acc.username}`}
-                              title="Ubah"
-                              className="p-1.5 text-slate-400 hover:text-slate-800 rounded-lg transition-colors cursor-pointer"
+                          <div>
+                            <label
+                              htmlFor={`social-followers-${platform}`}
+                              className="block text-xs font-medium text-slate-700 mb-1.5"
                             >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={savingSocial}
-                              onClick={() => void handleDeleteSocialAccount(acc.id)}
-                              aria-label={`Hapus ${acc.username}`}
-                              title="Hapus"
-                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                              Jumlah Followers (Opsional)
+                            </label>
+                            <input
+                              id={`social-followers-${platform}`}
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={followersInput}
+                              onChange={(e) => {
+                                setFollowersInput(e.target.value);
+                                if (socialFeedback) setSocialFeedback(null);
+                              }}
+                              placeholder="Contoh: 15000"
+                              className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 tabular-nums"
+                            />
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {isFormOpenHere && (
-                    <form
-                      onSubmit={handleSaveSocial}
-                      className="p-4 bg-slate-50 border-t border-slate-100 space-y-3"
-                    >
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label
-                            htmlFor={`social-username-${platform}`}
-                            className="block text-xs font-medium text-slate-700 mb-1"
-                          >
-                            Username
-                          </label>
-                          <input
-                            id={`social-username-${platform}`}
-                            type="text"
-                            required
-                            maxLength={SOCIAL_USERNAME_MAX_LENGTH}
-                            value={usernameInput}
-                            onChange={(e) => handleSocialUsernameChange(e.target.value)}
-                            placeholder="namapengguna"
-                            className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600"
-                          />
-                        </div>
 
                         <div>
                           <label
-                            htmlFor={`social-followers-${platform}`}
-                            className="block text-xs font-medium text-slate-700 mb-1"
+                            htmlFor={`social-url-${platform}`}
+                            className="block text-xs font-medium text-slate-700 mb-1.5"
                           >
-                            Jumlah Followers (Opsional)
+                            Link Akun
                           </label>
                           <input
-                            id={`social-followers-${platform}`}
-                            type="number"
-                            min={0}
-                            step={1}
-                            value={followersInput}
+                            id={`social-url-${platform}`}
+                            type="url"
+                            maxLength={SOCIAL_URL_MAX_LENGTH}
+                            value={urlInput}
                             onChange={(e) => {
-                              setFollowersInput(e.target.value);
+                              const nextUrl = e.target.value;
+                              setUrlInput(nextUrl);
+                              setUrlManuallyEdited(nextUrl.trim().length > 0);
                               if (socialFeedback) setSocialFeedback(null);
                             }}
-                            placeholder="Contoh: 15000"
-                            className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 tabular-nums"
+                            placeholder={
+                              buildSocialAccountUrl(platform, 'username') || 'https://...'
+                            }
+                            className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
                           />
                         </div>
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="submit"
+                            disabled={savingSocial}
+                            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            {savingSocial && <Loader2 className="w-4 h-4 animate-spin" />}
+                            {socialFormMode === 'edit' ? 'Perbarui' : 'Simpan'}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={savingSocial}
+                            onClick={closeSocialForm}
+                            className="px-3.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* 6. TAB KEAMANAN */}
+      {settingsTab === 'keamanan' && (
+        <div
+          id="account-panel-keamanan"
+          role="tabpanel"
+          aria-labelledby="account-tab-keamanan"
+          className="space-y-6"
+        >
+          <section
+            id="keamanan"
+            ref={securitySectionRef}
+            className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden scroll-mt-6"
+          >
+            <div className="px-6 py-5 border-b border-slate-100 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-blue-50 text-brand-600 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Keamanan &amp; Akses Akun
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Gunakan password atau akun Google untuk masuk kembali dari perangkat lain.
+                </p>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {/* Google Linking */}
+              <div className="p-6 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-slate-900">
+                        Akun Google
+                      </p>
+                      {profile.hasGoogleLinked && (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                          <Check className="w-3.5 h-3.5" />
+                          Terhubung
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 truncate">
+                      {profile.hasGoogleLinked
+                        ? profile.googleEmail || profile.email
+                        : 'Belum dikaitkan. Kaitkan agar bisa masuk 1-klik dengan Google tanpa kehilangan data.'}
+                    </p>
+                  </div>
+
+                  {!profile.hasGoogleLinked && (
+                    <button
+                      type="button"
+                      disabled={linkingGoogle || authBusy}
+                      onClick={() => void handleLinkGoogle()}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center disabled:opacity-60"
+                    >
+                      {linkingGoogle && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      Kaitkan Akun Google
+                    </button>
+                  )}
+                </div>
+
+                {securityFeedback && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+                  >
+                    <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                    <span>{securityFeedback.message}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Password Management */}
+              <div className="p-6 space-y-4">
+                {!editingPassword ? (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <KeyRound className="w-4 h-4 text-slate-500 shrink-0" />
+                        <p className="text-sm font-semibold text-slate-900">
+                          Password Akun
+                        </p>
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        {profile.hasPassword ? (
+                          <>
+                            <span className="font-mono tracking-wider text-slate-800">
+                              ••••••••••••
+                            </span>
+                            <span aria-hidden="true"> · </span>
+                            <span>Password aktif untuk login dari perangkat lain</span>
+                          </>
+                        ) : (
+                          'Belum dibuat. Tambahkan password agar bisa masuk dari perangkat lain menggunakan @username.'
+                        )}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={openEditPassword}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+                    >
+                      {profile.hasPassword ? (
+                        <>
+                          <Pencil className="w-3.5 h-3.5" />
+                          Ubah Password
+                        </>
+                      ) : (
+                        'Buat Password'
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={(e) => void handleSavePassword(e)}
+                    className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <KeyRound className="w-4 h-4 text-slate-500" />
+                        <h3 className="text-sm font-semibold text-slate-900">
+                          {profile.hasPassword ? 'Ubah Password' : 'Buat Password Akun'}
+                        </h3>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowAccountPasswords((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                      >
+                        {showAccountPasswords ? (
+                          <>
+                            <EyeOff className="w-3.5 h-3.5" />
+                            Sembunyikan
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="w-3.5 h-3.5" />
+                            Tampilkan
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div
+                      className={`grid grid-cols-1 gap-4 ${
+                        profile.hasPassword ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                      }`}
+                    >
+                      {profile.hasPassword && (
+                        <div>
+                          <label
+                            htmlFor="account-current-password"
+                            className="block text-xs font-medium text-slate-700 mb-1.5"
+                          >
+                            Password Saat Ini
+                          </label>
+                          <input
+                            id="account-current-password"
+                            type={showAccountPasswords ? 'text' : 'password'}
+                            required
+                            autoComplete="current-password"
+                            value={currentPasswordInput}
+                            onChange={(e) => {
+                              setCurrentPasswordInput(e.target.value);
+                              if (passwordFeedback) setPasswordFeedback(null);
+                            }}
+                            placeholder="Password saat ini"
+                            className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <label
+                          htmlFor="account-new-password"
+                          className="block text-xs font-medium text-slate-700 mb-1.5"
+                        >
+                          Password Baru
+                        </label>
+                        <input
+                          ref={newPasswordInputRef}
+                          id="account-new-password"
+                          type={showAccountPasswords ? 'text' : 'password'}
+                          required
+                          minLength={PASSWORD_MIN_LENGTH}
+                          maxLength={PASSWORD_MAX_LENGTH}
+                          autoComplete="new-password"
+                          value={newPasswordInput}
+                          onChange={(e) => {
+                            setNewPasswordInput(e.target.value);
+                            if (passwordFeedback) setPasswordFeedback(null);
+                          }}
+                          placeholder="Minimal 8 karakter"
+                          className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+                        />
                       </div>
 
                       <div>
                         <label
-                          htmlFor={`social-url-${platform}`}
-                          className="block text-xs font-medium text-slate-700 mb-1"
+                          htmlFor="account-confirm-password"
+                          className="block text-xs font-medium text-slate-700 mb-1.5"
                         >
-                          Link Akun
+                          Konfirmasi Password
                         </label>
                         <input
-                          id={`social-url-${platform}`}
-                          type="url"
-                          maxLength={SOCIAL_URL_MAX_LENGTH}
-                          value={urlInput}
+                          id="account-confirm-password"
+                          type={showAccountPasswords ? 'text' : 'password'}
+                          required
+                          minLength={PASSWORD_MIN_LENGTH}
+                          maxLength={PASSWORD_MAX_LENGTH}
+                          autoComplete="new-password"
+                          value={confirmPasswordInput}
                           onChange={(e) => {
-                            const nextUrl = e.target.value;
-                            setUrlInput(nextUrl);
-                            setUrlManuallyEdited(nextUrl.trim().length > 0);
-                            if (socialFeedback) setSocialFeedback(null);
+                            setConfirmPasswordInput(e.target.value);
+                            if (passwordFeedback) setPasswordFeedback(null);
                           }}
-                          placeholder={
-                            buildSocialAccountUrl(platform, 'username') || 'https://...'
-                          }
-                          className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600"
+                          placeholder="Ulangi password baru"
+                          className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
                         />
                       </div>
-
-                      <div className="flex items-center gap-2 pt-1">
-                        <button
-                          type="submit"
-                          disabled={savingSocial}
-                          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          {savingSocial && <Loader2 className="w-4 h-4 animate-spin" />}
-                          {socialFormMode === 'edit' ? 'Perbarui' : 'Simpan'}
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={savingSocial}
-                          onClick={closeSocialForm}
-                          className="px-3.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-                        >
-                          Batal
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {mainAccountTab === 'saya' && (
-        <div className="space-y-8">
-          {/* Profile & Pass Section */}
-          <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
-            <UserAvatar name={profile.name} photoURL={profile.photoURL} size="lg" />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 min-w-0">
-                <h2 className="text-lg font-semibold text-slate-900 truncate">
-                  {profile.name}
-                </h2>
-                <AccountRoleBadge
-                  accountType={accountType}
-                  planTier={entitlement.effectiveTier}
-                />
-              </div>
-              <p className="text-sm text-slate-600 truncate">{profile.email}</p>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Bergabung {formatIndonesianDate(profile.createdAt)}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Plan & Pass Summary */}
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-2">
-              <TierBadgeIcon tier={entitlement.effectiveTier} className="w-5 h-5 shrink-0" />
-              <span className="text-sm font-semibold text-slate-900">
-                {activePlanDef.name}
-              </span>
-            </div>
-            <p className="text-xs text-slate-600">
-              {entitlement.isPermanent
-                ? 'Akses Agensi aktif permanen tanpa perlu berlangganan'
-                : entitlement.isActivePass && entitlement.planExpiresAtMs
-                  ? `Berlaku hingga ${new Intl.DateTimeFormat('id-ID', {
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric',
-                    }).format(new Date(entitlement.planExpiresAtMs))}`
-                  : entitlement.isExpired && entitlement.planExpiresAtMs
-                    ? `Masa aktif Pass berakhir (${new Intl.DateTimeFormat('id-ID', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      }).format(new Date(entitlement.planExpiresAtMs))}) · Formulir lama tetap menerima respons`
-                    : `Percobaan formulir: ${entitlement.formsCreatedTotal}/${activePlanDef.limits.maxFormsTotal ?? 2} · Terima undangan & isi form gratis`}
-            </p>
-          </div>
-
-          {!entitlement.isPermanent && (
-            <button
-              type="button"
-              onClick={() => openUpgradeModal()}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
-            >
-              {entitlement.isActivePass ? 'Perpanjang / Upgrade' : 'Aktifkan Pass'}
-            </button>
-          )}
-        </div>
-
-        {/* Display Name Form */}
-        <form onSubmit={handleSaveName} className="pt-5 border-t border-slate-100 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label
-                htmlFor="account-display-name"
-                className="block text-sm font-medium text-slate-700 mb-1.5"
-              >
-                Nama Tampilan
-              </label>
-              <input
-                id="account-display-name"
-                type="text"
-                required
-                minLength={USER_NAME_MIN_LENGTH}
-                maxLength={USER_NAME_MAX_LENGTH}
-                value={nameInput}
-                onChange={(e) => {
-                  setNameInput(e.target.value);
-                  if (profileFeedback) setProfileFeedback(null);
-                }}
-                className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="account-google-email"
-                className="block text-sm font-medium text-slate-700 mb-1.5"
-              >
-                Email Akun Demo
-              </label>
-              <input
-                id="account-google-email"
-                type="email"
-                readOnly
-                value={profile.email}
-                className="w-full px-3.5 py-2.5 text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg cursor-not-allowed"
-              />
-            </div>
-          </div>
-
-          {profileFeedback && (
-            <div
-              role="status"
-              className={`flex items-start gap-2.5 p-3 rounded-lg border text-sm ${
-                profileFeedback.type === 'success'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-red-50 border-red-200 text-red-700'
-              }`}
-            >
-              {profileFeedback.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              )}
-              <span>{profileFeedback.message}</span>
-            </div>
-          )}
-
-          <div>
-            <button
-              type="submit"
-              disabled={savingName || isNameUnchanged}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-            >
-              {savingName && <Loader2 className="w-4 h-4 animate-spin" />}
-              Simpan Profil
-            </button>
-          </div>
-        </form>
-      </section>
-
-      {/* Payment Info Section */}
-      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-brand-600" />
-              <h2 className="text-base font-semibold text-slate-900">
-                Informasi Payment
-              </h2>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Pilih satu metode yang ditampilkan ke Kreator setelah undangan bergabung disetujui.
-            </p>
-          </div>
-
-          {paymentMethods.length > 0 && paymentFormMode === 'closed' && (
-            <button
-              type="button"
-              onClick={openAddPaymentForm}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Tambah Payment
-            </button>
-          )}
-        </div>
-
-        {/* Saved Payment Methods List */}
-        {paymentMethods.length > 0 && (
-          <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
-            {paymentMethods.map((method) => {
-              const isSelected = activePaymentId === method.id;
-              const isSelecting = selectingPaymentId === method.id;
-
-              return (
-                <div
-                  key={method.id}
-                  className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
-                    isSelected ? 'bg-brand-50/40' : 'bg-white'
-                  }`}
-                >
-                  <label className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="active-payment-method"
-                      checked={isSelected}
-                      disabled={Boolean(selectingPaymentId)}
-                      onChange={() => void handleSelectDisplayedPayment(method)}
-                      className="text-brand-600 focus:ring-brand-600 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold text-slate-900">
-                          {method.providerName}
-                        </span>
-                        <span className="text-sm font-mono tabular-nums text-slate-700">
-                          {method.accountNumber}
-                        </span>
-                        {isSelecting && (
-                          <Loader2 className="w-3.5 h-3.5 text-brand-600 animate-spin" />
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-500 truncate">
-                        a.n. {maskAccountHolder(method.accountHolder)}
-                      </p>
                     </div>
-                  </label>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      disabled={savingPayment}
-                      onClick={() => openEditPaymentForm(method)}
-                      aria-label={`Ubah ${method.providerName}`}
-                      title="Ubah"
-                      className="p-1.5 text-slate-400 hover:text-slate-800 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={savingPayment}
-                      onClick={() => void handleDeletePaymentMethod(method)}
-                      aria-label={`Hapus ${method.providerName}`}
-                      title="Hapus"
-                      className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Add / Edit Payment Form */}
-        {(paymentMethods.length === 0 || paymentFormMode !== 'closed') && (
-          <form
-            onSubmit={handleSavePayment}
-            className={`space-y-4 ${
-              paymentMethods.length > 0
-                ? 'p-4 bg-slate-50 border border-slate-200 rounded-xl'
-                : ''
-            }`}
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label
-                  htmlFor="payment-provider"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
-                >
-                  Bank / E-Wallet
-                </label>
-                <input
-                  id="payment-provider"
-                  type="text"
-                  required
-                  maxLength={PAYMENT_PROVIDER_MAX_LENGTH}
-                  value={providerInput}
-                  onChange={(e) => {
-                    setProviderInput(e.target.value);
-                    if (paymentFeedback) setPaymentFeedback(null);
-                  }}
-                  placeholder="BCA, Mandiri, GoPay..."
-                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="payment-number"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
-                >
-                  Nomor Rekening / Akun
-                </label>
-                <input
-                  id="payment-number"
-                  type="text"
-                  required
-                  maxLength={PAYMENT_NUMBER_MAX_LENGTH}
-                  value={numberInput}
-                  onChange={(e) => {
-                    setNumberInput(e.target.value);
-                    if (paymentFeedback) setPaymentFeedback(null);
-                  }}
-                  placeholder="1234567890"
-                  className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="payment-holder"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
-                >
-                  Atas Nama
-                </label>
-                <input
-                  id="payment-holder"
-                  type="text"
-                  required
-                  maxLength={PAYMENT_HOLDER_MAX_LENGTH}
-                  value={holderInput}
-                  onChange={(e) => {
-                    setHolderInput(e.target.value);
-                    if (paymentFeedback) setPaymentFeedback(null);
-                  }}
-                  placeholder="Nama pemilik rekening"
-                  className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="submit"
-                disabled={savingPayment}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-              >
-                {savingPayment && <Loader2 className="w-4 h-4 animate-spin" />}
-                {paymentFormMode === 'edit' ? 'Perbarui Payment' : 'Simpan Payment'}
-              </button>
-
-              {paymentMethods.length > 0 && (
-                <button
-                  type="button"
-                  disabled={savingPayment}
-                  onClick={closePaymentForm}
-                  className="px-3.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-                >
-                  Batal
-                </button>
-              )}
-            </div>
-          </form>
-        )}
-
-        {paymentFeedback && (
-          <div
-            role="status"
-            className={`flex items-start gap-2.5 p-3 rounded-lg border text-sm ${
-              paymentFeedback.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-red-50 border-red-200 text-red-700'
-            }`}
-          >
-            {paymentFeedback.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-            )}
-            <span>{paymentFeedback.message}</span>
-          </div>
-        )}
-      </section>
-
-      {/* Team & Invitations Section */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 pt-5 pb-0 border-b border-slate-200">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                {isCreator ? 'Tim & Undangan' : 'Undangan & Koneksi Tim'}
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {isCreator
-                  ? 'Kelola Anggota dan Partner/Tim Anda, atau terima undangan dari Kreator lain.'
-                  : 'Terima undangan untuk bergabung sebagai Anggota atau Partner/Tim dari akun Kreator.'}
-              </p>
-            </div>
-          </div>
-
-          <div role="tablist" className="flex items-center gap-1 overflow-x-auto">
-            {canManageTeamSection && (
-              <>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'member'}
-                  onClick={() => {
-                    setActiveTab('member');
-                    setInviteFeedback(null);
-                    setTeamActionError(null);
-                    closeConnectionDetail();
-                  }}
-                  className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
-                    activeTab === 'member'
-                      ? 'border-brand-600 text-brand-700'
-                      : 'border-transparent text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Anggota ({myConnections.length})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'partner'}
-                  onClick={() => {
-                    setActiveTab('partner');
-                    setInviteFeedback(null);
-                    setTeamActionError(null);
-                    closeConnectionDetail();
-                  }}
-                  className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
-                    activeTab === 'partner'
-                      ? 'border-brand-600 text-brand-700'
-                      : 'border-transparent text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Partner/Tim ({partnerConnections.length})
-                </button>
-              </>
-            )}
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'incoming'}
-              onClick={() => {
-                setActiveTab('incoming');
-                setTeamActionError(null);
-              }}
-              className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
-                activeTab === 'incoming'
-                  ? 'border-brand-600 text-brand-700'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Undangan Masuk
-              {incomingInvites.length > 0 && ` (${incomingInvites.length})`}
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'joined'}
-              onClick={() => {
-                setActiveTab('joined');
-                setTeamActionError(null);
-              }}
-              className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
-                activeTab === 'joined'
-                  ? 'border-brand-600 text-brand-700'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Terhubung ({joinedConnections.length})
-            </button>
-          </div>
-        </div>
-
-        <div className="p-6 space-y-6">
-          {teamActionError && (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"
-            >
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              <span>{teamActionError}</span>
-            </div>
-          )}
-
-          {/* Creator Invite Form & List */}
-          {canManageTeamSection && (activeTab === 'member' || activeTab === 'partner') && (
-            <>
-              {!isCreator ? (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <p className="text-xs text-slate-600">
-                    Aktifkan PIC, Kreator, atau Agensi Pass untuk mengundang Anggota &amp; Partner baru.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openUpgradeModal(
-                        'Undang Anggota & Partner memerlukan PIC Pass, Kreator Pass, atau Agensi Pass aktif.',
-                        'pic',
-                      )
-                    }
-                    className="px-3.5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
-                  >
-                    Aktifkan Pass
-                  </button>
-                </div>
-              ) : (
-              <form
-                onSubmit={handleCreateInvite}
-                className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-700">
-                    {activeTab === 'partner'
-                      ? 'Undang Partner / Tim Baru'
-                      : 'Undang Anggota Baru'}
-                  </span>
-
-                  <div className="inline-flex items-center p-0.5 bg-white border border-slate-200 rounded-lg self-start">
-                    <button
-                      type="button"
-                      onClick={() => setInviteMode('email')}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                        inviteMode === 'email'
-                          ? 'bg-brand-600 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <Mail className="w-3.5 h-3.5" />
-                      Email Akun
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInviteMode('link')}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                        inviteMode === 'link'
-                          ? 'bg-brand-600 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <Link2 className="w-3.5 h-3.5" />
-                      Tautan Undangan
-                    </button>
-                  </div>
-                </div>
-
-                {inviteMode === 'email' && (
-                  <input
-                    type="email"
-                    required
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    placeholder="anggota@forbiz.demo"
-                    aria-label="Email tujuan"
-                    className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600"
-                  />
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-xs text-slate-500">
-                    {inviteMode === 'link'
-                      ? activeTab === 'partner'
-                        ? 'Satu tautan berlaku untuk semua penerima hingga dibatalkan.'
-                        : 'Satu tautan berlaku untuk semua penerima non-Kreator hingga dibatalkan.'
-                      : activeTab === 'partner'
-                        ? 'Penerima melihat undangan di menu Akun.'
-                        : 'Khusus pengguna non-Kreator. Penerima melihat undangan di menu Akun.'}
-                  </span>
-
-                  <button
-                    type="submit"
-                    disabled={inviting}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    {inviting ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <UserPlus className="w-3.5 h-3.5" />
-                    )}
-                    {inviteMode === 'link' ? 'Buat Tautan' : 'Kirim Undangan'}
-                  </button>
-                </div>
-
-                {inviteFeedback && (
-                  <p
-                    role="status"
-                    className={`text-xs ${
-                      inviteFeedback.type === 'success'
-                        ? 'text-emerald-700'
-                        : 'text-red-600'
-                    }`}
-                  >
-                    {inviteFeedback.message}
-                  </p>
-                )}
-              </form>
-              )}
-
-              {/* Active Connections List */}
-              {visibleConnections.length === 0 ? (
-                <div className="py-8 text-center text-sm text-slate-500">
-                  {activeTab === 'partner'
-                    ? 'Belum ada Partner/Tim yang terhubung.'
-                    : 'Belum ada Anggota yang terhubung.'}
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-                  {visibleConnections.map((conn, index) => (
-                    <button
-                      key={conn.connectionId}
-                      type="button"
-                      onClick={() => openConnectionDetail(conn.connectionId)}
-                      className="w-full px-4 py-3 flex items-center gap-2.5 text-left hover:bg-slate-50 transition-colors cursor-pointer"
-                    >
-                      <span className="text-xs font-medium text-slate-400 tabular-nums shrink-0 min-w-[1.25rem]">
-                        {index + 1}.
-                      </span>
-                      <span className="text-sm font-medium text-slate-900 truncate">
-                        {conn.memberName || conn.teamName}
-                      </span>
-                      <AccountRoleBadge accountType={conn.memberAccountType} />
-                      {activeTab === 'member' &&
-                        conn.relationType === 'partner' && (
-                          <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium text-brand-700 bg-brand-50 border border-brand-200 rounded-full shrink-0">
-                            Partner
-                          </span>
-                        )}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Pending Invites */}
-              {pendingSentInvites.length > 0 && (
-                <div className="space-y-2.5 pt-2">
-                  <p className="text-xs font-medium text-slate-500">
-                    Undangan Aktif ({pendingSentInvites.length})
-                  </p>
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
-                    {pendingSentInvites.map((inv) => (
-                      <div
-                        key={inv.id}
-                        className="px-4 py-3 flex items-center justify-between gap-3 text-sm"
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={savingPassword}
+                        className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <div className="min-w-0">
-                          <p className="font-medium text-slate-900 truncate">
-                            {inv.inviteMode === 'email'
-                              ? inv.targetEmail
-                              : 'Tautan Undangan'}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {inv.inviteMode === 'email'
-                              ? 'Undangan Email'
-                              : 'Via Tautan'}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          {inv.inviteMode === 'link' && (
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyInviteLink(inv)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-md cursor-pointer"
-                            >
-                              {copiedInviteId === inv.id ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                  Tersalin
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3.5 h-3.5" />
-                                  Salin Tautan
-                                </>
-                              )}
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            disabled={busyActionId === inv.id}
-                            onClick={() => void handleRevokeInvite(inv.id)}
-                            className="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-md cursor-pointer"
-                          >
-                            Batalkan
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Incoming Invitations */}
-          {activeTab === 'incoming' && (
-            <>
-              {incomingError && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2.5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"
-                >
-                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{incomingError}</span>
-                </div>
-              )}
-
-              {incomingInvites.length === 0 ? (
-                <p className="py-8 text-center text-sm text-slate-500">
-                  Tidak ada undangan tim yang menunggu konfirmasi.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
-                  {incomingInvites.map((inv) => {
-                    const blockedAsCreator =
-                      inv.relationType === 'member' && isCreatorOrAgency;
-                    const ineligibleNote = blockedAsCreator
-                      ? 'Khusus pengguna non-Kreator.'
-                      : null;
-                    const isPartnerUpgrade =
-                      inv.relationType === 'partner' &&
-                      joinedConnections.some(
-                        (c) =>
-                          c.inviterId === inv.inviterId &&
-                          c.relationType === 'member',
-                      );
-
-                    return (
-                      <div
-                        key={inv.id}
-                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-900">
-                            {isPartnerUpgrade
-                              ? `${inv.inviterName} meminta konfirmasi Anda menjadi Partner/Tim`
-                              : `${inv.inviterName} mengundang Anda sebagai ${
-                                  inv.relationType === 'partner'
-                                    ? 'Partner/Tim'
-                                    : 'Anggota'
-                                }`}
-                          </p>
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            {ineligibleNote ??
-                              (isPartnerUpgrade
-                                ? 'Anda akan mendapat akses pada komponen Pilih Tim dan Rekapitulasi.'
-                                : 'Info payment Anda akan terlihat oleh pengundang setelah disetujui.')}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            disabled={busyActionId === inv.id}
-                            onClick={() => void handleDeclineInvite(inv.id)}
-                            className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer"
-                          >
-                            Tolak
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyActionId === inv.id || Boolean(ineligibleNote)}
-                            onClick={() => void handleAcceptInvite(inv)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-lg cursor-pointer"
-                          >
-                            {busyActionId === inv.id && (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            )}
-                            Terima
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Joined Connections (for any user / Kreator joining other Kreators) */}
-          {activeTab === 'joined' && (
-            <>
-              {joinedConnections.length === 0 ? (
-                <p className="py-8 text-center text-sm text-slate-500">
-                  Anda belum terhubung dengan Kreator mana pun.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
-                  {joinedConnections.map((conn) => (
-                    <div
-                      key={conn.connectionId}
-                      className="p-4 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 truncate">
-                          {conn.inviterName}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {conn.relationType === 'partner'
-                            ? 'Partner/Tim'
-                            : 'Anggota Tim'}
-                        </p>
-                      </div>
-
+                        {savingPassword && <Loader2 className="w-4 h-4 animate-spin" />}
+                        {profile.hasPassword ? 'Simpan Password' : 'Buat Password'}
+                      </button>
                       <button
                         type="button"
-                        disabled={busyActionId === conn.connectionId}
-                        onClick={() => void handleRemoveConnection(conn.connectionId)}
-                        className="px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-lg transition-colors cursor-pointer shrink-0"
+                        disabled={savingPassword}
+                        onClick={cancelEditPassword}
+                        className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                       >
-                        Keluar
+                        Batal
                       </button>
                     </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </section>
+                  </form>
+                )}
 
-      {/* Admin Storage Monitor (only visible for alert recipient account) */}
-      {isStorageAlertAdmin && (
-        <section className="bg-white border border-slate-200 rounded-xl p-6">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <HardDrive className="w-4 h-4 text-slate-600 shrink-0" />
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Pemantauan Penyimpanan
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Notifikasi otomatis dikirim ke akun ini saat pemakaian mencapai 75%, 90%, atau 95%.
-                </p>
+                {passwordFeedback && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+                  >
+                    <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                    <span>{passwordFeedback.message}</span>
+                  </div>
+                )}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleRecheckStorage()}
-              disabled={storageLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors cursor-pointer shrink-0"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${storageLoading ? 'animate-spin' : ''}`}
-              />
-              Periksa
-            </button>
-          </div>
+          </section>
 
-          {storageError && (
-            <p className="text-xs text-red-600">{storageError}</p>
-          )}
 
-          {storageStatus && (() => {
-            const formatSize = (bytes: number) => {
-              if (bytes <= 0) return '0 B';
-              const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-              let val = bytes;
-              let idx = 0;
-              while (val >= 1024 && idx < units.length - 1) {
-                val /= 1024;
-                idx += 1;
-              }
-              return `${val >= 10 || idx === 0 ? val.toFixed(1) : val.toFixed(2)} ${units[idx]}`;
-            };
 
-            const barClass = (pct: number | null) => {
-              if (pct === null) return 'bg-slate-300';
-              if (pct >= 90) return 'bg-red-600';
-              if (pct >= 75) return 'bg-amber-500';
-              return 'bg-brand-600';
-            };
-
-            const sqlPct = storageStatus.sql.usedPercent;
-            const cldCredits = storageStatus.cloudinary.credits;
-            const cldStorage = storageStatus.cloudinary.storage;
-
-            return (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-3.5 border border-slate-200 rounded-lg space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-800">Database SQL</span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
-                      {sqlPct}%
-                    </span>
+          {/* Admin Storage Monitor (only visible for alert recipient account) */}
+          {isStorageAlertAdmin && (
+            <section className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                    <HardDrive className="w-4 h-4" />
                   </div>
-                  <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${barClass(sqlPct)}`}
-                      style={{ width: `${Math.min(100, Math.max(2, sqlPct))}%` }}
-                    />
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Pemantauan Penyimpanan
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Notifikasi otomatis dikirim ke akun ini saat pemakaian mencapai 75%, 90%, atau 95%.
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-500 tabular-nums">
-                    {storageStatus.sql.error
-                      ? storageStatus.sql.error
-                      : `${formatSize(storageStatus.sql.usedBytes)} / ${formatSize(storageStatus.sql.limitBytes)}`}
-                  </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void handleRecheckStorage()}
+                  disabled={storageLoading}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-xl transition-colors cursor-pointer shrink-0"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${storageLoading ? 'animate-spin' : ''}`}
+                  />
+                  Periksa
+                </button>
+              </div>
 
-                <div className="p-3.5 border border-slate-200 rounded-lg space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-800">
-                      Cloudinary
-                      {storageStatus.cloudinary.plan
-                        ? ` (${storageStatus.cloudinary.plan})`
-                        : ''}
-                    </span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
-                      {cldCredits?.usedPercent !== null &&
-                      cldCredits?.usedPercent !== undefined
-                        ? `${cldCredits.usedPercent}%`
-                        : cldStorage?.usedPercent !== null &&
-                            cldStorage?.usedPercent !== undefined
-                          ? `${cldStorage.usedPercent}%`
-                          : '—'}
-                    </span>
+              {storageError && (
+                <p className="text-xs text-red-600">{storageError}</p>
+              )}
+
+              {storageStatus && (() => {
+                const formatSize = (bytes: number) => {
+                  if (bytes <= 0) return '0 B';
+                  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+                  let val = bytes;
+                  let idx = 0;
+                  while (val >= 1024 && idx < units.length - 1) {
+                    val /= 1024;
+                    idx += 1;
+                  }
+                  return `${val >= 10 || idx === 0 ? val.toFixed(1) : val.toFixed(2)} ${units[idx]}`;
+                };
+
+                const barClass = (pct: number | null) => {
+                  if (pct === null) return 'bg-slate-300';
+                  if (pct >= 90) return 'bg-red-600';
+                  if (pct >= 75) return 'bg-amber-500';
+                  return 'bg-brand-600';
+                };
+
+                const sqlPct = storageStatus.sql.usedPercent;
+                const cldCredits = storageStatus.cloudinary.credits;
+                const cldStorage = storageStatus.cloudinary.storage;
+
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="p-4 border border-slate-200 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-slate-800">Database SQL</span>
+                        <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                          {sqlPct}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${barClass(sqlPct)}`}
+                          style={{ width: `${Math.min(100, Math.max(2, sqlPct))}%` }}
+                        />
+                      </div>
+                      <p className="text-xs font-mono text-slate-500 tabular-nums">
+                        {storageStatus.sql.error
+                          ? storageStatus.sql.error
+                          : `${formatSize(storageStatus.sql.usedBytes)} / ${formatSize(storageStatus.sql.limitBytes)}`}
+                      </p>
+                    </div>
+
+                    <div className="p-4 border border-slate-200 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-slate-800">
+                          Cloudinary
+                          {storageStatus.cloudinary.plan
+                            ? ` (${storageStatus.cloudinary.plan})`
+                            : ''}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                          {cldCredits?.usedPercent !== null &&
+                          cldCredits?.usedPercent !== undefined
+                            ? `${cldCredits.usedPercent}%`
+                            : cldStorage?.usedPercent !== null &&
+                                cldStorage?.usedPercent !== undefined
+                              ? `${cldStorage.usedPercent}%`
+                              : '—'}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${barClass(
+                            cldCredits?.usedPercent ?? cldStorage?.usedPercent ?? null,
+                          )}`}
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.max(
+                                2,
+                                cldCredits?.usedPercent ?? cldStorage?.usedPercent ?? 0,
+                              ),
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                      <p className="text-xs font-mono text-slate-500 tabular-nums">
+                        {storageStatus.cloudinary.error
+                          ? storageStatus.cloudinary.error
+                          : !storageStatus.cloudinary.configured
+                            ? 'Belum dikonfigurasi'
+                            : cldCredits && cldCredits.limit !== null
+                              ? `Kredit ${cldCredits.usage}/${cldCredits.limit} · File ${formatSize(cldStorage?.usage ?? 0)}`
+                              : `File ${formatSize(cldStorage?.usage ?? 0)}`}
+                      </p>
+                    </div>
                   </div>
-                  <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${barClass(
-                        cldCredits?.usedPercent ?? cldStorage?.usedPercent ?? null,
-                      )}`}
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          Math.max(
-                            2,
-                            cldCredits?.usedPercent ?? cldStorage?.usedPercent ?? 0,
-                          ),
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                  <p className="text-xs text-slate-500 tabular-nums">
-                    {storageStatus.cloudinary.error
-                      ? storageStatus.cloudinary.error
-                      : !storageStatus.cloudinary.configured
-                        ? 'Belum dikonfigurasi'
-                        : cldCredits && cldCredits.limit !== null
-                          ? `Kredit ${cldCredits.usage}/${cldCredits.limit} · File ${formatSize(cldStorage?.usage ?? 0)}`
-                          : `File ${formatSize(cldStorage?.usage ?? 0)}`}
+                );
+              })()}
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* 7. TAB PEMBAYARAN */}
+      {settingsTab === 'pembayaran' && (
+        <div
+          id="account-panel-pembayaran"
+          role="tabpanel"
+          aria-labelledby="account-tab-pembayaran"
+          className="space-y-6"
+        >
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-brand-600 flex items-center justify-center shrink-0">
+                  <CreditCard className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Informasi Payment
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Pilih satu metode utama yang ditampilkan ke Kreator setelah undangan bergabung disetujui.
                   </p>
                 </div>
               </div>
-            );
-          })()}
-          </div>
-        </section>
+
+              {isAccountSecured && paymentMethods.length > 0 && paymentFormMode === 'closed' && (
+                <button
+                  type="button"
+                  onClick={openAddPaymentForm}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Tambah Payment
+                </button>
+              )}
+            </div>
+
+            {/* Saved Payment Methods List */}
+            {paymentMethods.length > 0 && (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                {paymentMethods.map((method) => {
+                  const isSelected = activePaymentId === method.id;
+                  const isSelecting = selectingPaymentId === method.id;
+
+                  return (
+                    <div
+                      key={method.id}
+                      className={`px-4 py-3.5 flex items-center justify-between gap-3 transition-colors ${
+                        isSelected ? 'bg-brand-50/40' : 'bg-white hover:bg-slate-50/60'
+                      }`}
+                    >
+                      <label className="flex items-center gap-3.5 min-w-0 flex-1 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="active-payment-method"
+                          checked={isSelected}
+                          disabled={Boolean(selectingPaymentId)}
+                          onChange={() => void handleSelectDisplayedPayment(method)}
+                          className="text-brand-600 focus:ring-brand-600 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-semibold text-slate-900">
+                              {method.providerName}
+                            </span>
+                            <span className="text-sm font-mono tabular-nums text-slate-700">
+                              {method.accountNumber}
+                            </span>
+                            {isSelected && (
+                              <span className="text-xs font-semibold text-brand-700">
+                                · Utama
+                              </span>
+                            )}
+                            {isSelecting && (
+                              <Loader2 className="w-3.5 h-3.5 text-brand-600 animate-spin" />
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-500 truncate">
+                            a.n. {maskAccountHolder(method.accountHolder)}
+                          </p>
+                        </div>
+                      </label>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isAccountSecured && (
+                          <button
+                            type="button"
+                            disabled={savingPayment}
+                            onClick={() => openEditPaymentForm(method)}
+                            aria-label={`Ubah ${method.providerName}`}
+                            title="Ubah"
+                            className="p-1.5 text-slate-400 hover:text-slate-800 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={savingPayment}
+                          onClick={() => void handleDeletePaymentMethod(method)}
+                          aria-label={`Hapus ${method.providerName}`}
+                          title="Hapus"
+                          className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Security Gate, Empty Display Row, or Add/Edit Payment Form */}
+            {!isAccountSecured ? (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Buat password atau kaitkan akun Google terlebih dahulu di tab <strong>Keamanan</strong> sebelum menyimpan atau mengubah metode payment.
+                </p>
+                <button
+                  type="button"
+                  onClick={scrollToSecuritySection}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+                >
+                  Amankan Akun
+                </button>
+              </div>
+            ) : paymentFormMode !== 'closed' ? (
+              <form
+                onSubmit={handleSavePayment}
+                className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-4"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label
+                      htmlFor="payment-provider"
+                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                    >
+                      Bank / E-Wallet
+                    </label>
+                    <input
+                      id="payment-provider"
+                      type="text"
+                      required
+                      maxLength={PAYMENT_PROVIDER_MAX_LENGTH}
+                      value={providerInput}
+                      onChange={(e) => {
+                        setProviderInput(e.target.value);
+                        if (paymentFeedback) setPaymentFeedback(null);
+                      }}
+                      placeholder="BCA, Mandiri, GoPay..."
+                      className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="payment-number"
+                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                    >
+                      Nomor Rekening / Akun
+                    </label>
+                    <input
+                      id="payment-number"
+                      type="text"
+                      required
+                      maxLength={PAYMENT_NUMBER_MAX_LENGTH}
+                      value={numberInput}
+                      onChange={(e) => {
+                        setNumberInput(e.target.value);
+                        if (paymentFeedback) setPaymentFeedback(null);
+                      }}
+                      placeholder="1234567890"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="payment-holder"
+                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                    >
+                      Atas Nama
+                    </label>
+                    <input
+                      id="payment-holder"
+                      type="text"
+                      required
+                      maxLength={PAYMENT_HOLDER_MAX_LENGTH}
+                      value={holderInput}
+                      onChange={(e) => {
+                        setHolderInput(e.target.value);
+                        if (paymentFeedback) setPaymentFeedback(null);
+                      }}
+                      placeholder="Nama pemilik rekening"
+                      className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingPayment}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {savingPayment && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {paymentFormMode === 'edit' ? 'Perbarui Payment' : 'Simpan Payment'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={savingPayment}
+                    onClick={closePaymentForm}
+                    className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </form>
+            ) : paymentMethods.length === 0 ? (
+              !paymentMethodsLoaded ? (
+                <div className="space-y-3">
+                  <div className="h-16 bg-slate-50 border border-slate-200 rounded-xl animate-pulse" />
+                </div>
+              ) : (
+                <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-slate-800">
+                      Belum ada informasi payment tersimpan
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Tambahkan rekening bank atau e-wallet untuk menerima pencairan fee.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openAddPaymentForm}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah Payment
+                  </button>
+                </div>
+              )
+            ) : null}
+
+            {paymentFeedback && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+              >
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{paymentFeedback.message}</span>
+              </div>
+            )}
+          </section>
+        </div>
       )}
 
-      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">
-            Akun Dummy (Bebas Akses Tanpa Login)
-          </h2>
-          <p className="mt-0.5 text-sm text-slate-600">
-            Aplikasi ini berjalan dalam mode non-produksi tanpa autentikasi. Anda dapat berpindah antar akun dummy untuk mencoba alur kreator, partner, maupun anggota.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {DUMMY_ACCOUNTS.map((acc) => {
-            const isCurrent = profile.uid === acc.uid;
-            const isBusy = switchingAccountUid === acc.uid;
-            return (
-              <button
-                key={acc.uid}
-                type="button"
-                disabled={isCurrent || Boolean(switchingAccountUid)}
-                onClick={() => void handleSwitchDummyAccount(acc.uid)}
-                className={`text-left p-4 rounded-xl border transition-colors ${
-                  isCurrent
-                    ? 'border-brand-500 bg-brand-50/50 cursor-default'
-                    : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 cursor-pointer'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-slate-900 truncate">
-                    {acc.name}
-                  </span>
-                  {isBusy ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-brand-600 shrink-0" />
-                  ) : isCurrent ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-brand-700 bg-brand-100 rounded-full shrink-0">
-                      <Check className="w-3 h-3" />
-                      Aktif
-                    </span>
-                  ) : null}
+      {/* 8. TAB TIM & UNDANGAN */}
+      {settingsTab === 'tim' && (
+        <div
+          id="account-panel-tim"
+          role="tabpanel"
+          aria-labelledby="account-tab-tim"
+          className="space-y-6"
+        >
+          <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+            <div className="px-6 pt-5 pb-0 border-b border-slate-200">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    {isCreator ? 'Tim & Undangan' : 'Undangan & Koneksi Tim'}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {isCreator
+                      ? 'Kelola Anggota dan Partner/Tim Anda, atau terima undangan dari Kreator lain.'
+                      : 'Terima undangan untuk bergabung sebagai Anggota atau Partner/Tim dari akun Kreator.'}
+                  </p>
                 </div>
-                <p className="mt-0.5 text-xs text-slate-500 truncate">{acc.email}</p>
-                <p className="mt-1.5 text-[11px] font-medium text-slate-700">
-                  {acc.roleLabel}
-                </p>
-                <p className="mt-1 text-xs text-slate-500 leading-snug">
-                  {acc.description}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+              </div>
+
+              <div role="tablist" className="flex items-center gap-4 overflow-x-auto">
+                {canManageTeamSection && (
+                  <>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === 'member'}
+                      onClick={() => {
+                        setActiveTab('member');
+                        setInviteFeedback(null);
+                        setTeamActionError(null);
+                        closeConnectionDetail();
+                      }}
+                      className={`pb-3 text-sm border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        activeTab === 'member'
+                          ? 'border-brand-600 text-brand-700 font-semibold'
+                          : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'
+                      }`}
+                    >
+                      Anggota ({myConnections.length})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === 'partner'}
+                      onClick={() => {
+                        setActiveTab('partner');
+                        setInviteFeedback(null);
+                        setTeamActionError(null);
+                        closeConnectionDetail();
+                      }}
+                      className={`pb-3 text-sm border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        activeTab === 'partner'
+                          ? 'border-brand-600 text-brand-700 font-semibold'
+                          : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'
+                      }`}
+                    >
+                      Partner/Tim ({partnerConnections.length})
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'incoming'}
+                  onClick={() => {
+                    setActiveTab('incoming');
+                    setTeamActionError(null);
+                  }}
+                  className={`pb-3 text-sm border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeTab === 'incoming'
+                      ? 'border-brand-600 text-brand-700 font-semibold'
+                      : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'
+                  }`}
+                >
+                  Undangan Masuk
+                  {incomingInvites.length > 0 && ` (${incomingInvites.length})`}
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'joined'}
+                  onClick={() => {
+                    setActiveTab('joined');
+                    setTeamActionError(null);
+                  }}
+                  className={`pb-3 text-sm border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeTab === 'joined'
+                      ? 'border-brand-600 text-brand-700 font-semibold'
+                      : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'
+                  }`}
+                >
+                  Terhubung ({joinedConnections.length})
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-6">
+              {teamActionError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+                >
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>{teamActionError}</span>
+                </div>
+              )}
+
+              {/* Creator Invite Form & List */}
+              {canManageTeamSection && (activeTab === 'member' || activeTab === 'partner') && (
+                <>
+                  {!isCreator ? (
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <p className="text-xs text-slate-600">
+                        Aktifkan PIC, Kreator, atau Agensi Pass untuk mengundang Anggota &amp; Partner baru.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openUpgradeModal(
+                            'Undang Anggota & Partner memerlukan PIC Pass, Kreator Pass, atau Agensi Pass aktif.',
+                            'pic',
+                          )
+                        }
+                        className="px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+                      >
+                        Aktifkan Pass
+                      </button>
+                    </div>
+                  ) : (
+                    <form
+                      onSubmit={handleCreateInvite}
+                      className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-700">
+                          {activeTab === 'partner'
+                            ? 'Undang Partner / Tim Baru'
+                            : 'Undang Anggota Baru'}
+                        </span>
+
+                        <div className="inline-flex items-center p-0.5 bg-white border border-slate-200 rounded-lg self-start">
+                          <button
+                            type="button"
+                            onClick={() => setInviteMode('email')}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                              inviteMode === 'email'
+                                ? 'bg-brand-600 text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                            Email Akun
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setInviteMode('link')}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                              inviteMode === 'link'
+                                ? 'bg-brand-600 text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            <Link2 className="w-3.5 h-3.5" />
+                            Tautan Undangan
+                          </button>
+                        </div>
+                      </div>
+
+                      {inviteMode === 'email' && (
+                        <input
+                          type="email"
+                          required
+                          value={inviteEmail}
+                          onChange={(e) => setInviteEmail(e.target.value)}
+                          placeholder="nama@email.com"
+                          aria-label="Email tujuan"
+                          className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+                        />
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-xs text-slate-500">
+                          {inviteMode === 'link'
+                            ? activeTab === 'partner'
+                              ? 'Satu tautan berlaku untuk semua penerima hingga dibatalkan.'
+                              : 'Satu tautan berlaku untuk semua penerima non-Kreator hingga dibatalkan.'
+                            : activeTab === 'partner'
+                              ? 'Penerima melihat undangan di menu Akun.'
+                              : 'Khusus pengguna non-Kreator. Penerima melihat undangan di menu Akun.'}
+                        </span>
+
+                        <button
+                          type="submit"
+                          disabled={inviting}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          {inviting ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <UserPlus className="w-3.5 h-3.5" />
+                          )}
+                          {inviteMode === 'link' ? 'Buat Tautan' : 'Kirim Undangan'}
+                        </button>
+                      </div>
+
+                      {inviteFeedback && (
+                        <p role="alert" className="text-xs text-red-600">
+                          {inviteFeedback.message}
+                        </p>
+                      )}
+                    </form>
+                  )}
+
+                  {/* Active Connections List */}
+                  {visibleConnections.length === 0 ? (
+                    <div className="py-10 text-center space-y-1.5">
+                      <p className="text-sm font-medium text-slate-700">
+                        {activeTab === 'partner'
+                          ? 'Belum ada Partner/Tim yang terhubung'
+                          : 'Belum ada Anggota yang terhubung'}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {activeTab === 'partner'
+                          ? 'Partner/Tim dapat membantu mengelola rekapitulasi dan komponen Pilih Tim.'
+                          : 'Anggota yang menerima undangan akan tampil di sini.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                      {visibleConnections.map((conn, index) => (
+                        <button
+                          key={conn.connectionId}
+                          type="button"
+                          onClick={() => openConnectionDetail(conn.connectionId)}
+                          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="text-xs font-mono font-medium text-slate-400 tabular-nums shrink-0 min-w-[1.5rem]">
+                              {index + 1}.
+                            </span>
+                            <span className="text-sm font-medium text-slate-900 truncate">
+                              {conn.memberName || conn.teamName}
+                            </span>
+                            <AccountRoleBadge accountType={conn.memberAccountType} />
+                            {activeTab === 'member' &&
+                              conn.relationType === 'partner' && (
+                                <span className="text-xs font-medium text-brand-700 shrink-0">
+                                  · Partner
+                                </span>
+                              )}
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Pending Invites */}
+                  {pendingSentInvites.length > 0 && (
+                    <div className="space-y-2.5 pt-1">
+                      <p className="text-xs font-medium text-slate-500">
+                        Undangan Aktif ({pendingSentInvites.length})
+                      </p>
+                      <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                        {pendingSentInvites.map((inv) => (
+                          <div
+                            key={inv.id}
+                            className="px-4 py-3 flex items-center justify-between gap-3 text-sm"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-medium text-slate-900 truncate">
+                                {inv.inviteMode === 'email'
+                                  ? inv.targetEmail
+                                  : 'Tautan Undangan'}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {inv.inviteMode === 'email'
+                                  ? 'Undangan Email'
+                                  : 'Via Tautan'}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              {inv.inviteMode === 'link' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyInviteLink(inv)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-lg cursor-pointer"
+                                >
+                                  {copiedInviteId === inv.id ? (
+                                    <>
+                                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                      Tersalin
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3.5 h-3.5" />
+                                      Salin Tautan
+                                    </>
+                                  )}
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                disabled={busyActionId === inv.id}
+                                onClick={() => void handleRevokeInvite(inv.id)}
+                                className="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
+                              >
+                                Batalkan
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Incoming Invitations */}
+              {activeTab === 'incoming' && (
+                <>
+                  {incomingError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+                    >
+                      <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                      <span>{incomingError}</span>
+                    </div>
+                  )}
+
+                  {incomingInvites.length === 0 ? (
+                    <div className="py-10 text-center space-y-1.5">
+                      <p className="text-sm font-medium text-slate-700">
+                        Tidak ada undangan tim yang menunggu konfirmasi
+                      </p>
+                      {!profileEmail && (
+                        <p className="text-xs text-slate-500">
+                          Tambahkan email di tab Profil atau kaitkan Google untuk menerima undangan via email.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                      {incomingInvites.map((inv) => {
+                        const blockedAsCreator =
+                          inv.relationType === 'member' && isCreatorOrAgency;
+                        const ineligibleNote = blockedAsCreator
+                          ? 'Khusus pengguna non-Kreator.'
+                          : null;
+                        const isPartnerUpgrade =
+                          inv.relationType === 'partner' &&
+                          joinedConnections.some(
+                            (c) =>
+                              c.inviterId === inv.inviterId &&
+                              c.relationType === 'member',
+                          );
+
+                        return (
+                          <div
+                            key={inv.id}
+                            className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-slate-900">
+                                {isPartnerUpgrade
+                                  ? `${inv.inviterName} meminta konfirmasi Anda menjadi Partner/Tim`
+                                  : `${inv.inviterName} mengundang Anda sebagai ${
+                                      inv.relationType === 'partner'
+                                        ? 'Partner/Tim'
+                                        : 'Anggota'
+                                    }`}
+                              </p>
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                {ineligibleNote ??
+                                  (isPartnerUpgrade
+                                    ? 'Anda akan mendapat akses pada komponen Pilih Tim dan Rekapitulasi.'
+                                    : 'Info payment Anda akan terlihat oleh pengundang setelah disetujui.')}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                disabled={busyActionId === inv.id}
+                                onClick={() => void handleDeclineInvite(inv.id)}
+                                className="px-3.5 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl cursor-pointer"
+                              >
+                                Tolak
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyActionId === inv.id || Boolean(ineligibleNote)}
+                                onClick={() => void handleAcceptInvite(inv)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-xl shadow-xs cursor-pointer"
+                              >
+                                {busyActionId === inv.id && (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                )}
+                                Terima
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Joined Connections */}
+              {activeTab === 'joined' && (
+                <>
+                  {joinedConnections.length === 0 ? (
+                    <div className="py-10 text-center space-y-1.5">
+                      <p className="text-sm font-medium text-slate-700">
+                        Anda belum terhubung dengan Kreator mana pun
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Undangan yang Anda setujui akan muncul di daftar ini.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                      {joinedConnections.map((conn) => (
+                        <div
+                          key={conn.connectionId}
+                          className="p-4 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900 truncate">
+                              {conn.inviterName}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {conn.relationType === 'partner'
+                                ? 'Partner/Tim'
+                                : 'Anggota Tim'}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={busyActionId === conn.connectionId}
+                            onClick={() => void handleRemoveConnection(conn.connectionId)}
+                            className="px-3.5 py-2 text-xs font-medium text-red-700 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-xl transition-colors cursor-pointer shrink-0"
+                          >
+                            Keluar
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
         </div>
       )}
 
@@ -2318,7 +3129,7 @@ export function AccountPage() {
         const conn = selectedConnection;
         const payment = memberPayments[conn.memberId];
         const pendingPartnerInvite =
-          activeTab === 'member' && conn.relationType === 'member'
+          activeTab === 'member' && conn.relationType === 'member' && conn.memberEmail
             ? pendingPartnerInviteByEmail.get(conn.memberEmail.toLowerCase())
             : undefined;
         const canPromote =
@@ -2357,7 +3168,7 @@ export function AccountPage() {
                   </h2>
                   <AccountRoleBadge accountType={conn.memberAccountType} />
                   {conn.relationType === 'partner' && (
-                    <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium text-brand-700 bg-brand-50 border border-brand-200 rounded-full shrink-0">
+                    <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium text-brand-700 bg-brand-50 border border-brand-200 rounded-md shrink-0">
                       Partner
                     </span>
                   )}
@@ -2378,7 +3189,7 @@ export function AccountPage() {
                 {modalError && (
                   <div
                     role="alert"
-                    className="flex items-start gap-2.5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"
+                    className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
                   >
                     <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                     <span>{modalError}</span>
@@ -2439,7 +3250,7 @@ export function AccountPage() {
                     <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                       <dt className="text-slate-500 shrink-0">Email</dt>
                       <dd className="font-medium text-slate-900 truncate">
-                        {conn.memberEmail}
+                        {conn.memberEmail || '—'}
                       </dd>
                     </div>
                     <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
@@ -2507,7 +3318,7 @@ export function AccountPage() {
                             setConfirmRemoveId(null);
                             setConfirmPromoteId(conn.connectionId);
                           }}
-                          className="px-3 py-2 text-xs font-medium text-brand-700 hover:bg-brand-50 border border-brand-200 rounded-lg transition-colors cursor-pointer"
+                          className="px-3.5 py-2 text-xs font-medium text-brand-700 hover:bg-brand-50 border border-brand-200 rounded-xl transition-colors cursor-pointer"
                         >
                           Jadikan Partner
                         </button>
@@ -2541,7 +3352,7 @@ export function AccountPage() {
                         <button
                           type="button"
                           onClick={() => setConfirmDemoteId(conn.connectionId)}
-                          className="px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-lg transition-colors cursor-pointer"
+                          className="px-3.5 py-2 text-xs font-medium text-red-700 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-xl transition-colors cursor-pointer"
                         >
                           Lepas Partner
                         </button>
@@ -2574,7 +3385,7 @@ export function AccountPage() {
                           setConfirmPromoteId(null);
                           setConfirmRemoveId(conn.connectionId);
                         }}
-                        className="px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-lg transition-colors cursor-pointer"
+                        className="px-3.5 py-2 text-xs font-medium text-red-700 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-xl transition-colors cursor-pointer"
                       >
                         Keluarkan
                       </button>
@@ -2586,6 +3397,11 @@ export function AccountPage() {
           </div>
         );
       })()}
+
+      <SuccessToast
+        toast={successToast}
+        onDismiss={() => setSuccessToast(null)}
+      />
     </div>
   );
 }

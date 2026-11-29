@@ -1,90 +1,132 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+import { eq } from 'drizzle-orm';
 import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
+import { adminAuth } from '../lib/firebase-admin.ts';
 import {
-  DEFAULT_DUMMY_UID,
-  findDummyAccountByUid,
-  type DummyAccountPreset,
-} from '../config/dummyAccounts.ts';
-import { ensureDummyUserDb } from '../db/usersAndTeams.ts';
+  hasValidCookieMutationCsrf,
+  parseCookieHeader,
+  SESSION_COOKIE_NAME,
+  verifySignedSessionToken,
+} from '../lib/authSession.ts';
+import { db } from '../db/index.ts';
+import { users } from '../db/schema.ts';
+import { getUserAuthRecordByUid } from '../db/usersAndTeams.ts';
 
 export interface AuthRequest extends Request {
   user?: DecodedIdToken;
 }
 
-const ensuredDummyUids = new Set<string>();
-
-function extractDummyPresetFromRequest(req: Request): DummyAccountPreset {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.slice('Bearer '.length).trim();
-    if (token.startsWith('dummy:')) {
-      const uid = token.slice('dummy:'.length).trim();
-      return findDummyAccountByUid(uid);
-    }
-  }
-
-  const headerUid = req.header('x-dummy-user-id');
-  if (headerUid) {
-    return findDummyAccountByUid(headerUid.trim());
-  }
-
-  return findDummyAccountByUid(DEFAULT_DUMMY_UID);
-}
-
-function toDecodedDummyToken(
-  preset: DummyAccountPreset,
-  resolvedName?: string,
+function buildDecodedTokenFromUserRow(
+  row: typeof users.$inferSelect,
 ): DecodedIdToken {
   const nowSec = Math.floor(Date.now() / 1000);
   return {
-    uid: preset.uid,
-    sub: preset.uid,
-    aud: firebaseConfig.projectId || 'forbiz-dummy',
-    iss: `https://securetoken.google.com/${firebaseConfig.projectId || 'forbiz-dummy'}`,
+    uid: row.uid,
+    sub: row.uid,
+    aud: firebaseConfig.projectId || 'forbiz',
+    iss: `https://securetoken.google.com/${firebaseConfig.projectId || 'forbiz'}`,
     auth_time: nowSec,
     iat: nowSec,
     exp: nowSec + 86400,
-    email: preset.email,
-    email_verified: true,
-    name: resolvedName || preset.name,
-    picture: preset.photoURL,
+    email: row.email || undefined,
+    email_verified: Boolean(row.googleUid && row.email),
+    name: row.name,
+    picture: row.photoUrl || undefined,
     firebase: {
-      identities: { email: [preset.email] },
-      sign_in_provider: 'custom',
+      identities: row.email ? { email: [row.email] } : {},
+      sign_in_provider: row.googleUid ? 'google.com' : 'custom',
     },
   };
 }
 
-export async function resolveRequestDummyUser(
-  req: Request,
-): Promise<DecodedIdToken> {
-  const preset = extractDummyPresetFromRequest(req);
-  let resolvedName = preset.name;
+async function resolveFromFirebaseBearer(
+  token: string,
+): Promise<DecodedIdToken | null> {
+  if (!token || token.startsWith('dummy:')) return null;
+  try {
+    const decoded = await adminAuth.verifyIdToken(token);
+    const byGoogle = (
+      await db
+        .select()
+        .from(users)
+        .where(eq(users.googleUid, decoded.uid))
+        .limit(1)
+    )[0];
+    if (byGoogle) {
+      return buildDecodedTokenFromUserRow(byGoogle);
+    }
+    const byUid = (
+      await db.select().from(users).where(eq(users.uid, decoded.uid)).limit(1)
+    )[0];
+    if (byUid) {
+      return buildDecodedTokenFromUserRow(byUid);
+    }
+    return decoded;
+  } catch {
+    return null;
+  }
+}
 
-  if (!ensuredDummyUids.has(preset.uid)) {
-    try {
-      const profile = await ensureDummyUserDb(preset);
-      if (profile?.name) {
-        resolvedName = profile.name;
+export async function resolveAuthenticatedUser(
+  req: Request,
+): Promise<{ user: DecodedIdToken | null; csrfFailed?: boolean }> {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice('Bearer '.length).trim();
+    if (token.startsWith('fbz:')) {
+      const payload = verifySignedSessionToken(token.slice(4));
+      if (payload) {
+        const row = await getUserAuthRecordByUid(payload.uid);
+        if (row && row.tokenVersion === payload.ver) {
+          return { user: buildDecodedTokenFromUserRow(row) };
+        }
       }
-      ensuredDummyUids.add(preset.uid);
-    } catch (error) {
-      console.warn('Could not auto-ensure dummy user in DB:', error);
+    } else {
+      const bearerUser = await resolveFromFirebaseBearer(token);
+      if (bearerUser) {
+        return { user: bearerUser };
+      }
     }
   }
 
-  return toDecodedDummyToken(preset, resolvedName);
+  const cookies = parseCookieHeader(req.headers.cookie);
+  const rawCookieToken = cookies[SESSION_COOKIE_NAME];
+  if (!rawCookieToken) {
+    return { user: null };
+  }
+
+  const payload = verifySignedSessionToken(rawCookieToken);
+  if (!payload) {
+    return { user: null };
+  }
+
+  if (!hasValidCookieMutationCsrf(req)) {
+    return { user: null, csrfFailed: true };
+  }
+
+  const row = await getUserAuthRecordByUid(payload.uid);
+  if (!row || row.tokenVersion !== payload.ver) {
+    return { user: null };
+  }
+
+  return { user: buildDecodedTokenFromUserRow(row) };
 }
 
-export async function resolveOptionalDummyUser(
+export async function resolveOptionalAuthUserFromRequest(
   req: Request,
-): Promise<{ uid: string; email: string } | null> {
-  const decoded = await resolveRequestDummyUser(req);
-  return {
-    uid: decoded.uid,
-    email: decoded.email ?? '',
-  };
+): Promise<{ uid: string; email: string; name?: string } | null> {
+  try {
+    const { user } = await resolveAuthenticatedUser(req);
+    if (!user) return null;
+    return {
+      uid: user.uid,
+      email: user.email ?? '',
+      name: typeof user.name === 'string' ? user.name : undefined,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export const requireAuth = async (
@@ -93,12 +135,27 @@ export const requireAuth = async (
   next: NextFunction,
 ) => {
   try {
-    req.user = await resolveRequestDummyUser(req);
+    const result = await resolveAuthenticatedUser(req);
+    if (result.csrfFailed) {
+      res.status(403).json({
+        error: 'Permintaan tidak valid.',
+        code: 'CSRF_INVALID',
+      });
+      return;
+    }
+    if (!result.user) {
+      res.status(401).json({
+        error: 'Silakan masuk atau daftar terlebih dahulu.',
+        code: 'UNAUTHENTICATED',
+      });
+      return;
+    }
+    req.user = result.user;
     next();
   } catch (error) {
-    console.error('Error resolving dummy session:', error);
+    console.error('Error verifying session:', error);
     res.status(500).json({
-      error: 'Gagal menyiapkan sesi akun dummy.',
+      error: 'Gagal memverifikasi sesi akun.',
     });
   }
 };
