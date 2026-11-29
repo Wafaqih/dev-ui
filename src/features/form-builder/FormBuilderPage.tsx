@@ -1,0 +1,2410 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArchiveRestore,
+  ArrowLeft,
+  Banknote,
+  Calendar,
+  Check,
+  ClipboardCheck,
+  CopyPlus,
+  ExternalLink,
+  Eye,
+  Layers,
+  Link2,
+  Loader2,
+  Lock,
+  LockOpen,
+  Plus,
+  ScrollText,
+  Send,
+  ShieldCheck,
+  Table2,
+  Target,
+  Users,
+  X,
+} from 'lucide-react';
+import { FormVaultSettingsModal } from '@/src/components/SensitiveVaultModals';
+import { UpgradePassModal } from '@/src/components/UpgradePassModal';
+import {
+  getNextUpgradeTier,
+  PLAN_DEFINITIONS,
+  type PaidPlanTier,
+} from '@/src/config/plans';
+import { useAuth } from '@/src/features/auth/AuthContext';
+import { AuthFormCard } from '@/src/features/auth/AuthPage';
+import {
+  COMPONENT_CATEGORIES,
+  ComponentPickerModal,
+  type ComponentCategory,
+} from '@/src/features/form-builder/ComponentPickerModal';
+import { QuestionEditorCard } from '@/src/features/form-builder/QuestionEditorCard';
+import { FormBriefModal } from '@/src/features/forms/FormBriefModal';
+import { checkAndIncrementFormQuotaOnServer } from '@/src/services/billingService';
+import {
+  addFormQuestion,
+  closeForm,
+  createFormBatch,
+  deleteFormQuestion,
+  duplicateFormQuestion,
+  FORM_DESC_MAX_LENGTH,
+  FORM_FEE_MAX,
+  FORM_RESPONSE_LIMIT_MAX,
+  FORM_TITLE_MAX_LENGTH,
+  publishForm,
+  reorderFormQuestions,
+  saveFormQuestion,
+  setFormArchived,
+  subscribeBatchGroup,
+  subscribeForm,
+  subscribeFormPrivateFee,
+  subscribeFormQuestions,
+  updateFormApprovement,
+  updateFormMetadata,
+  updateFormPrivateFee,
+  updateFormResponseLimit,
+  updateFormSchedule,
+  updateFormSubmissionTargetConfig,
+  updateFormTakeItemConfig,
+} from '@/src/services/formBuilderService';
+import {
+  createTakeItemList,
+  subscribeUserTakeItemLists,
+} from '@/src/services/takeItemService';
+import { subscribeMyTeamConnections } from '@/src/services/teamService';
+import type {
+  ApprovementRole,
+  BatchGroup,
+  FormQuestion,
+  FormSummary,
+  QuestionType,
+  TakeItemList,
+} from '@/src/types/form';
+import type { TeamConnection } from '@/src/types/user';
+import type { CompatTimestamp } from '@/src/types/timestamp';
+import { APPROVEMENT_ROLE_LABELS } from '@/src/utils/approvement';
+import { formatIndonesianDateTime } from '@/src/utils/date';
+import { buildShareUrl } from '@/src/utils/shareUrl';
+
+function toLocalDateTimeInput(ts?: CompatTimestamp | null): string {
+  if (!ts || typeof ts.toDate !== 'function') return '';
+  const d = ts.toDate();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatScheduleChip(
+  openAt?: CompatTimestamp | null,
+  closeAt?: CompatTimestamp | null,
+): string {
+  if (openAt && closeAt) {
+    return `${formatIndonesianDateTime(openAt)} – ${formatIndonesianDateTime(closeAt)}`;
+  }
+  if (openAt) {
+    return `Mulai ${formatIndonesianDateTime(openAt)}`;
+  }
+  if (closeAt) {
+    return `Hingga ${formatIndonesianDateTime(closeAt)}`;
+  }
+  return '';
+}
+
+export function FormBuilderPage() {
+  const { formId } = useParams<{ formId: string }>();
+  const { profile, entitlement, refreshEntitlement } = useAuth();
+  const navigate = useNavigate();
+
+  const [form, setForm] = useState<FormSummary | null>(null);
+  const [formLoaded, setFormLoaded] = useState(false);
+  const [batchGroup, setBatchGroup] = useState<BatchGroup | null>(null);
+
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [questions, setQuestions] = useState<FormQuestion[]>([]);
+  const [questionsLoaded, setQuestionsLoaded] = useState(false);
+  const [takeItemLists, setTakeItemLists] = useState<TakeItemList[]>([]);
+  const [partnerTeams, setPartnerTeams] = useState<TeamConnection[]>([]);
+  const [responseLimitEnabled, setResponseLimitEnabled] = useState(false);
+  const [responseLimitInput, setResponseLimitInput] = useState('10');
+  const [privateFee, setPrivateFee] = useState(0);
+  const [activeSettingModal, setActiveSettingModal] = useState<
+    'quota' | 'item' | 'fee' | 'schedule' | 'approvement' | 'target' | 'vault' | null
+  >(null);
+  const [feeInput, setFeeInput] = useState('');
+  const [savingFee, setSavingFee] = useState(false);
+  const [scheduleOpenInput, setScheduleOpenInput] = useState('');
+  const [scheduleCloseInput, setScheduleCloseInput] = useState('');
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const [approvementEnabledDraft, setApprovementEnabledDraft] = useState(false);
+  const [approvementRolesDraft, setApprovementRolesDraft] = useState<ApprovementRole[]>([
+    'owner',
+    'partner',
+    'client',
+  ]);
+  const [approvementError, setApprovementError] = useState<string | null>(null);
+  const [savingApprovement, setSavingApprovement] = useState(false);
+  const [targetEnabledDraft, setTargetEnabledDraft] = useState(false);
+  const [targetDescriptionDraft, setTargetDescriptionDraft] = useState('');
+  const [targetDeadlineEnabledDraft, setTargetDeadlineEnabledDraft] = useState(false);
+  const [targetDeadlineModeDraft, setTargetDeadlineModeDraft] = useState<'respondent' | 'owner'>('respondent');
+  const [targetFixedDeadlineDraft, setTargetFixedDeadlineDraft] = useState('');
+  const [targetConfigError, setTargetConfigError] = useState<string | null>(null);
+  const [savingTargetConfig, setSavingTargetConfig] = useState(false);
+
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
+  const [upgradeInitialTier, setUpgradeInitialTier] =
+    useState<PaidPlanTier>('creator');
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [activeComponentModal, setActiveComponentModal] =
+    useState<ComponentCategory | null>(null);
+
+  const metaTimerRef = useRef<number | null>(null);
+  const limitTimerRef = useRef<number | null>(null);
+  const questionTimersRef = useRef<Record<string, number>>({});
+  const isLocalMetaDirtyRef = useRef(false);
+  const isLocalLimitDirtyRef = useRef(false);
+  const dirtyQuestionIdsRef = useRef<Set<string>>(new Set());
+  const addQuestionLockRef = useRef(false);
+
+  const titleRef = useRef(title);
+  titleRef.current = title;
+  const descriptionRef = useRef(description);
+  descriptionRef.current = description;
+  const formRef = useRef(form);
+  formRef.current = form;
+  const questionsRef = useRef(questions);
+  questionsRef.current = questions;
+  const responseLimitEnabledRef = useRef(responseLimitEnabled);
+  responseLimitEnabledRef.current = responseLimitEnabled;
+  const responseLimitInputRef = useRef(responseLimitInput);
+  responseLimitInputRef.current = responseLimitInput;
+
+  const profileUid = profile?.uid ?? null;
+
+  useEffect(() => {
+    if (!formId || !profileUid) {
+      setForm(null);
+      setQuestions([]);
+      setPrivateFee(0);
+      setFormLoaded(false);
+      setQuestionsLoaded(false);
+      return;
+    }
+
+    const unsubForm = subscribeForm(formId, (nextForm) => {
+      setForm(nextForm);
+      setFormLoaded(true);
+      if (nextForm && !isLocalMetaDirtyRef.current) {
+        setTitle(nextForm.title);
+        setDescription(nextForm.description);
+      }
+      if (nextForm && !isLocalLimitDirtyRef.current) {
+        const hasLimit =
+          typeof nextForm.responseLimit === 'number' && nextForm.responseLimit >= 1;
+        setResponseLimitEnabled(hasLimit);
+        if (hasLimit) {
+          setResponseLimitInput(String(nextForm.responseLimit));
+        }
+      }
+    });
+
+    const unsubQuestions = subscribeFormQuestions(formId, (nextQuestions) => {
+      setQuestions((prev) => {
+        if (dirtyQuestionIdsRef.current.size === 0) {
+          return nextQuestions;
+        }
+        return nextQuestions.map((remoteQ) => {
+          if (dirtyQuestionIdsRef.current.has(remoteQ.id)) {
+            const localQ = prev.find((p) => p.id === remoteQ.id);
+            return localQ ?? remoteQ;
+          }
+          return remoteQ;
+        });
+      });
+      setQuestionsLoaded(true);
+    });
+
+    const unsubPrivateFee = subscribeFormPrivateFee(
+      formId,
+      setPrivateFee,
+      () => setPrivateFee(0),
+    );
+
+    return () => {
+      unsubForm();
+      unsubQuestions();
+      unsubPrivateFee();
+      if (metaTimerRef.current) window.clearTimeout(metaTimerRef.current);
+      if (limitTimerRef.current) window.clearTimeout(limitTimerRef.current);
+      Object.values(questionTimersRef.current).forEach((t) => window.clearTimeout(t));
+    };
+  }, [formId, profileUid]);
+
+  useEffect(() => {
+    if (!profileUid) return;
+    const unsubTakeItems = subscribeUserTakeItemLists(profileUid, setTakeItemLists);
+    const unsubTeams = subscribeMyTeamConnections(profileUid, (conns) => {
+      setPartnerTeams(conns.filter((c) => c.relationType === 'partner'));
+    });
+    return () => {
+      unsubTakeItems();
+      unsubTeams();
+    };
+  }, [profileUid]);
+
+  useEffect(() => {
+    if (!form?.batchGroupId || !profileUid) {
+      setBatchGroup(null);
+      return;
+    }
+    const unsubGroup = subscribeBatchGroup(form.batchGroupId, setBatchGroup);
+    return () => unsubGroup();
+  }, [form?.batchGroupId, profileUid]);
+
+  const isArchived = Boolean(form?.isArchived);
+  const isClosed = form?.status === 'Closed' || isArchived;
+  const isOwner = Boolean(form && profile && form.ownerId === profile.uid);
+  const maxAllowedResponses = Math.min(
+    FORM_RESPONSE_LIMIT_MAX,
+    entitlement.limits.maxResponsesPerForm,
+  );
+  const allowUnlimitedResponses = entitlement.effectiveTier !== 'starter';
+
+  const scheduleMetaSave = useCallback(
+    () => {
+      if (!formId || isClosed) return;
+      isLocalMetaDirtyRef.current = true;
+      setSaveState('saving');
+      setActionError(null);
+
+      if (metaTimerRef.current) {
+        window.clearTimeout(metaTimerRef.current);
+      }
+
+      metaTimerRef.current = window.setTimeout(async () => {
+        try {
+          await updateFormMetadata(formId, {
+            title: titleRef.current,
+            description: descriptionRef.current,
+          });
+          isLocalMetaDirtyRef.current = false;
+          setSaveState('saved');
+        } catch (error) {
+          isLocalMetaDirtyRef.current = false;
+          setSaveState('idle');
+          setActionError(
+            error instanceof Error
+              ? error.message
+              : 'Gagal menyimpan perubahan formulir.',
+          );
+        }
+      }, 700);
+    },
+    [formId, isClosed],
+  );
+
+  const handleTitleChange = (value: string) => {
+    titleRef.current = value;
+    setTitle(value);
+    scheduleMetaSave();
+  };
+
+  const handleDescriptionChange = (value: string) => {
+    descriptionRef.current = value;
+    setDescription(value);
+    scheduleMetaSave();
+  };
+
+  const handleQuestionChange = (updated: FormQuestion) => {
+    if (!formId || isClosed) return;
+
+    dirtyQuestionIdsRef.current.add(updated.id);
+    setQuestions((prev) => {
+      const next = prev.map((q) => (q.id === updated.id ? updated : q));
+      questionsRef.current = next;
+      return next;
+    });
+    setSaveState('saving');
+    setActionError(null);
+
+    const existingTimer = questionTimersRef.current[updated.id];
+    if (existingTimer) {
+      window.clearTimeout(existingTimer);
+    }
+
+    questionTimersRef.current[updated.id] = window.setTimeout(async () => {
+      try {
+        const latestQ =
+          questionsRef.current.find((q) => q.id === updated.id) ?? updated;
+        await saveFormQuestion(formId, latestQ);
+        const latestForm = formRef.current;
+        if (latestForm?.status === 'Published') {
+          await updateFormMetadata(formId, {
+            title: titleRef.current,
+            description: descriptionRef.current,
+            nextVersion: (latestForm.currentVersion ?? 1) + 1,
+          });
+        }
+        dirtyQuestionIdsRef.current.delete(updated.id);
+        setSaveState('saved');
+      } catch (error) {
+        dirtyQuestionIdsRef.current.delete(updated.id);
+        setSaveState('idle');
+        setActionError(
+          error instanceof Error
+            ? error.message
+            : 'Gagal menyimpan perubahan pertanyaan.',
+        );
+      }
+    }, 700);
+  };
+
+  const handleAddQuestion = useCallback(
+    async (type: QuestionType): Promise<boolean> => {
+      if (!formId || isClosed || addQuestionLockRef.current) return false;
+      addQuestionLockRef.current = true;
+      setActionBusy(true);
+      setSaveState('saving');
+      setActionError(null);
+      try {
+        const defaultUploadSize = Math.min(5, entitlement.limits.maxUploadSizeMB);
+        await addFormQuestion(
+          formId,
+          type,
+          questionsRef.current.length,
+          defaultUploadSize,
+        );
+        const latestForm = formRef.current;
+        if (latestForm?.status === 'Published') {
+          await updateFormMetadata(formId, {
+            title: titleRef.current,
+            description: descriptionRef.current,
+            nextVersion: (latestForm.currentVersion ?? 1) + 1,
+          });
+        }
+        setSaveState('saved');
+        return true;
+      } catch (error) {
+        setSaveState('idle');
+        setActionError(
+          error instanceof Error
+            ? error.message
+            : 'Gagal menambahkan pertanyaan baru.',
+        );
+        return false;
+      } finally {
+        addQuestionLockRef.current = false;
+        setActionBusy(false);
+      }
+    },
+    [entitlement.limits.maxUploadSizeMB, formId, isClosed],
+  );
+
+  const handleDuplicateQuestion = async (question: FormQuestion, index: number) => {
+    if (!formId || isClosed) return;
+    setActionBusy(true);
+    setSaveState('saving');
+    setActionError(null);
+    try {
+      await duplicateFormQuestion(formId, question, index + 1);
+      setSaveState('saved');
+    } catch (error) {
+      setSaveState('idle');
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal menduplikasi pertanyaan.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleDeleteQuestion = async (questionId: string) => {
+    if (!formId || isClosed) return;
+    const existingTimer = questionTimersRef.current[questionId];
+    if (existingTimer) {
+      window.clearTimeout(existingTimer);
+      delete questionTimersRef.current[questionId];
+    }
+    dirtyQuestionIdsRef.current.delete(questionId);
+    const remainingIds = questionsRef.current
+      .filter((q) => q.id !== questionId)
+      .map((q) => q.id);
+
+    setSaveState('saving');
+    setActionError(null);
+    try {
+      await deleteFormQuestion(formId, questionId);
+      if (remainingIds.length > 0) {
+        await reorderFormQuestions(formId, remainingIds);
+      }
+      setSaveState('saved');
+    } catch (error) {
+      setSaveState('idle');
+      setActionError(
+        error instanceof Error ? error.message : 'Gagal menghapus pertanyaan.',
+      );
+    }
+  };
+
+  const handleMoveQuestion = async (
+    index: number,
+    direction: 'up' | 'down',
+  ) => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    const previousQuestions = questionsRef.current;
+    if (
+      !formId ||
+      isClosed ||
+      targetIndex < 0 ||
+      targetIndex >= previousQuestions.length
+    ) {
+      return;
+    }
+
+    const reordered = [...previousQuestions];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+
+    const withOrder = reordered.map((q, idx) => ({ ...q, order: idx }));
+    questionsRef.current = withOrder;
+    setQuestions(withOrder);
+
+    setSaveState('saving');
+    setActionError(null);
+    try {
+      await reorderFormQuestions(
+        formId,
+        withOrder.map((q) => q.id),
+      );
+      setSaveState('saved');
+    } catch (error) {
+      questionsRef.current = previousQuestions;
+      setQuestions(previousQuestions);
+      setSaveState('idle');
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengubah urutan pertanyaan.',
+      );
+    }
+  };
+
+  const handleUpdateTakeItem = async (next: {
+    listId: string | null;
+    listTitle: string | null;
+  }) => {
+    if (!formId || isClosed) return;
+    setSaveState('saving');
+    setActionError(null);
+    try {
+      await updateFormTakeItemConfig(formId, {
+        takeItemListId: next.listId,
+        takeItemListTitle: next.listTitle,
+      });
+      setSaveState('saved');
+    } catch (error) {
+      setSaveState('idle');
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal memperbarui daftar item formulir.',
+      );
+    }
+  };
+
+  const handleCreateAndLinkTakeItem = async () => {
+    if (!formId || !profile || isClosed) return;
+    const maxLists = entitlement.limits.maxTakeItemLists;
+    if (maxLists !== null && takeItemLists.length >= maxLists) {
+      const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
+      setActiveSettingModal(null);
+      setUpgradeInitialTier(nextTier);
+      setUpgradeReason(
+        `Paket Anda mendukung maksimal ${maxLists} daftar item. Aktifkan ${PLAN_DEFINITIONS[nextTier].name} untuk menambah daftar item.`,
+      );
+      setUpgradeModalOpen(true);
+      return;
+    }
+
+    setActionBusy(true);
+    setSaveState('saving');
+    setActionError(null);
+    try {
+      const currentTitle = titleRef.current.trim();
+      const defaultTitle = currentTitle
+        ? `${currentTitle.slice(0, 170)} - Item`
+        : 'Daftar Item';
+      const newListId = await createTakeItemList(
+        profile.uid,
+        profile.name,
+        defaultTitle,
+      );
+      await updateFormTakeItemConfig(formId, {
+        takeItemListId: newListId,
+        takeItemListTitle: defaultTitle,
+      });
+      setSaveState('saved');
+    } catch (error) {
+      setSaveState('idle');
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal membuat dan menautkan daftar item.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleLimitModeChange = async (enabled: boolean) => {
+    if (!formId || isClosed) return;
+    if (!enabled && !allowUnlimitedResponses) {
+      setActiveSettingModal(null);
+      setUpgradeInitialTier('pic');
+      setUpgradeReason(
+        'Paket Starter mendukung maksimal 100 respons per formulir. Aktifkan PIC Pass atau lebih tinggi untuk kuota lebih tinggi.',
+      );
+      setUpgradeModalOpen(true);
+      return;
+    }
+    if (limitTimerRef.current) {
+      window.clearTimeout(limitTimerRef.current);
+      limitTimerRef.current = null;
+    }
+    const previousEnabled = responseLimitEnabledRef.current;
+    isLocalLimitDirtyRef.current = false;
+    responseLimitEnabledRef.current = enabled;
+    setResponseLimitEnabled(enabled);
+    setSaveState('saving');
+    setActionError(null);
+
+    try {
+      if (enabled) {
+        const parsed = Number.parseInt(responseLimitInputRef.current, 10);
+        const defaultLimit =
+          Number.isFinite(parsed) && parsed >= 1
+            ? Math.min(maxAllowedResponses, parsed)
+            : Math.min(
+                maxAllowedResponses,
+                Math.max(10, (formRef.current?.responseCount ?? 0) + 1),
+              );
+        responseLimitInputRef.current = String(defaultLimit);
+        setResponseLimitInput(String(defaultLimit));
+        await updateFormResponseLimit(formId, defaultLimit);
+      } else {
+        await updateFormResponseLimit(formId, null);
+      }
+      setSaveState('saved');
+    } catch (error) {
+      responseLimitEnabledRef.current = previousEnabled;
+      setResponseLimitEnabled(previousEnabled);
+      setSaveState('idle');
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal memperbarui kuota pengisian formulir.',
+      );
+    }
+  };
+
+  const handleLimitValueChange = (raw: string) => {
+    const digitsOnly = raw.replace(/[^0-9]/g, '');
+    responseLimitInputRef.current = digitsOnly;
+    setResponseLimitInput(digitsOnly);
+    if (!formId || isClosed || !responseLimitEnabledRef.current) return;
+
+    const parsed = Number.parseInt(digitsOnly, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      isLocalLimitDirtyRef.current = true;
+      return;
+    }
+
+    const clamped = Math.min(maxAllowedResponses, parsed);
+    isLocalLimitDirtyRef.current = true;
+    setSaveState('saving');
+    setActionError(null);
+
+    if (limitTimerRef.current) {
+      window.clearTimeout(limitTimerRef.current);
+    }
+
+    limitTimerRef.current = window.setTimeout(async () => {
+      try {
+        await updateFormResponseLimit(formId, clamped);
+        isLocalLimitDirtyRef.current = false;
+        setSaveState('saved');
+      } catch (error) {
+        isLocalLimitDirtyRef.current = false;
+        setSaveState('idle');
+        setActionError(
+          error instanceof Error
+            ? error.message
+            : 'Gagal menyimpan batas kuota formulir.',
+        );
+      }
+    }, 700);
+  };
+
+  const handleLimitBlur = async () => {
+    if (!formId || isClosed || !responseLimitEnabledRef.current) return;
+    const parsed = Number.parseInt(responseLimitInputRef.current, 10);
+    const clamped =
+      Number.isFinite(parsed) && parsed >= 1
+        ? Math.min(maxAllowedResponses, parsed)
+        : 1;
+
+    if (String(clamped) !== responseLimitInputRef.current) {
+      responseLimitInputRef.current = String(clamped);
+      setResponseLimitInput(String(clamped));
+    }
+
+    if (limitTimerRef.current) {
+      window.clearTimeout(limitTimerRef.current);
+      limitTimerRef.current = null;
+    }
+
+    if (isLocalLimitDirtyRef.current || clamped !== formRef.current?.responseLimit) {
+      setSaveState('saving');
+      setActionError(null);
+      try {
+        await updateFormResponseLimit(formId, clamped);
+        isLocalLimitDirtyRef.current = false;
+        setSaveState('saved');
+      } catch (error) {
+        isLocalLimitDirtyRef.current = false;
+        setSaveState('idle');
+        setActionError(
+          error instanceof Error
+            ? error.message
+            : 'Gagal menyimpan batas kuota formulir.',
+        );
+      }
+    }
+  };
+
+  const flushPendingSaves = useCallback(async () => {
+    if (!formId || isClosed) return;
+
+    if (metaTimerRef.current) {
+      window.clearTimeout(metaTimerRef.current);
+      metaTimerRef.current = null;
+    }
+
+    if (limitTimerRef.current) {
+      window.clearTimeout(limitTimerRef.current);
+      limitTimerRef.current = null;
+    }
+
+    const pendingQuestionIds = Array.from(dirtyQuestionIdsRef.current);
+    pendingQuestionIds.forEach((qId) => {
+      const t = questionTimersRef.current[qId];
+      if (t) {
+        window.clearTimeout(t);
+        delete questionTimersRef.current[qId];
+      }
+    });
+
+    const saveTasks: Promise<void>[] = [];
+
+    if (isLocalMetaDirtyRef.current) {
+      saveTasks.push(
+        updateFormMetadata(formId, {
+          title: titleRef.current,
+          description: descriptionRef.current,
+        }).then(() => {
+          isLocalMetaDirtyRef.current = false;
+        }),
+      );
+    }
+
+    if (isLocalLimitDirtyRef.current) {
+      const parsed = Number.parseInt(responseLimitInputRef.current, 10);
+      const nextLimit = responseLimitEnabledRef.current
+        ? Number.isFinite(parsed) && parsed >= 1
+          ? Math.min(maxAllowedResponses, parsed)
+          : 1
+        : null;
+      saveTasks.push(
+        updateFormResponseLimit(formId, nextLimit).then(() => {
+          isLocalLimitDirtyRef.current = false;
+        }),
+      );
+    }
+
+    pendingQuestionIds.forEach((qId) => {
+      const q = questionsRef.current.find((item) => item.id === qId);
+      if (q) {
+        saveTasks.push(
+          saveFormQuestion(formId, q).then(() => {
+            dirtyQuestionIdsRef.current.delete(qId);
+          }),
+        );
+      }
+    });
+
+    if (saveTasks.length > 0) {
+      setSaveState('saving');
+      await Promise.all(saveTasks);
+      setSaveState('saved');
+    }
+  }, [formId, isClosed, maxAllowedResponses]);
+
+  const handlePublish = async () => {
+    if (!formId || isClosed) return;
+    setActionError(null);
+    setActionBusy(true);
+    try {
+      await flushPendingSaves();
+      const hasSensitive = questionsRef.current.some(
+        (q) => q.type === 'upload_file' && Boolean(q.uploadSettings?.isSensitive),
+      );
+      if (hasSensitive && !formRef.current?.hasSensitiveVaultPassword) {
+        setActionError(
+          'Atur Password Brankas Sensitif Content terlebih dahulu sebelum mempublikasikan formulir.',
+        );
+        setActiveSettingModal('vault');
+        return;
+      }
+      await publishForm(formId);
+    } catch (error) {
+      setSaveState('idle');
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mempublikasikan formulir.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleOpenPreview = async () => {
+    if (!formId) return;
+    setActionError(null);
+    setActionBusy(true);
+    try {
+      await flushPendingSaves();
+      navigate(`/forms/${formId}/preview`);
+    } catch (error) {
+      setSaveState('idle');
+      setActionError(
+        error instanceof Error ? error.message : 'Gagal membuka pratinjau.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleOpenBrief = async () => {
+    if (!formId) return;
+    setActionError(null);
+    setActionBusy(true);
+    try {
+      await flushPendingSaves();
+      setBriefOpen(true);
+    } catch (error) {
+      setSaveState('idle');
+      setActionError(
+        error instanceof Error ? error.message : 'Gagal membuka ringkasan brief.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleCloseForm = async () => {
+    if (!formId || isClosed) return;
+    setActionError(null);
+    setActionBusy(true);
+    try {
+      await closeForm(formId);
+      setConfirmClose(false);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Gagal menutup formulir.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleReopenForm = async () => {
+    if (!formId || isArchived || form?.status !== 'Closed') return;
+    setActionError(null);
+    setActionBusy(true);
+    try {
+      await publishForm(formId);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Gagal membuka kembali formulir.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleRestoreArchivedForm = async () => {
+    if (!formId || !isArchived) return;
+    setActionError(null);
+    setActionBusy(true);
+    try {
+      await setFormArchived(formId, false);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Gagal memulihkan formulir dari arsip.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleCopyLink = async () => {
+    if (!formId) return;
+    const shareUrl = buildShareUrl(`/f/${formId}`);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      setActionError('Gagal menyalin tautan formulir ke clipboard.');
+    }
+  };
+
+  const handleCreateBatch = async () => {
+    if (!form || !profile || actionBusy) return;
+    setActionError(null);
+
+    const maxBatches = entitlement.limits.maxBatchesPerGroup;
+    if (maxBatches <= 0) {
+      setUpgradeInitialTier('pic');
+      setUpgradeReason(
+        `Duplikasi sheet formulir tersedia mulai PIC Pass (hingga ${PLAN_DEFINITIONS.pic.limits.maxBatchesPerGroup} sheet/grup).`,
+      );
+      setUpgradeModalOpen(true);
+      return;
+    }
+
+    const currentBatchCount = batchGroup?.items.length ?? 1;
+    if (currentBatchCount >= maxBatches) {
+      const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
+      const nextPlan = PLAN_DEFINITIONS[nextTier];
+      setUpgradeInitialTier(nextTier);
+      setUpgradeReason(
+        `Batas ${maxBatches} sheet per grup pada paket Anda telah tercapai. Aktifkan ${nextPlan.name} untuk hingga ${nextPlan.limits.maxBatchesPerGroup} sheet per grup.`,
+      );
+      setUpgradeModalOpen(true);
+      return;
+    }
+
+    setActionBusy(true);
+    try {
+      const check = await checkAndIncrementFormQuotaOnServer();
+      if (!check.allowed) {
+        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
+        setUpgradeReason(
+          check.message || 'Kuota formulir Anda telah tercapai untuk membuat sheet baru.',
+        );
+        setUpgradeModalOpen(true);
+        return;
+      }
+
+      await flushPendingSaves();
+      const newFormId = await createFormBatch(
+        form,
+        profile.uid,
+        profile.name,
+        maxBatches,
+      );
+      void refreshEntitlement();
+      navigate(`/forms/${newFormId}/edit`);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Gagal membuat sheet baru.',
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleOpenFeeModal = () => {
+    setFeeInput(privateFee > 0 ? String(privateFee) : '');
+    setActiveSettingModal('fee');
+  };
+
+  const handleOpenScheduleModal = () => {
+    setScheduleOpenInput(toLocalDateTimeInput(form?.submissionOpenAt));
+    setScheduleCloseInput(toLocalDateTimeInput(form?.submissionCloseAt));
+    setScheduleError(null);
+    setActiveSettingModal('schedule');
+  };
+
+  const handleOpenApprovementModal = () => {
+    const enabled = Boolean(form?.approvementEnabled);
+    const roles =
+      form?.approvementRoles && form.approvementRoles.length > 0
+        ? form.approvementRoles
+        : (['owner', 'partner', 'client'] as ApprovementRole[]);
+    setApprovementEnabledDraft(enabled);
+    setApprovementRolesDraft(roles);
+    setApprovementError(null);
+    setActiveSettingModal('approvement');
+  };
+
+  const handleToggleApprovementRole = (role: ApprovementRole) => {
+    setApprovementError(null);
+    setApprovementRolesDraft((prev) =>
+      prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role],
+    );
+  };
+
+  const handleSaveApprovement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formId || isClosed || savingApprovement) return;
+    if (approvementEnabledDraft && approvementRolesDraft.length === 0) {
+      setApprovementError('Pilih minimal satu peran yang berhak melakukan Approvement.');
+      return;
+    }
+
+    setSavingApprovement(true);
+    setApprovementError(null);
+    setSaveState('saving');
+    setActionError(null);
+    try {
+      await updateFormApprovement(formId, {
+        approvementEnabled: approvementEnabledDraft,
+        approvementRoles: approvementRolesDraft,
+      });
+      setSaveState('saved');
+      setActiveSettingModal(null);
+    } catch (error) {
+      setSaveState('idle');
+      setApprovementError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal menyimpan pengaturan Approvement.',
+      );
+    } finally {
+      setSavingApprovement(false);
+    }
+  };
+
+  const handleOpenTargetModal = () => {
+    setTargetEnabledDraft(Boolean(form?.submissionTargetEnabled));
+    setTargetDescriptionDraft(form?.submissionTargetDescription ?? '');
+    setTargetDeadlineEnabledDraft(Boolean(form?.submissionTargetDeadlineEnabled));
+    setTargetDeadlineModeDraft(
+      form?.submissionTargetDeadlineMode === 'owner' ? 'owner' : 'respondent',
+    );
+    setTargetFixedDeadlineDraft(
+      toLocalDateTimeInput(form?.submissionTargetFixedDeadlineAt),
+    );
+    setTargetConfigError(null);
+    setActiveSettingModal('target');
+  };
+
+  const handleSaveTargetConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formId || isClosed || savingTargetConfig) return;
+
+    const effectiveDeadlineEnabled = targetEnabledDraft && targetDeadlineEnabledDraft;
+    const effectiveDeadlineMode: 'respondent' | 'owner' =
+      effectiveDeadlineEnabled && targetDeadlineModeDraft === 'owner'
+        ? 'owner'
+        : 'respondent';
+
+    let fixedDeadlineIso: string | null = null;
+    if (effectiveDeadlineEnabled && effectiveDeadlineMode === 'owner') {
+      if (!targetFixedDeadlineDraft.trim()) {
+        setTargetConfigError('Tentukan batas waktu (deadline) formulir.');
+        return;
+      }
+      const parsed = new Date(targetFixedDeadlineDraft);
+      if (Number.isNaN(parsed.getTime())) {
+        setTargetConfigError('Format deadline tidak valid.');
+        return;
+      }
+      fixedDeadlineIso = parsed.toISOString();
+    }
+
+    setSavingTargetConfig(true);
+    setTargetConfigError(null);
+    setSaveState('saving');
+    setActionError(null);
+    try {
+      await updateFormSubmissionTargetConfig(formId, {
+        submissionTargetEnabled: targetEnabledDraft,
+        submissionTargetDescription: targetDescriptionDraft,
+        submissionTargetDeadlineEnabled: effectiveDeadlineEnabled,
+        submissionTargetDeadlineMode: effectiveDeadlineMode,
+        submissionTargetFixedDeadlineAt: fixedDeadlineIso,
+      });
+      setSaveState('saved');
+      setActiveSettingModal(null);
+    } catch (error) {
+      setSaveState('idle');
+      setTargetConfigError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal menyimpan pengaturan Submission Target.',
+      );
+    } finally {
+      setSavingTargetConfig(false);
+    }
+  };
+
+  const handleSaveSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formId || isClosed || savingSchedule) return;
+
+    const openIso = scheduleOpenInput ? new Date(scheduleOpenInput).toISOString() : null;
+    const closeIso = scheduleCloseInput ? new Date(scheduleCloseInput).toISOString() : null;
+
+    if (openIso && closeIso && new Date(closeIso).getTime() <= new Date(openIso).getTime()) {
+      setScheduleError('Waktu selesai harus lebih lambat dari waktu mulai.');
+      return;
+    }
+
+    setSavingSchedule(true);
+    setScheduleError(null);
+    setSaveState('saving');
+    setActionError(null);
+    try {
+      await updateFormSchedule(formId, {
+        submissionOpenAt: openIso,
+        submissionCloseAt: closeIso,
+      });
+      setSaveState('saved');
+      setActiveSettingModal(null);
+    } catch (error) {
+      setSaveState('idle');
+      setScheduleError(
+        error instanceof Error ? error.message : 'Gagal menyimpan jadwal pengisian.',
+      );
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
+  const handleClearSchedule = async () => {
+    if (!formId || isClosed || savingSchedule) return;
+    setSavingSchedule(true);
+    setScheduleError(null);
+    setSaveState('saving');
+    setActionError(null);
+    try {
+      await updateFormSchedule(formId, {
+        submissionOpenAt: null,
+        submissionCloseAt: null,
+      });
+      setScheduleOpenInput('');
+      setScheduleCloseInput('');
+      setSaveState('saved');
+      setActiveSettingModal(null);
+    } catch (error) {
+      setSaveState('idle');
+      setScheduleError(
+        error instanceof Error ? error.message : 'Gagal menghapus jadwal pengisian.',
+      );
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
+  const handleSaveFee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formId || !profile || savingFee) return;
+    const digitsOnly = feeInput.replace(/[^0-9]/g, '');
+    const parsed = Number.parseInt(digitsOnly, 10);
+    const nextFee =
+      Number.isFinite(parsed) && parsed > 0
+        ? Math.min(FORM_FEE_MAX, parsed)
+        : 0;
+    setSavingFee(true);
+    setSaveState('saving');
+    setActionError(null);
+    try {
+      await updateFormPrivateFee(formId, profile.uid, nextFee);
+      setSaveState('saved');
+      setActiveSettingModal(null);
+    } catch (error) {
+      setSaveState('idle');
+      setActionError(
+        error instanceof Error ? error.message : 'Gagal menyimpan nominal fee.',
+      );
+    } finally {
+      setSavingFee(false);
+    }
+  };
+
+  if (!profile) {
+    return (
+      <div className="max-w-md mx-auto py-8">
+        <AuthFormCard reason="Masuk ke Forbiz untuk mengedit formulir." />
+      </div>
+    );
+  }
+
+  if (!formLoaded || !questionsLoaded) {
+    return (
+      <div className="py-16 flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
+        <p className="text-sm text-slate-600">Memuat editor formulir...</p>
+      </div>
+    );
+  }
+
+  if (!form || !isOwner) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center max-w-md mx-auto">
+        <p className="text-base font-semibold text-slate-900">
+          Formulir tidak ditemukan
+        </p>
+        <p className="mt-1 text-sm text-slate-600 mb-5">
+          Formulir mungkin telah dihapus atau Anda tidak memiliki izin mengeditnya.
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate('/forms')}
+          className="px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg cursor-pointer"
+        >
+          Kembali ke Formulir Saya
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 max-w-3xl mx-auto">
+      {/* Top Action Bar */}
+      <div className="flex flex-col gap-3.5 pb-5 border-b border-slate-200">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+          <Link
+            to="/forms"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Formulir Saya
+          </Link>
+          <span aria-hidden="true" className="text-slate-300">
+            ·
+          </span>
+          <span className="text-xs text-slate-600 whitespace-nowrap">
+            {form.status}
+          </span>
+          {form.batchGroupId && form.batchNumber && (
+            <>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <span className="text-xs font-medium text-brand-600 whitespace-nowrap">
+                Sheet {form.batchNumber}
+              </span>
+            </>
+          )}
+          <span aria-hidden="true" className="text-slate-300">
+            ·
+          </span>
+          <span className="text-xs text-slate-500 whitespace-nowrap">
+            {saveState === 'saving'
+              ? 'Menyimpan...'
+              : saveState === 'saved'
+                ? 'Tersimpan otomatis'
+                : 'Auto-save aktif'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            disabled={actionBusy}
+            onClick={() => void handleOpenPreview()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            Preview
+          </button>
+
+          <Link
+            to={`/forms/${form.id}/sheet`}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <Table2 className="w-3.5 h-3.5" />
+            Live Sheet
+          </Link>
+
+          <button
+            type="button"
+            disabled={actionBusy}
+            onClick={() => void handleOpenBrief()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <ScrollText className="w-3.5 h-3.5" />
+            Brief
+          </button>
+
+          <button
+            type="button"
+            disabled={actionBusy}
+            onClick={() => void handleCreateBatch()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <CopyPlus className="w-3.5 h-3.5" />
+            Buat Sheet
+          </button>
+
+          {form.status === 'Published' && (
+            <>
+              {!isArchived && (
+                <Link
+                  to={`/f/${form.id}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-brand-700 bg-brand-50 border border-brand-200 hover:bg-brand-100 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Buka Formulir
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleCopyLink()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    Tautan Tersalin
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="w-3.5 h-3.5" />
+                    Salin Tautan
+                  </>
+                )}
+              </button>
+            </>
+          )}
+
+          {!isArchived && form.status === 'Draft' && (
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={() => void handlePublish()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Publikasikan
+            </button>
+          )}
+
+          {!isArchived && form.status === 'Published' && !confirmClose && (
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={() => setConfirmClose(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              Tutup Formulir
+            </button>
+          )}
+
+          {!isArchived && form.status === 'Closed' && (
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={() => void handleReopenForm()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <LockOpen className="w-3.5 h-3.5" />
+              Buka Kembali
+            </button>
+          )}
+        </div>
+      </div>
+
+      {confirmClose && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <p className="text-sm text-amber-900">
+            Menutup formulir akan menghentikan pengiriman baru sementara hingga Anda membukanya kembali.
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmClose(false)}
+              className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={actionBusy}
+              onClick={() => void handleCloseForm()}
+              className="px-3 py-1.5 text-xs font-medium text-white bg-amber-700 hover:bg-amber-800 rounded-lg cursor-pointer"
+            >
+              Ya, Tutup Formulir
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isArchived ? (
+        <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-700">
+          <span>
+            Formulir ini sedang berada di <strong>Arsip</strong> dan bersifat hanya-baca.
+          </span>
+          <button
+            type="button"
+            disabled={actionBusy}
+            onClick={() => void handleRestoreArchivedForm()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-lg transition-colors cursor-pointer self-start sm:self-auto whitespace-nowrap"
+          >
+            <ArchiveRestore className="w-3.5 h-3.5" />
+            Pulihkan
+          </button>
+        </div>
+      ) : isClosed ? (
+        <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 text-sm text-slate-700">
+          Formulir ini berstatus <strong>Closed</strong> dan sementara tidak menerima jawaban.
+        </div>
+      ) : null}
+
+      {actionError && (
+        <div
+          role="alert"
+          className="p-3.5 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl"
+        >
+          {actionError}
+        </div>
+      )}
+
+      {/* Form Title & Description */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-100">
+          {(() => {
+            const hasLimit =
+              typeof form.responseLimit === 'number' && form.responseLimit >= 1;
+            const hasItem = Boolean(form.takeItemListId);
+            const hasFee = privateFee > 0;
+            const hasSchedule = Boolean(
+              form.submissionOpenAt || form.submissionCloseAt,
+            );
+            const scheduleChip = hasSchedule
+              ? formatScheduleChip(form.submissionOpenAt, form.submissionCloseAt)
+              : '';
+
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveSettingModal('quota')}
+                  aria-label="Kuota pengisian"
+                  title={
+                    hasLimit
+                      ? `Kuota pengisian: ${form.responseCount}/${form.responseLimit}`
+                      : 'Kuota pengisian'
+                  }
+                  className={
+                    hasLimit
+                      ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer'
+                      : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                  }
+                >
+                  <Users
+                    className={`w-4 h-4 shrink-0 ${
+                      hasLimit ? 'text-brand-600' : ''
+                    }`}
+                  />
+                  {hasLimit && (
+                    <span className="font-mono tabular-nums">
+                      {form.responseCount}/{form.responseLimit}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSettingModal('item')}
+                  aria-label="Item"
+                  title={
+                    hasItem
+                      ? `Item: ${form.takeItemListTitle || 'Item aktif'}`
+                      : 'Item'
+                  }
+                  className={
+                    hasItem
+                      ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer max-w-[200px]'
+                      : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                  }
+                >
+                  <Layers
+                    className={`w-4 h-4 shrink-0 ${
+                      hasItem ? 'text-brand-600' : ''
+                    }`}
+                  />
+                  {hasItem && (
+                    <span className="truncate">
+                      {form.takeItemListTitle || 'Item aktif'}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenFeeModal}
+                  aria-label="Fee"
+                  title={
+                    hasFee
+                      ? `Fee: Rp ${new Intl.NumberFormat('id-ID').format(privateFee)}`
+                      : 'Fee'
+                  }
+                  className={
+                    hasFee
+                      ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer'
+                      : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                  }
+                >
+                  <Banknote
+                    className={`w-4 h-4 shrink-0 ${
+                      hasFee ? 'text-brand-600' : ''
+                    }`}
+                  />
+                  {hasFee && (
+                    <span className="font-mono tabular-nums">
+                      Rp {new Intl.NumberFormat('id-ID').format(privateFee)}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenScheduleModal}
+                  aria-label="Jadwal pengisian"
+                  title={hasSchedule ? `Jadwal: ${scheduleChip}` : 'Jadwal pengisian'}
+                  className={
+                    hasSchedule
+                      ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer max-w-[280px]'
+                      : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                  }
+                >
+                  <Calendar
+                    className={`w-4 h-4 shrink-0 ${
+                      hasSchedule ? 'text-brand-600' : ''
+                    }`}
+                  />
+                  {hasSchedule && (
+                    <span className="truncate font-mono tabular-nums">
+                      {scheduleChip}
+                    </span>
+                  )}
+                </button>
+
+                {(() => {
+                  const hasApprovement = Boolean(form.approvementEnabled);
+                  const roleLabels = (form.approvementRoles ?? [])
+                    .map((r) => APPROVEMENT_ROLE_LABELS[r])
+                    .filter(Boolean)
+                    .join(', ');
+                  return (
+                    <button
+                      type="button"
+                      onClick={handleOpenApprovementModal}
+                      aria-label="Approvement"
+                      title={
+                        hasApprovement
+                          ? `Approvement: ${roleLabels || 'Aktif'}`
+                          : 'Approvement'
+                      }
+                      className={
+                        hasApprovement
+                          ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer max-w-[240px]'
+                          : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                      }
+                    >
+                      <ClipboardCheck
+                        className={`w-4 h-4 shrink-0 ${
+                          hasApprovement ? 'text-brand-600' : ''
+                        }`}
+                      />
+                      {hasApprovement && (
+                        <span className="truncate">{roleLabels || 'Approvement'}</span>
+                      )}
+                    </button>
+                  );
+                })()}
+
+                {(() => {
+                  const hasTarget = Boolean(form.submissionTargetEnabled);
+                  const hasDeadline = Boolean(form.submissionTargetDeadlineEnabled);
+                  const isOwnerDeadline =
+                    hasDeadline && form.submissionTargetDeadlineMode === 'owner';
+                  return (
+                    <button
+                      type="button"
+                      onClick={handleOpenTargetModal}
+                      aria-label="Submission Target"
+                      title={
+                        hasTarget
+                          ? hasDeadline
+                            ? isOwnerDeadline
+                              ? 'Submission Target aktif (deadline pemilik formulir)'
+                              : 'Submission Target aktif (deadline responden)'
+                            : 'Submission Target aktif'
+                          : 'Submission Target'
+                      }
+                      className={
+                        hasTarget
+                          ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer'
+                          : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                      }
+                    >
+                      <Target
+                        className={`w-4 h-4 shrink-0 ${
+                          hasTarget ? 'text-brand-600' : ''
+                        }`}
+                      />
+                      {hasTarget && (
+                        <span className="whitespace-nowrap">
+                          {hasDeadline
+                            ? isOwnerDeadline
+                              ? 'Target · Deadline Pemilik'
+                              : 'Target · Deadline'
+                            : 'Target'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })()}
+
+                {(() => {
+                  const hasSensitiveQuestions = questions.some(
+                    (q) => q.type === 'upload_file' && Boolean(q.uploadSettings?.isSensitive),
+                  );
+                  const hasVaultPassword = Boolean(form.hasSensitiveVaultPassword);
+                  const needsVaultSetup = hasSensitiveQuestions && !hasVaultPassword;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setActiveSettingModal('vault')}
+                      aria-label="Brankas Sensitif Content"
+                      title={
+                        needsVaultSetup
+                          ? 'Brankas Sensitif Content: Password belum diatur'
+                          : hasVaultPassword
+                            ? 'Brankas Sensitif Content aktif'
+                            : 'Brankas Sensitif Content'
+                      }
+                      className={
+                        needsVaultSetup
+                          ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors cursor-pointer'
+                          : hasVaultPassword
+                            ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer'
+                            : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                      }
+                    >
+                      <ShieldCheck
+                        className={`w-4 h-4 shrink-0 ${
+                          needsVaultSetup
+                            ? 'text-amber-600'
+                            : hasVaultPassword
+                              ? 'text-brand-600'
+                              : ''
+                        }`}
+                      />
+                      {(needsVaultSetup || hasVaultPassword) && (
+                        <span className="whitespace-nowrap">
+                          {needsVaultSetup ? 'Brankas · Atur Password' : 'Brankas Aktif'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })()}
+              </>
+            );
+          })()}
+        </div>
+
+        <div>
+          <label
+            htmlFor="form-builder-title"
+            className="block text-xs font-medium text-slate-500 mb-1"
+          >
+            Judul Formulir
+          </label>
+          <input
+            id="form-builder-title"
+            type="text"
+            disabled={isClosed}
+            maxLength={FORM_TITLE_MAX_LENGTH}
+            value={title}
+            onChange={(e) => handleTitleChange(e.target.value)}
+            placeholder="Masukkan judul formulir"
+            className="w-full text-xl font-bold text-slate-900 bg-transparent border-b border-slate-200 pb-2 focus:outline-none focus:border-brand-600 disabled:opacity-70"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="form-builder-description"
+            className="block text-xs font-medium text-slate-500 mb-1"
+          >
+            Deskripsi (Opsional)
+          </label>
+          <textarea
+            id="form-builder-description"
+            disabled={isClosed}
+            rows={2}
+            maxLength={FORM_DESC_MAX_LENGTH}
+            value={description}
+            onChange={(e) => handleDescriptionChange(e.target.value)}
+            placeholder="Tambahkan keterangan atau petunjuk untuk pengisi formulir"
+            className="w-full text-sm text-slate-700 bg-transparent border-b border-slate-200 pb-2 resize-none focus:outline-none focus:border-brand-600 disabled:opacity-70"
+          />
+        </div>
+      </section>
+
+      {/* Questions List */}
+      <section className="space-y-4">
+        {questions.length === 0 ? (
+          <div className="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center">
+            <p className="text-sm font-medium text-slate-900">
+              Belum ada komponen pertanyaan
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              Pilih kategori komponen di toolbar bawah untuk mulai menyusun formulir.
+            </p>
+          </div>
+        ) : (
+          questions.map((question, index) => (
+            <QuestionEditorCard
+              key={question.id}
+              question={question}
+              disabled={isClosed}
+              ownerTeam={
+                profile ? { uid: profile.uid, name: profile.name } : undefined
+              }
+              partnerTeams={partnerTeams}
+              maxUploadSizeMB={entitlement.limits.maxUploadSizeMB}
+              hasVaultPassword={Boolean(form.hasSensitiveVaultPassword)}
+              onOpenVaultSettings={() => setActiveSettingModal('vault')}
+              canMoveUp={index > 0}
+              canMoveDown={index < questions.length - 1}
+              onChange={handleQuestionChange}
+              onDuplicate={() => void handleDuplicateQuestion(question, index)}
+              onDelete={() => void handleDeleteQuestion(question.id)}
+              onMoveUp={() => void handleMoveQuestion(index, 'up')}
+              onMoveDown={() => void handleMoveQuestion(index, 'down')}
+            />
+          ))
+        )}
+      </section>
+
+      {/* Sticky Bottom Component Category Toolbar */}
+      {!isClosed && (
+        <section
+          aria-label="Tambah komponen formulir"
+          className="sticky bottom-4 z-30 flex justify-center pointer-events-none"
+        >
+          <div
+            role="toolbar"
+            aria-label="Kategori komponen formulir"
+            className="pointer-events-auto max-w-full overflow-x-auto bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg shadow-slate-900/10 rounded-2xl p-1.5 flex items-center gap-1"
+          >
+            {COMPONENT_CATEGORIES.map((category) => {
+              const Icon = category.icon;
+              const isActive = activeComponentModal === category.id;
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => setActiveComponentModal(category.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-medium rounded-xl transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                    isActive
+                      ? 'bg-brand-600 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{category.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Form Settings Modals (Quota, Item, Private Fee) */}
+      {activeSettingModal === 'quota' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+          <div
+            className="fixed inset-0"
+            onClick={() => setActiveSettingModal(null)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Kuota Pengisian
+                </h2>
+                <p className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
+                  {typeof form.responseLimit === 'number' && form.responseLimit >= 1
+                    ? `${form.responseCount}/${form.responseLimit} terisi`
+                    : `${form.responseCount} terisi · Tanpa batas`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                aria-label="Tutup kuota pengisian"
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <select
+                disabled={isClosed || actionBusy}
+                value={responseLimitEnabled ? 'limited' : 'unlimited'}
+                aria-label="Mode kuota pengisian"
+                onChange={(e) =>
+                  void handleLimitModeChange(e.target.value === 'limited')
+                }
+                className="w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-brand-600 cursor-pointer disabled:opacity-70"
+              >
+                <option value="unlimited" disabled={!allowUnlimitedResponses}>
+                  Tanpa batas
+                  {!allowUnlimitedResponses ? ' (PIC / Kreator / Agensi Pass)' : ''}
+                </option>
+                <option value="limited">Batasi kuota pengisian</option>
+              </select>
+
+              {responseLimitEnabled && (
+                <div>
+                  <input
+                    type="number"
+                    min={1}
+                    max={maxAllowedResponses}
+                    disabled={isClosed || actionBusy}
+                    value={responseLimitInput}
+                    aria-label="Maksimal pengisian"
+                    placeholder="Maksimal pengisian"
+                    onChange={(e) => handleLimitValueChange(e.target.value)}
+                    onBlur={() => void handleLimitBlur()}
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-brand-600 disabled:opacity-70"
+                  />
+                  {maxAllowedResponses < 100000 && (
+                    <p className="mt-1.5 text-[11px] text-slate-500">
+                      Maks. {maxAllowedResponses.toLocaleString('id-ID')} respons untuk paket saat ini.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                className="px-4 py-2 text-sm font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeSettingModal === 'item' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+          <div
+            className="fixed inset-0"
+            onClick={() => setActiveSettingModal(null)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900">Item</h2>
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                aria-label="Tutup pengaturan item"
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <select
+                disabled={isClosed || actionBusy}
+                value={form.takeItemListId ?? ''}
+                aria-label="Pilih daftar item"
+                onChange={(e) => {
+                  const selectedId = e.target.value || null;
+                  const matched = takeItemLists.find((l) => l.id === selectedId);
+                  void handleUpdateTakeItem({
+                    listId: selectedId,
+                    listTitle: matched?.title ?? null,
+                  });
+                }}
+                className="w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-brand-600 cursor-pointer disabled:opacity-70"
+              >
+                <option value="">Tidak menggunakan Item</option>
+                {takeItemLists.map((list) => (
+                  <option key={list.id} value={list.id}>
+                    {list.title}
+                  </option>
+                ))}
+              </select>
+
+              {!isClosed && !form.takeItemListId && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => void handleCreateAndLinkTakeItem()}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Buat Item Baru
+                </button>
+              )}
+
+              {form.takeItemListId && (
+                <Link
+                  to={`/take-items/${form.takeItemListId}/edit`}
+                  onClick={() => setActiveSettingModal(null)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700"
+                >
+                  Kelola Daftar Item
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                className="px-4 py-2 text-sm font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeSettingModal === 'fee' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+          <div
+            className="fixed inset-0"
+            onClick={() => setActiveSettingModal(null)}
+            aria-hidden="true"
+          />
+          <form
+            onSubmit={(e) => void handleSaveFee(e)}
+            className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900">Fee</h2>
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                aria-label="Tutup pengaturan fee"
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500">
+              Tersembunyi dari publik dan otomatis terisi di Rekap.
+            </p>
+
+            <div>
+              <label
+                htmlFor="form-private-fee-input"
+                className="block text-xs font-medium text-slate-700 mb-1"
+              >
+                Nominal Fee (Rp)
+              </label>
+              <input
+                id="form-private-fee-input"
+                type="number"
+                min={0}
+                max={FORM_FEE_MAX}
+                autoFocus
+                value={feeInput}
+                onChange={(e) => setFeeInput(e.target.value)}
+                placeholder="0"
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingFee}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg cursor-pointer"
+              >
+                {savingFee && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Simpan</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {activeSettingModal === 'schedule' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+          <div
+            className="fixed inset-0"
+            onClick={() => setActiveSettingModal(null)}
+            aria-hidden="true"
+          />
+          <form
+            onSubmit={(e) => void handleSaveSchedule(e)}
+            className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900">Jadwal Pengisian</h2>
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                aria-label="Tutup jadwal pengisian"
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="form-schedule-open-input"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  Waktu Mulai
+                </label>
+                <input
+                  id="form-schedule-open-input"
+                  type="datetime-local"
+                  disabled={isClosed || savingSchedule}
+                  value={scheduleOpenInput}
+                  onChange={(e) => {
+                    setScheduleOpenInput(e.target.value);
+                    setScheduleError(null);
+                  }}
+                  className="w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 disabled:opacity-70"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="form-schedule-close-input"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  Waktu Selesai
+                </label>
+                <input
+                  id="form-schedule-close-input"
+                  type="datetime-local"
+                  disabled={isClosed || savingSchedule}
+                  value={scheduleCloseInput}
+                  onChange={(e) => {
+                    setScheduleCloseInput(e.target.value);
+                    setScheduleError(null);
+                  }}
+                  className="w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 disabled:opacity-70"
+                />
+              </div>
+
+              {scheduleError && (
+                <p role="alert" className="text-xs text-red-600">
+                  {scheduleError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {(form.submissionOpenAt || form.submissionCloseAt) && !isClosed ? (
+                <button
+                  type="button"
+                  disabled={savingSchedule}
+                  onClick={() => void handleClearSchedule()}
+                  className="px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                >
+                  Hapus Jadwal
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveSettingModal(null)}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Batal
+                </button>
+                {!isClosed && (
+                  <button
+                    type="submit"
+                    disabled={savingSchedule}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg cursor-pointer"
+                  >
+                    {savingSchedule && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>Simpan</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {activeSettingModal === 'approvement' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+          <div
+            className="fixed inset-0"
+            onClick={() => setActiveSettingModal(null)}
+            aria-hidden="true"
+          />
+          <form
+            onSubmit={(e) => void handleSaveApprovement(e)}
+            className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900">Approvement</h2>
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                aria-label="Tutup pengaturan approvement"
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <label className="flex items-center justify-between gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
+                <span className="text-sm font-medium text-slate-900">
+                  Aktifkan Approvement
+                </span>
+                <input
+                  type="checkbox"
+                  disabled={isClosed || savingApprovement}
+                  checked={approvementEnabledDraft}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setApprovementEnabledDraft(checked);
+                    setApprovementError(null);
+                    if (checked && approvementRolesDraft.length === 0) {
+                      setApprovementRolesDraft(['owner', 'partner', 'client']);
+                    }
+                  }}
+                  className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+                />
+              </label>
+
+              {approvementEnabledDraft && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-slate-700">
+                    Peran yang boleh review
+                  </p>
+                  <div className="space-y-1.5">
+                    {(['owner', 'partner', 'client'] as ApprovementRole[]).map((role) => (
+                      <label
+                        key={role}
+                        className="flex items-center justify-between gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50"
+                      >
+                        <span className="text-sm text-slate-800">
+                          {APPROVEMENT_ROLE_LABELS[role]}
+                        </span>
+                        <input
+                          type="checkbox"
+                          disabled={isClosed || savingApprovement}
+                          checked={approvementRolesDraft.includes(role)}
+                          onChange={() => handleToggleApprovementRole(role)}
+                          className="w-4 h-4 accent-brand-600 rounded cursor-pointer"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {approvementError && (
+                <p role="alert" className="text-xs text-red-600">
+                  {approvementError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                Batal
+              </button>
+              {!isClosed && (
+                <button
+                  type="submit"
+                  disabled={savingApprovement}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg cursor-pointer"
+                >
+                  {savingApprovement && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Simpan</span>
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
+
+      {activeSettingModal === 'target' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+          <div
+            className="fixed inset-0"
+            onClick={() => setActiveSettingModal(null)}
+            aria-hidden="true"
+          />
+          <form
+            onSubmit={(e) => void handleSaveTargetConfig(e)}
+            className="relative z-10 bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900">Submission Target</h2>
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                aria-label="Tutup pengaturan submission target"
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <label className="flex items-center justify-between gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
+                <div>
+                  <span className="block text-sm font-medium text-slate-900">
+                    Aktifkan Submission Target
+                  </span>
+                  <span className="block text-xs text-slate-500 mt-0.5">
+                    Responden menetapkan target jumlah pengisian mereka sendiri.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={isClosed || savingTargetConfig}
+                  checked={targetEnabledDraft}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setTargetEnabledDraft(checked);
+                    if (!checked) setTargetDeadlineEnabledDraft(false);
+                    setTargetConfigError(null);
+                  }}
+                  className="w-4 h-4 accent-brand-600 rounded cursor-pointer shrink-0"
+                />
+              </label>
+
+              {targetEnabledDraft && (
+                <>
+                  <label className="flex items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-xl cursor-pointer">
+                    <div>
+                      <span className="block text-sm font-medium text-slate-900">
+                        Gunakan Deadline Sistem
+                      </span>
+                      <span className="block text-xs text-slate-500 mt-0.5">
+                        Atur batas waktu oleh pemilik formulir atau responden untuk pantauan keterlambatan.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      disabled={isClosed || savingTargetConfig}
+                      checked={targetDeadlineEnabledDraft}
+                      onChange={(e) => {
+                        setTargetDeadlineEnabledDraft(e.target.checked);
+                        setTargetConfigError(null);
+                      }}
+                      className="w-4 h-4 accent-brand-600 rounded cursor-pointer shrink-0"
+                    />
+                  </label>
+
+                  {targetDeadlineEnabledDraft && (
+                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+                      <p className="text-xs font-medium text-slate-700">
+                        Penentu Deadline
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={isClosed || savingTargetConfig}
+                          onClick={() => {
+                            setTargetDeadlineModeDraft('respondent');
+                            setTargetConfigError(null);
+                          }}
+                          className={`px-3 py-2 text-xs font-medium rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-60 ${
+                            targetDeadlineModeDraft === 'respondent'
+                              ? 'bg-white border-brand-600 text-brand-700'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          Ditentukan Responden
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isClosed || savingTargetConfig}
+                          onClick={() => {
+                            setTargetDeadlineModeDraft('owner');
+                            setTargetConfigError(null);
+                          }}
+                          className={`px-3 py-2 text-xs font-medium rounded-lg border text-left transition-colors cursor-pointer disabled:opacity-60 ${
+                            targetDeadlineModeDraft === 'owner'
+                              ? 'bg-white border-brand-600 text-brand-700'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          Ditentukan Pemilik
+                        </button>
+                      </div>
+
+                      {targetDeadlineModeDraft === 'owner' && (
+                        <div>
+                          <label
+                            htmlFor="form-target-fixed-deadline-input"
+                            className="block text-xs font-medium text-slate-700 mb-1"
+                          >
+                            Batas Waktu Formulir
+                          </label>
+                          <input
+                            id="form-target-fixed-deadline-input"
+                            type="datetime-local"
+                            required
+                            disabled={isClosed || savingTargetConfig}
+                            value={targetFixedDeadlineDraft}
+                            onChange={(e) => {
+                              setTargetFixedDeadlineDraft(e.target.value);
+                              setTargetConfigError(null);
+                            }}
+                            className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 font-mono tabular-nums disabled:opacity-70"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="form-target-description-input"
+                      className="block text-xs font-medium text-slate-700 mb-1"
+                    >
+                      Panduan / Keterangan untuk Responden (Opsional)
+                    </label>
+                    <textarea
+                      id="form-target-description-input"
+                      rows={3}
+                      maxLength={1000}
+                      disabled={isClosed || savingTargetConfig}
+                      value={targetDescriptionDraft}
+                      onChange={(e) => {
+                        setTargetDescriptionDraft(e.target.value);
+                        setTargetConfigError(null);
+                      }}
+                      placeholder="Contoh: Tetapkan target sesuai jumlah item yang Anda ambil dan selesaikan sebelum pukul 20.00."
+                      className="w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 resize-none disabled:opacity-70"
+                    />
+                  </div>
+                </>
+              )}
+
+              {targetConfigError && (
+                <p role="alert" className="text-xs text-red-600">
+                  {targetConfigError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                Batal
+              </button>
+              {!isClosed && (
+                <button
+                  type="submit"
+                  disabled={savingTargetConfig}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg cursor-pointer"
+                >
+                  {savingTargetConfig && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Simpan</span>
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
+
+      <FormBriefModal
+        form={briefOpen ? form : null}
+        ownerId={profile?.uid ?? ''}
+        onClose={() => setBriefOpen(false)}
+      />
+
+      <ComponentPickerModal
+        activeCategory={isClosed ? null : activeComponentModal}
+        busy={actionBusy}
+        onClose={() => setActiveComponentModal(null)}
+        onConfirmAdd={handleAddQuestion}
+      />
+
+      <FormVaultSettingsModal
+        open={activeSettingModal === 'vault'}
+        formId={form.id}
+        formTitle={form.title}
+        hasVaultPassword={Boolean(form.hasSensitiveVaultPassword)}
+        ownerEmail={profile.email}
+        readOnly={isArchived}
+        onClose={() => setActiveSettingModal(null)}
+        onUpdated={() => {
+          setSaveState('saved');
+          setActionError(null);
+        }}
+      />
+
+      <UpgradePassModal
+        open={upgradeModalOpen}
+        reason={upgradeReason}
+        initialTier={upgradeInitialTier}
+        onClose={() => {
+          setUpgradeModalOpen(false);
+          setUpgradeReason(null);
+        }}
+      />
+    </div>
+  );
+}
