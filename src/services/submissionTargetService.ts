@@ -168,6 +168,7 @@ export async function updateSubmissionTarget(input: {
     `my-submission-target:${input.formId}`,
     `submission-targets:mine:${input.userId}`,
     `submission-targets:form:${input.formId}`,
+    'notifications:mine',
   );
   return hydrateTimestamps(res.target);
 }

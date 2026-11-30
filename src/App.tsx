@@ -4,6 +4,7 @@ import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { ThemeProvider } from '@/src/contexts/ThemeContext';
 import { AccountPage } from '@/src/features/account/AccountPage';
 import { InviteAcceptPage } from '@/src/features/account/InviteAcceptPage';
+import { PublicProfilePage } from '@/src/features/account/PublicProfilePage';
 import { AuthProvider, useAuth } from '@/src/features/auth/AuthContext';
 import { DashboardPage } from '@/src/features/dashboard/DashboardPage';
 import { FormBuilderPage } from '@/src/features/form-builder/FormBuilderPage';
@@ -60,6 +61,10 @@ function AppRoutes() {
                       />
                       <Route path="/recap" element={<RecapPage />} />
                       <Route path="/account" element={<AccountPage />} />
+                      <Route
+                        path="/u/:username"
+                        element={<PublicProfilePage />}
+                      />
                       <Route
                         path="/invite/:inviteToken"
                         element={<InviteAcceptPage />}

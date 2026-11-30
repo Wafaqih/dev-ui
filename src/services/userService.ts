@@ -1,13 +1,26 @@
 import { syncJoinedTeamConnectionsName } from '@/src/services/teamService';
 import { hydrateTimestamps, type Unsubscribe } from '@/src/types/timestamp';
-import type { AccountType, ThemeMode, UserProfile } from '@/src/types/user';
+import type {
+  AccountType,
+  PublicUserProfile,
+  ThemeMode,
+  UserProfile,
+  VisibilityScope,
+} from '@/src/types/user';
 import {
+  ApiError,
   apiFetch,
   createPollingSubscription,
+  isPermissionDeniedError,
   notifyTopic,
   setClientSessionToken,
 } from '@/src/utils/apiClient';
-import { validateDisplayName, validateUsername } from '@/src/utils/validation';
+import {
+  validateDisplayName,
+  validateTelegram,
+  validateUsername,
+  validateWhatsapp,
+} from '@/src/utils/validation';
 
 export async function getUserProfile(_uid: string): Promise<UserProfile | null> {
   const res = await apiFetch<{ profile: UserProfile | null }>('/api/users/me');
@@ -97,6 +110,89 @@ export async function updateUserEmail(
 
   notifyTopic(`user:${uid}`);
   return hydrateTimestamps(res.profile);
+}
+
+export async function updateUserContact(
+  uid: string,
+  input: { whatsapp: string; telegram: string },
+): Promise<UserProfile> {
+  const waValidation = validateWhatsapp(input.whatsapp);
+  if (!waValidation.valid) {
+    throw new Error(waValidation.error ?? 'Nomor WhatsApp tidak valid.');
+  }
+  const tgValidation = validateTelegram(input.telegram);
+  if (!tgValidation.valid) {
+    throw new Error(tgValidation.error ?? 'Username Telegram tidak valid.');
+  }
+
+  const res = await apiFetch<{ profile: UserProfile }>('/api/users/me/contact', {
+    method: 'PATCH',
+    body: {
+      whatsapp: waValidation.sanitized,
+      telegram: tgValidation.sanitized,
+    },
+  });
+
+  notifyTopic(`user:${uid}`);
+  return hydrateTimestamps(res.profile);
+}
+
+export async function updateUserVisibility(
+  uid: string,
+  input: {
+    contactVisibility?: VisibilityScope;
+    paymentVisibility?: VisibilityScope;
+  },
+): Promise<UserProfile> {
+  const res = await apiFetch<{ profile: UserProfile }>('/api/users/me/visibility', {
+    method: 'PATCH',
+    body: input,
+  });
+
+  notifyTopic(`user:${uid}`);
+  return hydrateTimestamps(res.profile);
+}
+
+export async function getPublicUserProfile(
+  uid: string,
+): Promise<PublicUserProfile | null> {
+  try {
+    const res = await apiFetch<{ profile: PublicUserProfile | null }>(
+      `/api/users/${encodeURIComponent(uid)}/public-profile`,
+      { authMode: 'optional' },
+    );
+    return res.profile ? hydrateTimestamps(res.profile) : null;
+  } catch (error) {
+    if (
+      isPermissionDeniedError(error) ||
+      (error instanceof ApiError && error.status === 404)
+    ) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export async function getPublicUserProfileByUsername(
+  username: string,
+): Promise<PublicUserProfile | null> {
+  const clean = username.trim().replace(/^@+/, '').toLowerCase();
+  if (!clean) return null;
+  try {
+    const res = await apiFetch<{ profile: PublicUserProfile | null }>(
+      `/api/users/by-username/${encodeURIComponent(clean)}/public-profile`,
+      { authMode: 'optional' },
+    );
+    return res.profile ? hydrateTimestamps(res.profile) : null;
+  } catch (error) {
+    if (
+      isPermissionDeniedError(error) ||
+      (error instanceof ApiError && error.status === 404)
+    ) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export async function saveUserPassword(

@@ -278,24 +278,48 @@ export function isTakeItemTakenByUser(
   return item.takenUntil.toMillis() >= nowMs;
 }
 
+export interface TakeItemTargetUpdateSummary {
+  formId: string;
+  formTitle: string;
+  targetQuantity: number;
+  action: 'created' | 'incremented';
+}
+
 export async function takeItemFromList(input: {
   listId: string;
   itemId: string;
   userId: string;
   userName: string;
-}): Promise<void> {
+  formId?: string | null;
+}): Promise<TakeItemTargetUpdateSummary[]> {
   await syncServerClockOffsetMs();
   const cleanUserName = (input.userName.trim() || 'Pengguna').slice(0, 80);
 
-  await apiFetch<{ ok: true }>(
+  const res = await apiFetch<{
+    ok: true;
+    updatedTargets?: TakeItemTargetUpdateSummary[];
+  }>(
     `/api/take-items/${encodeURIComponent(input.listId)}/items/${encodeURIComponent(input.itemId)}/take`,
     {
       method: 'POST',
-      body: { userName: cleanUserName },
+      body: {
+        userName: cleanUserName,
+        ...(input.formId ? { formId: input.formId } : {}),
+      },
     },
   );
 
-  notifyTopic(`take-item:${input.listId}:items`, 'take-item:items');
+  const updatedTargets = res.updatedTargets ?? [];
+  const targetTopics = updatedTargets.flatMap((t) => [
+    `my-submission-target:${t.formId}`,
+    `submission-targets:form:${t.formId}`,
+  ]);
+  if (updatedTargets.length > 0) {
+    targetTopics.push(`submission-targets:mine:${input.userId}`);
+  }
+
+  notifyTopic(`take-item:${input.listId}:items`, 'take-item:items', ...targetTopics);
+  return updatedTargets;
 }
 
 export async function releaseTakeItem(input: {

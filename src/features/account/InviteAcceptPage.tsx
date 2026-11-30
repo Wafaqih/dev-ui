@@ -203,6 +203,12 @@ export function InviteAcceptPage() {
             </p>
           </div>
 
+          {!profile && invite.inviteMode === 'email' && (
+            <p className="text-xs text-slate-600 p-3 bg-brand-50/70 border border-brand-200/70 rounded-lg">
+              Undangan ini dikirim khusus ke alamat email tujuan. Masuk dengan akun yang sesuai untuk menerima atau menolak undangan.
+            </p>
+          )}
+
           <p className="text-xs text-slate-500 p-3 bg-slate-50 border border-slate-200 rounded-lg">
             Setelah menerima undangan, informasi payment yang Anda simpan di menu Akun dapat dilihat oleh {invite.inviterName}.
           </p>

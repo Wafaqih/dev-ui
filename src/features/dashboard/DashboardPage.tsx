@@ -307,6 +307,49 @@ export function DashboardPage() {
 
   const profileUid = profile?.uid ?? null;
 
+  const [completenessBannerDismissed, setCompletenessBannerDismissed] =
+    useState<boolean>(() => {
+      if (typeof window === 'undefined' || !profile?.uid) return false;
+      try {
+        return (
+          window.localStorage.getItem(
+            `forbiz:dismissed-account-completeness:${profile.uid}`,
+          ) === '1'
+        );
+      } catch {
+        return false;
+      }
+    });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !profileUid) {
+      setCompletenessBannerDismissed(false);
+      return;
+    }
+    try {
+      setCompletenessBannerDismissed(
+        window.localStorage.getItem(
+          `forbiz:dismissed-account-completeness:${profileUid}`,
+        ) === '1',
+      );
+    } catch {
+      setCompletenessBannerDismissed(false);
+    }
+  }, [profileUid]);
+
+  const handleDismissCompletenessBanner = () => {
+    setCompletenessBannerDismissed(true);
+    if (typeof window === 'undefined' || !profileUid) return;
+    try {
+      window.localStorage.setItem(
+        `forbiz:dismissed-account-completeness:${profileUid}`,
+        '1',
+      );
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const activeProgressEntries = useMemo(
     () => buildActiveProgressEntries(userForms),
     [userForms],
@@ -705,52 +748,71 @@ export function DashboardPage() {
       </div>
 
       {/* Status Kelengkapan Akun */}
-      {accountCompletenessLoading ? (
-        <section
-          aria-label="Status Kelengkapan Akun"
-          className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
-        >
-          <div className="flex items-center justify-between gap-4">
-            <div className="space-y-2">
-              <div className="h-5 w-48 bg-slate-100 rounded animate-pulse" />
-              <div className="h-4 w-72 bg-slate-100 rounded animate-pulse" />
+      {!completenessBannerDismissed &&
+        (accountCompletenessLoading ? (
+          <section
+            aria-label="Status Kelengkapan Akun"
+            className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-2">
+                <div className="h-5 w-48 bg-slate-100 rounded animate-pulse" />
+                <div className="h-4 w-72 bg-slate-100 rounded animate-pulse" />
+              </div>
+              <div className="h-9 w-32 bg-slate-100 rounded-lg animate-pulse shrink-0" />
             </div>
-            <div className="h-9 w-32 bg-slate-100 rounded-lg animate-pulse shrink-0" />
-          </div>
-          <div className="h-2 w-full bg-slate-100 rounded-full animate-pulse" />
-        </section>
-      ) : isAccountComplete ? (
-        <section
-          aria-label="Status Kelengkapan Akun"
-          className="bg-white border border-slate-200 rounded-xl px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-        >
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <h2 className="text-sm sm:text-base font-semibold text-slate-900">
-              Status Kelengkapan Akun
-            </h2>
-            <span aria-hidden="true" className="text-slate-300">
-              ·
-            </span>
-            <span className="text-sm font-mono tabular-nums font-semibold text-emerald-700">
-              {completedStepsCount}/{totalStepsCount} ({accountCompletionPercent}%)
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-slate-600">
-            Profil, keamanan, email, pembayaran, dan media sosial sudah lengkap.
-          </p>
-        </section>
-      ) : (
-        <section
-          aria-label="Status Kelengkapan Akun"
-          className="bg-white border border-slate-200 rounded-xl p-6 space-y-5"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h2 className="text-base font-semibold text-slate-900">
-                  Status Kelengkapan Akun
-                </h2>
+            <div className="h-2 w-full bg-slate-100 rounded-full animate-pulse" />
+          </section>
+        ) : isAccountComplete ? (
+          <section
+            aria-label="Status Kelengkapan Akun"
+            className="relative bg-white border border-slate-200 rounded-xl px-6 py-4 pr-12 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+          >
+            <button
+              type="button"
+              onClick={handleDismissCompletenessBanner}
+              aria-label="Tutup banner kelengkapan akun"
+              title="Tutup"
+              className="absolute top-3 right-3 p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              <h2 className="text-sm sm:text-base font-semibold text-slate-900">
+                Status Kelengkapan Akun
+              </h2>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <span className="text-sm font-mono tabular-nums font-semibold text-emerald-700">
+                {completedStepsCount}/{totalStepsCount} ({accountCompletionPercent}%)
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-600">
+              Profil, keamanan, email, pembayaran, dan media sosial sudah lengkap.
+            </p>
+          </section>
+        ) : (
+          <section
+            aria-label="Status Kelengkapan Akun"
+            className="relative bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+          >
+            <button
+              type="button"
+              onClick={handleDismissCompletenessBanner}
+              aria-label="Tutup banner kelengkapan akun"
+              title="Tutup"
+              className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pr-9">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Status Kelengkapan Akun
+                  </h2>
                 <span aria-hidden="true" className="text-slate-300">
                   ·
                 </span>
@@ -825,7 +887,7 @@ export function DashboardPage() {
             ))}
           </ul>
         </section>
-      )}
+        ))}
 
       {/* Ajakan Setup / Peningkatan (Notif & Upgrade) */}
       {showSetupBanners && (

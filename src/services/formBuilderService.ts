@@ -214,7 +214,7 @@ export async function updateFormSubmissionTargetConfig(
     submissionTargetEnabled: boolean;
     submissionTargetDescription: string;
     submissionTargetDeadlineEnabled: boolean;
-    submissionTargetDeadlineMode: 'respondent' | 'owner';
+    submissionTargetDeadlineMode?: 'respondent' | 'owner';
     submissionTargetFixedDeadlineAt: string | null;
   },
 ): Promise<void> {
@@ -226,8 +226,7 @@ export async function updateFormSubmissionTargetConfig(
         submissionTargetEnabled: Boolean(config.submissionTargetEnabled),
         submissionTargetDescription: config.submissionTargetDescription.trim().slice(0, 1000),
         submissionTargetDeadlineEnabled: Boolean(config.submissionTargetDeadlineEnabled),
-        submissionTargetDeadlineMode:
-          config.submissionTargetDeadlineMode === 'owner' ? 'owner' : 'respondent',
+        submissionTargetDeadlineMode: 'owner',
         submissionTargetFixedDeadlineAt: config.submissionTargetFixedDeadlineAt ?? null,
       },
     },

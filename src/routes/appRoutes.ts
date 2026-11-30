@@ -13,6 +13,7 @@ import {
 } from '../db/legacyImport.ts';
 import {
   acceptTeamInviteDb,
+  activateTeamInviteLinkDb,
   addMyPaymentMethodDb,
   addSocialAccountDb,
   authenticateWithIdentifierPasswordDb,
@@ -23,8 +24,10 @@ import {
   deleteMyPaymentMethodDb,
   deleteSocialAccountDb,
   deleteTeamInviteDb,
+  disableTeamInviteLinkDb,
   downgradePartnerToMemberDb,
   getPaymentInfoForViewerDb,
+  getPublicUserProfileDb,
   getTeamInviteByTokenDb,
   getUserByUid,
   instantRegisterUserDb,
@@ -36,6 +39,8 @@ import {
   listSentTeamInvitesDb,
   listSocialAccountsDb,
   loginOrRegisterWithGoogleDb,
+  promoteConnectionToPartnerDb,
+  regenerateTeamInviteLinkDb,
   removeTeamConnectionDb,
   revokeTeamInviteDb,
   saveMyPaymentInfoDb,
@@ -46,7 +51,9 @@ import {
   updateMyPaymentMethodDb,
   updateSocialAccountDb,
   updateUserAccountTypeDb,
+  updateUserContactDb,
   updateUserThemePreferenceDb,
+  updateUserVisibilityDb,
   updateUsernameDb,
   updateUserProfileNameDb,
 } from '../db/usersAndTeams.ts';
@@ -444,6 +451,68 @@ export function createAppRoutes(): Router {
     },
   );
 
+  router.patch(
+    '/users/me/contact',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const profile = await updateUserContactDb(req.user!.uid, {
+          whatsapp: req.body?.whatsapp,
+          telegram: req.body?.telegram,
+        });
+        res.json({ profile });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memperbarui informasi kontak.');
+      }
+    },
+  );
+
+  router.patch(
+    '/users/me/visibility',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const profile = await updateUserVisibilityDb(req.user!.uid, {
+          contactVisibility: req.body?.contactVisibility,
+          paymentVisibility: req.body?.paymentVisibility,
+        });
+        res.json({ profile });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memperbarui pengaturan visibilitas.');
+      }
+    },
+  );
+
+  router.get(
+    '/users/by-username/:username/public-profile',
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const viewerUid = await resolveOptionalAuthUid(req);
+        const profile = await getPublicUserProfileDb(viewerUid ?? null, {
+          username: String(req.params.username || ''),
+        });
+        res.json({ profile });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memuat profil pengguna.');
+      }
+    },
+  );
+
+  router.get(
+    '/users/:uid/public-profile',
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const viewerUid = await resolveOptionalAuthUid(req);
+        const profile = await getPublicUserProfileDb(viewerUid ?? null, {
+          uid: String(req.params.uid || ''),
+        });
+        res.json({ profile });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memuat profil pengguna.');
+      }
+    },
+  );
+
   router.post(
     '/migration/import-legacy',
     requireAuth,
@@ -474,11 +543,11 @@ export function createAppRoutes(): Router {
   // ==========================================================================
   router.get(
     '/payment-info/:uid',
-    requireAuth,
     async (req: AuthRequest, res: Response) => {
       try {
+        const viewerUid = await resolveOptionalAuthUid(req);
         const info = await getPaymentInfoForViewerDb(
-          req.user!.uid,
+          viewerUid ?? null,
           String(req.params.uid || ''),
         );
         res.json({ info });
@@ -669,12 +738,65 @@ export function createAppRoutes(): Router {
         teamLabel: req.body?.teamLabel,
         inviteMode: req.body?.inviteMode,
         targetEmail: req.body?.targetEmail,
+        targetIdentifier: req.body?.targetIdentifier,
       });
       res.json({ invite });
     } catch (error) {
       handleRouteError(res, error, 'Gagal membuat undangan tim.');
     }
   });
+
+  router.post(
+    '/team-invites/link/activate',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const invite = await activateTeamInviteLinkDb({
+          inviterId: req.user!.uid,
+          inviterName: String(req.body?.inviterName ?? req.user!.name ?? 'Kreator'),
+          inviterEmail: String(req.user!.email ?? ''),
+          relationType: req.body?.relationType,
+        });
+        res.json({ invite });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal mengaktifkan tautan undangan.');
+      }
+    },
+  );
+
+  router.post(
+    '/team-invites/link/disable',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const invite = await disableTeamInviteLinkDb(
+          req.user!.uid,
+          req.body?.relationType,
+        );
+        res.json({ invite });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal menonaktifkan tautan undangan.');
+      }
+    },
+  );
+
+  router.post(
+    '/team-invites/link/regenerate',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const invite = await regenerateTeamInviteLinkDb({
+          inviterId: req.user!.uid,
+          inviterName: String(req.body?.inviterName ?? req.user!.name ?? 'Kreator'),
+          inviterEmail: String(req.user!.email ?? ''),
+          relationType: req.body?.relationType,
+        });
+        res.json({ invite });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memperbarui tautan undangan.');
+      }
+    },
+  );
 
   router.get(
     '/team-invites/sent',
@@ -694,7 +816,10 @@ export function createAppRoutes(): Router {
     requireAuth,
     async (req: AuthRequest, res: Response) => {
       try {
-        const invites = await listIncomingTeamInvitesDb(String(req.user!.email ?? ''));
+        const invites = await listIncomingTeamInvitesDb(
+          String(req.user!.email ?? ''),
+          req.user!.uid,
+        );
         res.json({ invites });
       } catch (error) {
         handleRouteError(res, error, 'Gagal memuat undangan masuk.');
@@ -753,6 +878,7 @@ export function createAppRoutes(): Router {
         await declineTeamInviteDb(
           String(req.params.inviteId || ''),
           String(req.user!.email ?? ''),
+          req.user!.uid,
         );
         res.json({ ok: true });
       } catch (error) {
@@ -770,6 +896,7 @@ export function createAppRoutes(): Router {
           String(req.params.inviteId || ''),
           req.user!.uid,
           String(req.user!.email ?? ''),
+          typeof req.body?.inviteToken === 'string' ? req.body.inviteToken : undefined,
         );
         res.json({ ok: true });
       } catch (error) {
@@ -817,6 +944,23 @@ export function createAppRoutes(): Router {
         res.json({ ok: true });
       } catch (error) {
         handleRouteError(res, error, 'Gagal menyinkronkan nama tim.');
+      }
+    },
+  );
+
+  router.post(
+    '/team-connections/:connectionId/promote',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const invite = await promoteConnectionToPartnerDb(
+          String(req.params.connectionId || ''),
+          req.user!.uid,
+          String(req.user!.email ?? ''),
+        );
+        res.json({ invite });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal mengirim konfirmasi Partner/Tim.');
       }
     },
   );
@@ -2052,14 +2196,27 @@ export function createAppRoutes(): Router {
     async (req: AuthRequest, res: Response) => {
       try {
         const listId = String(req.params.listId || '');
-        await takeItemFromListDb({
+        const formId =
+          typeof req.body?.formId === 'string' && req.body.formId.trim()
+            ? req.body.formId.trim()
+            : null;
+        const result = await takeItemFromListDb({
           listId,
           itemId: String(req.params.itemId || ''),
           userId: req.user!.uid,
           userName: String(req.body?.userName ?? req.user!.name ?? 'Pengguna'),
+          formId,
         });
-        broadcastTopics(`take-item:${listId}:items`);
-        res.json({ ok: true });
+        const targetTopics = result.updatedTargets.flatMap((t) => [
+          `submission-targets:form:${t.formId}`,
+          `shared-submission-targets:${t.formId}`,
+          `my-submission-target:${t.formId}:${req.user!.uid}`,
+        ]);
+        if (result.updatedTargets.length > 0) {
+          targetTopics.push(`submission-targets:mine:${req.user!.uid}`);
+        }
+        broadcastTopics(`take-item:${listId}:items`, ...targetTopics);
+        res.json({ ok: true, updatedTargets: result.updatedTargets });
       } catch (error) {
         handleRouteError(res, error, 'Gagal mengambil item.');
       }

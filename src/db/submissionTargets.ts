@@ -117,14 +117,10 @@ export async function updateFormSubmissionTargetConfigDb(
 
   const enabled = Boolean(config.submissionTargetEnabled);
   const deadlineEnabled = enabled ? Boolean(config.submissionTargetDeadlineEnabled) : false;
-  const deadlineMode: SubmissionTargetDeadlineMode =
-    deadlineEnabled && config.submissionTargetDeadlineMode === 'owner'
-      ? 'owner'
-      : 'respondent';
-  const fixedDeadlineAt =
-    deadlineEnabled && deadlineMode === 'owner'
-      ? parseValidatedDeadline(config.submissionTargetFixedDeadlineAt, true)
-      : null;
+  const deadlineMode: SubmissionTargetDeadlineMode = 'owner';
+  const fixedDeadlineAt = deadlineEnabled
+    ? parseValidatedDeadline(config.submissionTargetFixedDeadlineAt, true)
+    : null;
   const description =
     typeof config.submissionTargetDescription === 'string'
       ? config.submissionTargetDescription.trim().slice(0, SUBMISSION_TARGET_DESC_MAX_LENGTH)
@@ -177,10 +173,14 @@ export async function updateFormSubmissionTargetConfigDb(
               inArray(submissionTargets.status, ['in_progress', 'overdue']),
             ),
           );
-      } else if (deadlineMode === 'owner' && fixedDeadlineAt) {
+      } else if (fixedDeadlineAt) {
         const prevMode = form.submissionTargetDeadlineMode;
         const prevFixedMs = form.submissionTargetFixedDeadlineAt?.getTime() ?? null;
-        if (prevMode !== 'owner' || prevFixedMs !== fixedDeadlineAt.getTime()) {
+        if (
+          !form.submissionTargetDeadlineEnabled ||
+          prevMode !== 'owner' ||
+          prevFixedMs !== fixedDeadlineAt.getTime()
+        ) {
           const isFuture = fixedDeadlineAt.getTime() > now.getTime();
           await tx
             .update(submissionTargets)
@@ -562,25 +562,17 @@ export async function createSubmissionTargetDb(input: {
 
       const now = new Date();
       const deadlineEnabled = Boolean(form.submissionTargetDeadlineEnabled);
-      const deadlineMode: SubmissionTargetDeadlineMode =
-        form.submissionTargetDeadlineMode === 'owner' ? 'owner' : 'respondent';
+      const deadlineMode: SubmissionTargetDeadlineMode = 'owner';
 
       let deadlineAt: Date | null = null;
       if (deadlineEnabled) {
-        if (deadlineMode === 'owner') {
-          if (!form.submissionTargetFixedDeadlineAt) {
-            throw new AppHttpError(
-              400,
-              'Pemilik formulir belum menentukan deadline untuk target pengisian ini.',
-            );
-          }
-          deadlineAt = form.submissionTargetFixedDeadlineAt;
-        } else {
-          deadlineAt = parseValidatedDeadline(input.deadlineAt, true);
-          if (deadlineAt && deadlineAt.getTime() <= now.getTime() - 60_000) {
-            throw new AppHttpError(400, 'Deadline harus berada di waktu yang akan datang.');
-          }
+        if (!form.submissionTargetFixedDeadlineAt) {
+          throw new AppHttpError(
+            400,
+            'Pemilik formulir belum menentukan deadline untuk target pengisian ini.',
+          );
         }
+        deadlineAt = form.submissionTargetFixedDeadlineAt;
       }
 
       const isInitiallyOverdue = Boolean(
@@ -644,6 +636,164 @@ export async function createSubmissionTargetDb(input: {
     console.error('Database query failed in createSubmissionTargetDb:', error);
     throw new Error('Gagal membuat target pengisian.', { cause: error });
   }
+}
+
+export interface TakeItemTargetUpdateSummary {
+  formId: string;
+  formTitle: string;
+  targetQuantity: number;
+  action: 'created' | 'incremented';
+}
+
+export async function incrementOrCreateSubmissionTargetFromTakeItemTx(
+  tx: TransactionClient,
+  input: {
+    listId: string;
+    itemLabel: string;
+    userId: string;
+    userName: string;
+    preferredFormId?: string | null;
+    now?: Date;
+  },
+): Promise<TakeItemTargetUpdateSummary[]> {
+  if (!isSafeId(input.listId) || !isSafeId(input.userId)) {
+    return [];
+  }
+
+  const linkedForms = await tx
+    .select()
+    .from(forms)
+    .where(
+      and(
+        eq(forms.takeItemListId, input.listId),
+        eq(forms.status, 'Published'),
+        eq(forms.isArchived, false),
+        eq(forms.submissionTargetEnabled, true),
+      ),
+    )
+    .for('update');
+
+  if (linkedForms.length === 0) {
+    return [];
+  }
+
+  const preferredId =
+    input.preferredFormId && isSafeId(input.preferredFormId)
+      ? input.preferredFormId
+      : null;
+  const preferredMatch = preferredId
+    ? linkedForms.find((f) => f.id === preferredId)
+    : undefined;
+  const targetForms = preferredMatch ? [preferredMatch] : linkedForms;
+
+  const now = input.now ?? new Date();
+  const cleanUserName = (input.userName.trim() || 'Pengguna').slice(0, 80);
+  const cleanLabel = (input.itemLabel.trim() || 'Item').slice(0, 120);
+  const results: TakeItemTargetUpdateSummary[] = [];
+
+  for (const form of targetForms) {
+    const activeRows = await tx
+      .select()
+      .from(submissionTargets)
+      .where(
+        and(
+          eq(submissionTargets.formId, form.id),
+          eq(submissionTargets.userId, input.userId),
+          inArray(submissionTargets.status, ['in_progress', 'overdue']),
+        ),
+      )
+      .orderBy(desc(submissionTargets.createdAt))
+      .limit(1)
+      .for('update');
+
+    const existing = activeRows[0];
+    const deadlineAt = form.submissionTargetDeadlineEnabled
+      ? (form.submissionTargetFixedDeadlineAt ?? existing?.deadlineAt ?? null)
+      : null;
+
+    if (existing) {
+      const nextQty = Math.min(
+        SUBMISSION_TARGET_QUANTITY_MAX,
+        Math.max(1, existing.targetQuantity) + 1,
+      );
+      const nextHistory = [
+        ...sanitizeHistory(existing.history),
+        {
+          at: now.toISOString(),
+          action: 'updated' as const,
+          targetQuantity: nextQty,
+          deadlineAt: deadlineAt ? deadlineAt.toISOString() : null,
+          note: `Bertambah otomatis (+1) dari Ambil Item: ${cleanLabel}.`,
+        },
+      ];
+
+      await tx
+        .update(submissionTargets)
+        .set({
+          targetQuantity: nextQty,
+          deadlineAt,
+          history: nextHistory.slice(-50),
+          updatedAt: now,
+        })
+        .where(eq(submissionTargets.id, existing.id));
+
+      await reconcileSubmissionTargetProgressTx(tx, existing.id, now);
+      results.push({
+        formId: form.id,
+        formTitle: form.title,
+        targetQuantity: nextQty,
+        action: 'incremented',
+      });
+    } else {
+      const isInitiallyOverdue = Boolean(
+        deadlineAt && deadlineAt.getTime() < now.getTime(),
+      );
+      const history: SubmissionTargetHistoryEntry[] = [
+        {
+          at: now.toISOString(),
+          action: 'created',
+          targetQuantity: 1,
+          deadlineAt: deadlineAt ? deadlineAt.toISOString() : null,
+          note: `Dibuat otomatis dari Ambil Item: ${cleanLabel}.`,
+        },
+        ...(isInitiallyOverdue
+          ? [
+              {
+                at: now.toISOString(),
+                action: 'overdue' as const,
+                note: 'Target dibuat setelah deadline yang ditentukan pemilik formulir terlewati.',
+              },
+            ]
+          : []),
+      ];
+
+      await tx.insert(submissionTargets).values({
+        id: generateId(),
+        formId: form.id,
+        userId: input.userId,
+        userName: cleanUserName,
+        targetQuantity: 1,
+        completedQuantity: 0,
+        deadlineAt,
+        status: isInitiallyOverdue ? 'overdue' : 'in_progress',
+        wasEverOverdue: isInitiallyOverdue,
+        history,
+        completedAt: null,
+        cancelledAt: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      results.push({
+        formId: form.id,
+        formTitle: form.title,
+        targetQuantity: 1,
+        action: 'created',
+      });
+    }
+  }
+
+  return results;
 }
 
 export async function updateSubmissionTargetDb(input: {
@@ -712,16 +862,11 @@ export async function updateSubmissionTargetDb(input: {
 
       const now = new Date();
       const deadlineEnabled = Boolean(form.submissionTargetDeadlineEnabled);
-      const deadlineMode: SubmissionTargetDeadlineMode =
-        form.submissionTargetDeadlineMode === 'owner' ? 'owner' : 'respondent';
-      let nextDeadlineAt = target.deadlineAt;
-      if (!deadlineEnabled) {
-        nextDeadlineAt = null;
-      } else if (deadlineMode === 'owner') {
-        nextDeadlineAt = form.submissionTargetFixedDeadlineAt ?? target.deadlineAt;
-      } else if (input.deadlineAt !== undefined) {
-        nextDeadlineAt = parseValidatedDeadline(input.deadlineAt, true);
-      }
+      const nextDeadlineAt = deadlineEnabled
+        ? (form.submissionTargetFixedDeadlineAt ?? target.deadlineAt)
+        : null;
+      const prevQty = Math.max(1, target.targetQuantity);
+      const quantityChanged = nextQty !== prevQty;
 
       const nextHistory = [
         ...sanitizeHistory(target.history),
@@ -730,6 +875,9 @@ export async function updateSubmissionTargetDb(input: {
           action: 'updated' as const,
           targetQuantity: nextQty,
           deadlineAt: nextDeadlineAt ? nextDeadlineAt.toISOString() : null,
+          note: quantityChanged
+            ? `Diubah manual dari ${prevQty} menjadi ${nextQty}.`
+            : 'Target diperbarui manual.',
         },
       ];
 
@@ -747,11 +895,38 @@ export async function updateSubmissionTargetDb(input: {
       return {
         outcome,
         form,
+        prevQty,
+        nextQty,
+        quantityChanged,
+        targetUserName: target.userName,
       };
     });
 
     if (txResult.outcome) {
       await notifySubmissionTargetOutcome(txResult.outcome);
+    }
+
+    if (txResult.quantityChanged) {
+      const hasTakeItems = Boolean(txResult.form.takeItemListId);
+      await createNotificationDb({
+        userId: input.userId,
+        category: 'submission_target',
+        title: 'Peringatan: Target pengisian diubah',
+        message: hasTakeItems
+          ? `Target pada "${txResult.form.title}" diubah manual dari ${txResult.prevQty} menjadi ${txResult.nextQty}. Perubahan manual tidak menambah atau melepas item yang sudah diambil.`
+          : `Target pengisian pada "${txResult.form.title}" diubah manual dari ${txResult.prevQty} menjadi ${txResult.nextQty}.`,
+        link: `/f/${txResult.form.id}`,
+      });
+
+      if (txResult.form.ownerId !== input.userId) {
+        await createNotificationDb({
+          userId: txResult.form.ownerId,
+          category: 'submission_target',
+          title: 'Peringatan: Responden mengubah target',
+          message: `${txResult.targetUserName} mengubah target pengisian pada "${txResult.form.title}" secara manual dari ${txResult.prevQty} menjadi ${txResult.nextQty}.`,
+          link: `/forms/${txResult.form.id}/sheet`,
+        });
+      }
     }
 
     const finalRow = txResult.outcome?.target;
@@ -767,10 +942,7 @@ export async function updateSubmissionTargetDb(input: {
         formStatus: txResult.form.status as 'Draft' | 'Published' | 'Closed',
         formIsArchived: Boolean(txResult.form.isArchived),
         submissionTargetDeadlineEnabled: Boolean(txResult.form.submissionTargetDeadlineEnabled),
-        submissionTargetDeadlineMode:
-          txResult.form.submissionTargetDeadlineMode === 'owner'
-            ? 'owner'
-            : 'respondent',
+        submissionTargetDeadlineMode: 'owner',
         submissionTargetFixedDeadlineAt:
           txResult.form.submissionTargetFixedDeadlineAt ?? null,
       }),

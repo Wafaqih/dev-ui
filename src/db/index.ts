@@ -292,18 +292,88 @@ function createMockDrizzleDb(): DrizzleDb {
   const mockDb = {
     select(fields?: Record<string, unknown>) {
       let targetTable: unknown = null;
+      const joins: Array<{
+        type: 'inner' | 'left';
+        table: unknown;
+        cond: unknown;
+      }> = [];
       let whereCond: unknown = null;
       let limitVal: number | null = null;
       let offsetVal = 0;
 
+      const extractJoinColumns = (
+        cond: unknown,
+      ): Array<{ name: string; table: unknown }> => {
+        if (!cond || typeof cond !== 'object') return [];
+        const chunks = (cond as { queryChunks?: unknown[] }).queryChunks;
+        if (!Array.isArray(chunks)) return [];
+        const cols: Array<{ name: string; table: unknown }> = [];
+        for (const c of chunks) {
+          if (
+            c &&
+            typeof c === 'object' &&
+            'name' in c &&
+            'table' in c &&
+            typeof (c as { name?: unknown }).name === 'string'
+          ) {
+            cols.push(c as { name: string; table: unknown });
+          }
+        }
+        return cols;
+      };
+
       const builder = makeThenable(async () => {
         if (!targetTable) return [];
         const colMap = buildColNameMap(targetTable);
-        let rows = getRows(targetTable).filter((r) =>
+        let baseRows = getRows(targetTable).filter((r) =>
           matchesWhere(r, whereCond, colMap),
         );
-        if (offsetVal > 0) rows = rows.slice(offsetVal);
-        if (limitVal !== null) rows = rows.slice(0, limitVal);
+
+        const joinedRecords: Array<{
+          base: Record<string, unknown>;
+          byTable: Map<unknown, Record<string, unknown> | null>;
+        }> = [];
+
+        for (const r of baseRows) {
+          const byTable = new Map<unknown, Record<string, unknown> | null>();
+          byTable.set(targetTable, r);
+          let keep = true;
+
+          for (const j of joins) {
+            const jRows = getRows(j.table);
+            const jColMap = buildColNameMap(j.table);
+            const cols = extractJoinColumns(j.cond);
+            let matched: Record<string, unknown> | null = null;
+
+            if (cols.length >= 2) {
+              const jCol = cols.find((c) => c.table === j.table);
+              const otherCol = cols.find((c) => c.table !== j.table);
+              if (jCol && otherCol) {
+                const otherRow = byTable.get(otherCol.table);
+                const otherMap = buildColNameMap(otherCol.table);
+                const otherKey = otherMap.get(otherCol.name) ?? otherCol.name;
+                const jKey = jColMap.get(jCol.name) ?? jCol.name;
+                const targetVal = otherRow?.[otherKey];
+                matched = jRows.find((jr) => jr[jKey] === targetVal) ?? null;
+              }
+            }
+
+            if (!matched && j.type === 'inner') {
+              keep = false;
+              break;
+            }
+            byTable.set(j.table, matched);
+          }
+
+          if (keep) {
+            joinedRecords.push({ base: r, byTable });
+          }
+        }
+
+        let sliced = joinedRecords;
+        if (offsetVal > 0) sliced = sliced.slice(offsetVal);
+        if (limitVal !== null) sliced = sliced.slice(0, limitVal);
+
         if (fields && typeof fields === 'object') {
           const keys = Object.keys(fields);
           if (
@@ -313,17 +383,37 @@ function createMockDrizzleDb(): DrizzleDb {
             typeof fields.count === 'object' &&
             'queryChunks' in (fields.count as Record<string, unknown>)
           ) {
-            return [{ count: rows.length }];
+            return [{ count: sliced.length }];
           }
-          return rows.map((r) => {
+          return sliced.map(({ base, byTable }) => {
             const out: Record<string, unknown> = {};
             for (const k of keys) {
-              out[k] = r[k];
+              const fieldSpec = fields[k];
+              if (fieldSpec && typeof fieldSpec === 'object') {
+                if (byTable.has(fieldSpec)) {
+                  const tblRow = byTable.get(fieldSpec);
+                  out[k] = tblRow ? { ...tblRow } : null;
+                  continue;
+                }
+                if (
+                  'name' in fieldSpec &&
+                  'table' in fieldSpec &&
+                  typeof (fieldSpec as { name?: unknown }).name === 'string'
+                ) {
+                  const colSpec = fieldSpec as { name: string; table: unknown };
+                  const tblRow = byTable.get(colSpec.table) ?? base;
+                  const tblMap = buildColNameMap(colSpec.table);
+                  const jsProp = tblMap.get(colSpec.name) ?? colSpec.name;
+                  out[k] = tblRow ? tblRow[jsProp] : undefined;
+                  continue;
+                }
+              }
+              out[k] = base[k];
             }
             return out;
           });
         }
-        return rows.map((r) => ({ ...r }));
+        return sliced.map(({ base }) => ({ ...base }));
       });
 
       Object.assign(builder, {
@@ -349,10 +439,12 @@ function createMockDrizzleDb(): DrizzleDb {
         for() {
           return builder;
         },
-        innerJoin() {
+        innerJoin(table: unknown, cond: unknown) {
+          joins.push({ type: 'inner', table, cond });
           return builder;
         },
-        leftJoin() {
+        leftJoin(table: unknown, cond: unknown) {
+          joins.push({ type: 'left', table, cond });
           return builder;
         },
         groupBy() {
@@ -360,6 +452,10 @@ function createMockDrizzleDb(): DrizzleDb {
         },
       });
       return builder;
+    },
+
+    selectDistinct(fields?: Record<string, unknown>) {
+      return mockDb.select(fields);
     },
 
     insert(table: unknown) {

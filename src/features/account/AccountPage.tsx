@@ -1,23 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   Check,
   ChevronRight,
   Copy,
   CreditCard,
+  ExternalLink,
   Eye,
   EyeOff,
+  Globe,
   HardDrive,
   KeyRound,
   Link2,
   Loader2,
+  Lock,
   LogOut,
   Mail,
+  MessageCircle,
   Moon,
   Pencil,
   Plus,
+  Power,
   RefreshCw,
+  Send,
   Share2,
   ShieldAlert,
   ShieldCheck,
@@ -49,16 +55,20 @@ import {
 import { notifyTopic } from '@/src/utils/apiClient';
 import {
   acceptTeamInvite,
+  activateTeamInviteLink,
   addMyPaymentMethod,
   createTeamInvite,
   declineTeamInvite,
   deleteMyPaymentMethod,
   deleteTeamInvite,
+  disableTeamInviteLink,
   downgradePartnerToMember,
   getPaymentInfo,
   PAYMENT_HOLDER_MAX_LENGTH,
   PAYMENT_NUMBER_MAX_LENGTH,
   PAYMENT_PROVIDER_MAX_LENGTH,
+  promoteConnectionToPartner,
+  regenerateTeamInviteLink,
   removeTeamConnection,
   revokeTeamInvite,
   selectDisplayedPaymentMethod,
@@ -70,6 +80,7 @@ import {
   subscribeSentTeamInvites,
   updateMyPaymentMethod,
 } from '@/src/services/teamService';
+import { getPublicUserProfile } from '@/src/services/userService';
 import {
   addSocialAccount,
   deleteSocialAccount,
@@ -90,22 +101,30 @@ import {
   type AccountType,
   type PaymentInfo,
   type PaymentMethod,
+  type PublicUserProfile,
   type TeamConnection,
   type TeamInvite,
   type TeamInviteMode,
   type TeamRelationType,
+  type VisibilityScope,
 } from '@/src/types/user';
 import { formatIndonesianDate } from '@/src/utils/date';
 import { buildShareUrl } from '@/src/utils/shareUrl';
 import {
+  buildTelegramUrl,
+  buildWhatsappUrl,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
+  TELEGRAM_MAX_LENGTH,
   USER_NAME_MAX_LENGTH,
   USER_NAME_MIN_LENGTH,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
   validateDisplayName,
+  validateTelegram,
   validateUsername,
+  validateWhatsapp,
+  WHATSAPP_MAX_LENGTH,
 } from '@/src/utils/validation';
 
 type AccountSettingsTab = 'profil' | 'keamanan' | 'pembayaran' | 'tim';
@@ -127,6 +146,8 @@ export function AccountPage() {
     updateProfileName,
     updateUsername,
     updateEmail,
+    updateContactInfo,
+    updateVisibilitySettings,
     setAccountPassword,
     linkGoogleAccount,
     logout,
@@ -144,6 +165,24 @@ export function AccountPage() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<{
+    type: 'error';
+    message: string;
+  } | null>(null);
+
+  const [whatsappInput, setWhatsappInput] = useState(profile?.whatsapp ?? '');
+  const [telegramInput, setTelegramInput] = useState(profile?.telegram ?? '');
+  const [editingContact, setEditingContact] = useState(false);
+  const [savingContact, setSavingContact] = useState(false);
+  const [contactFeedback, setContactFeedback] = useState<{
+    type: 'error';
+    message: string;
+  } | null>(null);
+  const [copiedContactKey, setCopiedContactKey] = useState<string | null>(null);
+
+  const [savingVisibilityField, setSavingVisibilityField] = useState<
+    'contact' | 'payment' | null
+  >(null);
+  const [visibilityFeedback, setVisibilityFeedback] = useState<{
     type: 'error';
     message: string;
   } | null>(null);
@@ -232,6 +271,9 @@ export function AccountPage() {
   const [inviteMode, setInviteMode] = useState<TeamInviteMode>('email');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviting, setInviting] = useState(false);
+  const [linkActionBusy, setLinkActionBusy] = useState<
+    'activate' | 'disable' | 'regenerate' | null
+  >(null);
   const [inviteFeedback, setInviteFeedback] = useState<{
     type: 'error';
     message: string;
@@ -245,13 +287,18 @@ export function AccountPage() {
   const [confirmPromoteId, setConfirmPromoteId] = useState<string | null>(null);
   const [confirmDemoteId, setConfirmDemoteId] = useState<string | null>(null);
   const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
+  const [selectedJoinedConnectionId, setSelectedJoinedConnectionId] = useState<string | null>(null);
+  const [inspectedPublicProfile, setInspectedPublicProfile] = useState<PublicUserProfile | null>(null);
+  const [loadingInspectedProfile, setLoadingInspectedProfile] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
   useEffect(() => {
     setNameInput(profile?.name ?? '');
     setAccountUsernameInput(profile?.username ?? '');
     setEmailInput(profile?.email ?? '');
-  }, [profile?.email, profile?.name, profile?.username]);
+    setWhatsappInput(profile?.whatsapp ?? '');
+    setTelegramInput(profile?.telegram ?? '');
+  }, [profile?.email, profile?.name, profile?.telegram, profile?.username, profile?.whatsapp]);
 
   const canManageTeamSection = true;
 
@@ -333,13 +380,13 @@ export function AccountPage() {
   }, [profileUid]);
 
   useEffect(() => {
-    if (!profileUid || !profileEmail) {
+    if (!profileUid) {
       setIncomingInvites([]);
       return;
     }
 
     const unsubIncoming = subscribeIncomingTeamInvites(
-      profileEmail,
+      profileEmail ?? '',
       setIncomingInvites,
     );
 
@@ -488,26 +535,44 @@ export function AccountPage() {
     [myConnections],
   );
 
-  const pendingPartnerInviteByEmail = useMemo(() => {
+  const memberOnlyConnections = useMemo(
+    () => myConnections.filter((c) => c.relationType === 'member'),
+    [myConnections],
+  );
+
+  const pendingPartnerInviteByUid = useMemo(() => {
     const map = new Map<string, TeamInvite>();
     for (const inv of sentInvites) {
       if (
         inv.status === 'pending' &&
         inv.relationType === 'partner' &&
-        inv.inviteMode === 'email' &&
-        inv.targetEmail
+        inv.targetUid
       ) {
-        map.set(inv.targetEmail.toLowerCase(), inv);
+        map.set(inv.targetUid, inv);
       }
     }
     return map;
   }, [sentInvites]);
+
+  const activeLinkInvite = useMemo(() => {
+    const relation: TeamRelationType = activeTab === 'partner' ? 'partner' : 'member';
+    const candidates = sentInvites.filter(
+      (inv) => inv.inviteMode === 'link' && inv.relationType === relation,
+    );
+    return (
+      candidates.find((inv) => inv.status === 'pending') ??
+      candidates.find((inv) => inv.status === 'revoked') ??
+      candidates[0] ??
+      null
+    );
+  }, [activeTab, sentInvites]);
 
   const pendingSentInvites = useMemo(
     () =>
       sentInvites.filter(
         (inv) =>
           inv.status === 'pending' &&
+          inv.inviteMode === 'email' &&
           inv.relationType === (activeTab === 'partner' ? 'partner' : 'member'),
       ),
     [activeTab, sentInvites],
@@ -526,16 +591,59 @@ export function AccountPage() {
     [selectedConnectionId, visibleConnections],
   );
 
+  const selectedJoinedConnection = useMemo(
+    () =>
+      selectedJoinedConnectionId
+        ? joinedConnections.find((c) => c.connectionId === selectedJoinedConnectionId) ?? null
+        : null,
+    [joinedConnections, selectedJoinedConnectionId],
+  );
+
+  const inspectedTargetUid = selectedConnection
+    ? selectedConnection.memberId
+    : selectedJoinedConnection
+      ? selectedJoinedConnection.inviterId
+      : null;
+
   useEffect(() => {
-    if (!selectedConnection) return;
+    if (!inspectedTargetUid) {
+      setInspectedPublicProfile(null);
+      setLoadingInspectedProfile(false);
+      return;
+    }
+
+    let active = true;
+    setLoadingInspectedProfile(true);
+    setInspectedPublicProfile(null);
+    void getPublicUserProfile(inspectedTargetUid)
+      .then((res) => {
+        if (!active) return;
+        setInspectedPublicProfile(res);
+      })
+      .catch(() => {
+        if (!active) return;
+        setInspectedPublicProfile(null);
+      })
+      .finally(() => {
+        if (active) setLoadingInspectedProfile(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [inspectedTargetUid]);
+
+  useEffect(() => {
+    if (!selectedConnection && !selectedJoinedConnection) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setSelectedConnectionId(null);
+        setSelectedJoinedConnectionId(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedConnection]);
+  }, [selectedConnection, selectedJoinedConnection]);
 
   if (!profile) {
     return (
@@ -708,6 +816,115 @@ export function AccountPage() {
       });
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const openEditContact = () => {
+    setWhatsappInput(profile.whatsapp ?? '');
+    setTelegramInput(profile.telegram ?? '');
+    setContactFeedback(null);
+    setEditingContact(true);
+  };
+
+  const cancelEditContact = () => {
+    setWhatsappInput(profile.whatsapp ?? '');
+    setTelegramInput(profile.telegram ?? '');
+    setContactFeedback(null);
+    setEditingContact(false);
+  };
+
+  const handleSaveContact = async (e: FormEvent) => {
+    e.preventDefault();
+    if (savingContact) return;
+    setContactFeedback(null);
+
+    const waValidation = validateWhatsapp(whatsappInput);
+    if (!waValidation.valid) {
+      setContactFeedback({
+        type: 'error',
+        message: waValidation.error ?? 'Nomor WhatsApp tidak valid.',
+      });
+      return;
+    }
+
+    const tgValidation = validateTelegram(telegramInput);
+    if (!tgValidation.valid) {
+      setContactFeedback({
+        type: 'error',
+        message: tgValidation.error ?? 'Username Telegram tidak valid.',
+      });
+      return;
+    }
+
+    if (
+      waValidation.sanitized === (profile.whatsapp ?? '') &&
+      tgValidation.sanitized === (profile.telegram ?? '')
+    ) {
+      setEditingContact(false);
+      return;
+    }
+
+    setSavingContact(true);
+    try {
+      await updateContactInfo(waValidation.sanitized, tgValidation.sanitized);
+      setEditingContact(false);
+      showSuccessToast('Informasi kontak berhasil diperbarui.');
+    } catch (error) {
+      setContactFeedback({
+        type: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Gagal memperbarui informasi kontak.',
+      });
+    } finally {
+      setSavingContact(false);
+    }
+  };
+
+  const handleCopyText = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedContactKey(key);
+      window.setTimeout(() => setCopiedContactKey(null), 2000);
+    } catch {
+      // Clipboard blocked silently
+    }
+  };
+
+  const handleChangeVisibility = async (
+    field: 'contact' | 'payment',
+    scope: VisibilityScope,
+  ) => {
+    const current =
+      field === 'contact'
+        ? profile.contactVisibility ?? 'team'
+        : profile.paymentVisibility ?? 'team';
+    if (savingVisibilityField || current === scope) return;
+
+    setVisibilityFeedback(null);
+    setSavingVisibilityField(field);
+    try {
+      await updateVisibilitySettings(
+        field === 'contact'
+          ? { contactVisibility: scope }
+          : { paymentVisibility: scope },
+      );
+      showSuccessToast(
+        field === 'contact'
+          ? `Visibilitas kontak diubah menjadi ${scope === 'public' ? 'Publik' : 'Tim Terhubung'}.`
+          : `Visibilitas payment diubah menjadi ${scope === 'public' ? 'Publik' : 'Tim Terhubung'}.`,
+      );
+    } catch (error) {
+      setVisibilityFeedback({
+        type: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Gagal memperbarui pengaturan visibilitas.',
+      });
+    } finally {
+      setSavingVisibilityField(null);
     }
   };
 
@@ -1045,14 +1262,7 @@ export function AccountPage() {
     setUpgradeModalOpen(true);
   };
 
-  const handleCreateInvite = async (e: FormEvent) => {
-    e.preventDefault();
-    if (inviting) return;
-    setInviteFeedback(null);
-
-    const relationType: TeamRelationType =
-      activeTab === 'partner' ? 'partner' : 'member';
-
+  const checkInviteQuotaBeforeAction = (relationType: TeamRelationType): boolean => {
     const maxMembers = entitlement.limits.maxMembers;
     const maxPartners = entitlement.limits.maxPartners;
 
@@ -1060,16 +1270,16 @@ export function AccountPage() {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
       const nextPlan = PLAN_DEFINITIONS[nextTier];
       openUpgradeModal(
-        `Fitur Partner/Tim memerlukan paket berbayar (${activePlanDef.name} starter tidak dapat mengundang partner). Aktifkan ${nextPlan.name} untuk mengundang partner.`,
+        `Fitur Partner/Tim memerlukan paket berbayar (Paket Starter tidak dapat mengundang partner). Aktifkan ${nextPlan.name} untuk mengundang partner.`,
         nextTier,
       );
-      return;
+      return false;
     }
 
     if (
       relationType === 'member' &&
       maxMembers !== null &&
-      myConnections.length >= maxMembers
+      memberOnlyConnections.length >= maxMembers
     ) {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
       const nextPlan = PLAN_DEFINITIONS[nextTier];
@@ -1077,8 +1287,9 @@ export function AccountPage() {
         `Batas ${maxMembers} Anggota pada ${activePlanDef.name} tercapai. Aktifkan ${nextPlan.name} untuk kapasitas lebih besar.`,
         nextTier,
       );
-      return;
+      return false;
     }
+
     if (
       relationType === 'partner' &&
       maxPartners !== null &&
@@ -1088,45 +1299,62 @@ export function AccountPage() {
       const nextPlan = PLAN_DEFINITIONS[nextTier];
       openUpgradeModal(
         maxPartners === 0
-          ? `Fitur Partner/Tim memerlukan paket berbayar (${activePlanDef.name} starter tidak dapat mengundang partner). Aktifkan ${nextPlan.name} untuk mengundang partner.`
+          ? `Fitur Partner/Tim memerlukan paket berbayar (Paket Starter tidak dapat mengundang partner). Aktifkan ${nextPlan.name} untuk mengundang partner.`
           : `Batas ${maxPartners} Partner/Tim pada ${activePlanDef.name} tercapai. Aktifkan ${nextPlan.name} untuk kapasitas lebih besar.`,
         nextTier,
       );
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleCreateInvite = async (e: FormEvent) => {
+    e.preventDefault();
+    if (inviting || inviteMode !== 'email') return;
+    setInviteFeedback(null);
+
+    const relationType: TeamRelationType =
+      activeTab === 'partner' ? 'partner' : 'member';
+
+    if (!checkInviteQuotaBeforeAction(relationType)) {
       return;
     }
 
-    if (inviteMode === 'email') {
-      const normalized = inviteEmail.trim().toLowerCase();
-      const existingConn = myConnections.find(
-        (c) => c.memberEmail.trim().toLowerCase() === normalized,
-      );
-      if (existingConn) {
-        if (
-          existingConn.relationType === 'partner' ||
-          relationType === 'member'
-        ) {
-          setInviteFeedback({
-            type: 'error',
-            message:
-              existingConn.relationType === 'partner'
-                ? 'Akun ini sudah terhubung sebagai Partner/Tim.'
-                : 'Akun ini sudah terdaftar di daftar Anggota. Gunakan tombol Jadikan Partner pada daftar Anggota.',
-          });
-          return;
-        }
-      }
+    const rawTarget = inviteEmail.trim();
+    const isEmailTarget = rawTarget.includes('@') && !rawTarget.startsWith('@');
+    const normalizedEmail = isEmailTarget ? rawTarget.toLowerCase() : '';
+    const cleanUsername = isEmailTarget
+      ? ''
+      : rawTarget.replace(/^@+/, '').toLowerCase();
 
+    if (isEmailTarget) {
       const duplicatePending = sentInvites.some(
         (inv) =>
           inv.status === 'pending' &&
           inv.inviteMode === 'email' &&
           inv.relationType === relationType &&
-          inv.targetEmail.toLowerCase() === normalized,
+          inv.targetEmail.toLowerCase() === normalizedEmail,
       );
       if (duplicatePending) {
         setInviteFeedback({
           type: 'error',
           message: 'Undangan untuk email ini sudah menunggu konfirmasi.',
+        });
+        return;
+      }
+    } else if (cleanUsername) {
+      const duplicatePending = sentInvites.some(
+        (inv) =>
+          inv.status === 'pending' &&
+          inv.inviteMode === 'email' &&
+          inv.relationType === relationType &&
+          (inv.targetName ?? '').toLowerCase().includes(`(@${cleanUsername})`),
+      );
+      if (duplicatePending) {
+        setInviteFeedback({
+          type: 'error',
+          message: `Undangan untuk @${cleanUsername} sudah menunggu konfirmasi.`,
         });
         return;
       }
@@ -1138,29 +1366,23 @@ export function AccountPage() {
         inviterId: profile.uid,
         inviterName: profile.name,
         inviterEmail: profile.email,
+        inviterUsername: profile.username,
         relationType,
-        inviteMode,
-        targetEmail: inviteEmail,
+        inviteMode: 'email',
+        targetEmail: normalizedEmail,
+        targetIdentifier: rawTarget,
       });
 
       setInviteEmail('');
 
-      if (inviteMode === 'link') {
-        const url = buildShareUrl(`/invite/${created.inviteToken}`);
-        try {
-          await navigator.clipboard.writeText(url);
-          setCopiedInviteId(created.id);
-          window.setTimeout(() => setCopiedInviteId(null), 2000);
-          showSuccessToast(
-            'Tautan undangan dibuat dan disalin. Berlaku untuk semua penerima.',
-          );
-        } catch {
-          showSuccessToast(
-            'Tautan undangan berhasil dibuat untuk semua penerima.',
-          );
-        }
+      if (created.targetName) {
+        showSuccessToast(
+          `Undangan dikirim ke notifikasi ${created.targetName}.`,
+        );
       } else {
-        showSuccessToast(`Undangan dikirim ke ${created.targetEmail}.`);
+        showSuccessToast(
+          `Undangan dikirim ke ${created.targetEmail}. Penerima dapat menerimanya di menu Akun atau lewat tautan undangan.`,
+        );
       }
     } catch (error) {
       setInviteFeedback({
@@ -1172,6 +1394,108 @@ export function AccountPage() {
       });
     } finally {
       setInviting(false);
+    }
+  };
+
+  const handleActivateLinkInvite = async () => {
+    if (linkActionBusy) return;
+    setInviteFeedback(null);
+    const relationType: TeamRelationType =
+      activeTab === 'partner' ? 'partner' : 'member';
+    if (!checkInviteQuotaBeforeAction(relationType)) {
+      return;
+    }
+
+    setLinkActionBusy('activate');
+    try {
+      const linkInvite = await activateTeamInviteLink({
+        inviterId: profile.uid,
+        inviterName: profile.name,
+        relationType,
+      });
+      const url = buildShareUrl(`/invite/${linkInvite.inviteToken}`);
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopiedInviteId(linkInvite.id);
+        window.setTimeout(() => setCopiedInviteId(null), 2000);
+        showSuccessToast('Tautan undangan diaktifkan dan disalin.');
+      } catch {
+        showSuccessToast('Tautan undangan berhasil diaktifkan.');
+      }
+    } catch (error) {
+      setInviteFeedback({
+        type: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Gagal mengaktifkan tautan undangan.',
+      });
+    } finally {
+      setLinkActionBusy(null);
+    }
+  };
+
+  const handleDisableLinkInvite = async () => {
+    if (linkActionBusy) return;
+    setInviteFeedback(null);
+    const relationType: TeamRelationType =
+      activeTab === 'partner' ? 'partner' : 'member';
+
+    setLinkActionBusy('disable');
+    try {
+      await disableTeamInviteLink({
+        inviterId: profile.uid,
+        relationType,
+      });
+      showSuccessToast('Tautan undangan dinonaktifkan.');
+    } catch (error) {
+      setInviteFeedback({
+        type: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Gagal menonaktifkan tautan undangan.',
+      });
+    } finally {
+      setLinkActionBusy(null);
+    }
+  };
+
+  const handleRegenerateLinkInvite = async () => {
+    if (linkActionBusy) return;
+    setInviteFeedback(null);
+    const relationType: TeamRelationType =
+      activeTab === 'partner' ? 'partner' : 'member';
+    if (!checkInviteQuotaBeforeAction(relationType)) {
+      return;
+    }
+
+    setLinkActionBusy('regenerate');
+    try {
+      const linkInvite = await regenerateTeamInviteLink({
+        inviterId: profile.uid,
+        inviterName: profile.name,
+        relationType,
+      });
+      const url = buildShareUrl(`/invite/${linkInvite.inviteToken}`);
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopiedInviteId(linkInvite.id);
+        window.setTimeout(() => setCopiedInviteId(null), 2000);
+        showSuccessToast('Tautan undangan diperbarui dan disalin. Tautan lama tidak berlaku.');
+      } catch {
+        showSuccessToast('Tautan undangan diperbarui. Tautan lama tidak berlaku.');
+      }
+    } catch (error) {
+      setInviteFeedback({
+        type: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Gagal memperbarui tautan undangan.',
+      });
+    } finally {
+      setLinkActionBusy(null);
     }
   };
 
@@ -1233,11 +1557,22 @@ export function AccountPage() {
     setConfirmRemoveId(null);
     setConfirmPromoteId(null);
     setConfirmDemoteId(null);
+    setSelectedJoinedConnectionId(null);
     setSelectedConnectionId(connectionId);
+  };
+
+  const openJoinedConnectionDetail = (connectionId: string) => {
+    setModalError(null);
+    setConfirmRemoveId(null);
+    setConfirmPromoteId(null);
+    setConfirmDemoteId(null);
+    setSelectedConnectionId(null);
+    setSelectedJoinedConnectionId(connectionId);
   };
 
   const closeConnectionDetail = () => {
     setSelectedConnectionId(null);
+    setSelectedJoinedConnectionId(null);
     setModalError(null);
     setConfirmRemoveId(null);
     setConfirmPromoteId(null);
@@ -1278,16 +1613,7 @@ export function AccountPage() {
       );
       return;
     }
-    const normalizedEmail = conn.memberEmail.trim().toLowerCase();
-    if (!normalizedEmail) {
-      setConfirmPromoteId(null);
-      const msg =
-        'Anggota ini belum menambahkan email. Gunakan tautan undangan di tab Partner/Tim.';
-      setInviteFeedback({ type: 'error', message: msg });
-      if (selectedConnectionId) setModalError(msg);
-      return;
-    }
-    if (pendingPartnerInviteByEmail.has(normalizedEmail)) {
+    if (pendingPartnerInviteByUid.has(conn.memberId)) {
       setConfirmPromoteId(null);
       return;
     }
@@ -1296,17 +1622,10 @@ export function AccountPage() {
     setModalError(null);
     setBusyActionId(conn.connectionId);
     try {
-      await createTeamInvite({
-        inviterId: profile.uid,
-        inviterName: profile.name,
-        inviterEmail: profile.email,
-        relationType: 'partner',
-        inviteMode: 'email',
-        targetEmail: normalizedEmail,
-      });
+      await promoteConnectionToPartner(conn.connectionId);
       setConfirmPromoteId(null);
       showSuccessToast(
-        `Permintaan Partner/Tim dikirim ke ${conn.memberName || normalizedEmail}.`,
+        `Permintaan Partner/Tim dikirim ke ${conn.memberName || conn.teamName}.`,
       );
     } catch (error) {
       const msg =
@@ -1629,36 +1948,84 @@ export function AccountPage() {
             </div>
 
             {!editingProfile ? (
-              <dl className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-4 border-t border-slate-100">
-                <div className="min-w-0">
-                  <dt className="text-xs font-medium text-slate-500">
-                    Nama Tampilan
-                  </dt>
-                  <dd className="mt-1 text-sm font-semibold text-slate-900 truncate">
-                    {profile.name}
-                  </dd>
+              <div className="space-y-4 pt-4 border-t border-slate-100">
+                <dl className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                  <div className="min-w-0">
+                    <dt className="text-xs font-medium text-slate-500">
+                      Nama Tampilan
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold text-slate-900 truncate">
+                      {profile.name}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs font-medium text-slate-500">
+                      Username
+                    </dt>
+                    <dd className="mt-1 text-sm font-mono text-slate-900 truncate">
+                      @{profile.username}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+                      <span>Email</span>
+                      <span className="inline-flex items-center gap-0.5 text-[11px] font-normal text-slate-400">
+                        <Lock className="w-3 h-3" />
+                        Privat
+                      </span>
+                    </dt>
+                    <dd
+                      className={`mt-1 text-sm truncate ${
+                        profile.email ? 'text-slate-900' : 'text-slate-400'
+                      }`}
+                    >
+                      {profile.email || 'Belum diisi'}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-slate-500">
+                      Tautan Profil
+                    </p>
+                    <p className="text-xs font-mono text-slate-700 truncate">
+                      {buildShareUrl(`/u/${profile.username}`)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyText(
+                          'profile-url',
+                          buildShareUrl(`/u/${profile.username}`),
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                    >
+                      {copiedContactKey === 'profile-url' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          Tersalin
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          Salin
+                        </>
+                      )}
+                    </button>
+                    <Link
+                      to={`/u/${profile.username}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors"
+                    >
+                      <span>Lihat Profil</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <dt className="text-xs font-medium text-slate-500">
-                    Username
-                  </dt>
-                  <dd className="mt-1 text-sm font-mono text-slate-900 truncate">
-                    @{profile.username}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-xs font-medium text-slate-500">
-                    Email
-                  </dt>
-                  <dd
-                    className={`mt-1 text-sm truncate ${
-                      profile.email ? 'text-slate-900' : 'text-slate-400'
-                    }`}
-                  >
-                    {profile.email || 'Belum diisi'}
-                  </dd>
-                </div>
-              </dl>
+              </div>
             ) : (
               <form
                 onSubmit={(e) => void handleSaveProfile(e)}
@@ -1719,7 +2086,7 @@ export function AccountPage() {
                       htmlFor="account-email"
                       className="block text-xs font-medium text-slate-700 mb-1.5"
                     >
-                      Email (Opsional)
+                      Email (Privat · Opsional)
                     </label>
                     <input
                       id="account-email"
@@ -1765,6 +2132,399 @@ export function AccountPage() {
                 <span>{profileFeedback.message}</span>
               </div>
             )}
+          </section>
+
+          {/* Informasi Kontak: WhatsApp & Telegram */}
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Informasi Kontak
+                  </h2>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded-md">
+                    {profile.contactVisibility === 'public' ? (
+                      <>
+                        <Globe className="w-3 h-3" />
+                        Publik
+                      </>
+                    ) : (
+                      <>
+                        <Users className="w-3 h-3" />
+                        Tim Terhubung
+                      </>
+                    )}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Tambahkan nomor WhatsApp dan username Telegram untuk memudahkan komunikasi dengan tim atau klien.
+                </p>
+              </div>
+              {!editingContact && (
+                <button
+                  type="button"
+                  onClick={openEditContact}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Ubah Kontak
+                </button>
+              )}
+            </div>
+
+            {!editingContact ? (
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3 min-w-0">
+                  <div className="min-w-0">
+                    <dt className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+                      <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      WhatsApp
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold truncate">
+                      {profile.whatsapp ? (
+                        buildWhatsappUrl(profile.whatsapp) ? (
+                          <a
+                            href={buildWhatsappUrl(profile.whatsapp)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-brand-700 hover:underline"
+                          >
+                            <span>{profile.whatsapp}</span>
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          </a>
+                        ) : (
+                          <span className="text-slate-900">{profile.whatsapp}</span>
+                        )
+                      ) : (
+                        <span className="font-normal text-slate-400">Belum diisi</span>
+                      )}
+                    </dd>
+                  </div>
+                  {profile.whatsapp && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText('my-wa', profile.whatsapp)}
+                      className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-white rounded-lg border border-transparent hover:border-slate-200 transition-colors cursor-pointer shrink-0"
+                      title="Salin nomor WhatsApp"
+                    >
+                      {copiedContactKey === 'my-wa' ? (
+                        <Check className="w-4 h-4 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3 min-w-0">
+                  <div className="min-w-0">
+                    <dt className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
+                      <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      Telegram
+                    </dt>
+                    <dd className="mt-1 text-sm font-semibold truncate">
+                      {profile.telegram ? (
+                        buildTelegramUrl(profile.telegram) ? (
+                          <a
+                            href={buildTelegramUrl(profile.telegram)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-brand-700 hover:underline"
+                          >
+                            <span>@{profile.telegram}</span>
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          </a>
+                        ) : (
+                          <span className="text-slate-900">@{profile.telegram}</span>
+                        )
+                      ) : (
+                        <span className="font-normal text-slate-400">Belum diisi</span>
+                      )}
+                    </dd>
+                  </div>
+                  {profile.telegram && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyText('my-tg', `@${profile.telegram}`)}
+                      className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-white rounded-lg border border-transparent hover:border-slate-200 transition-colors cursor-pointer shrink-0"
+                      title="Salin username Telegram"
+                    >
+                      {copiedContactKey === 'my-tg' ? (
+                        <Check className="w-4 h-4 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </button>
+                  )}
+                </div>
+              </dl>
+            ) : (
+              <form
+                onSubmit={(e) => void handleSaveContact(e)}
+                className="pt-4 border-t border-slate-100 space-y-4"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="account-whatsapp"
+                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                    >
+                      WhatsApp
+                    </label>
+                    <input
+                      id="account-whatsapp"
+                      type="text"
+                      maxLength={WHATSAPP_MAX_LENGTH}
+                      value={whatsappInput}
+                      onChange={(e) => {
+                        setWhatsappInput(e.target.value);
+                        if (contactFeedback) setContactFeedback(null);
+                      }}
+                      placeholder="081234567890 atau +6281234567890"
+                      className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="account-telegram"
+                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                    >
+                      Telegram
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400 select-none">
+                        @
+                      </span>
+                      <input
+                        id="account-telegram"
+                        type="text"
+                        maxLength={TELEGRAM_MAX_LENGTH}
+                        value={telegramInput}
+                        onChange={(e) => {
+                          setTelegramInput(e.target.value.replace(/^@+/, ''));
+                          if (contactFeedback) setContactFeedback(null);
+                        }}
+                        placeholder="username_telegram"
+                        className="w-full pl-8 pr-3.5 py-2.5 text-sm font-mono text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingContact}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {savingContact && <Loader2 className="w-4 h-4 animate-spin" />}
+                    Simpan Kontak
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingContact}
+                    onClick={cancelEditContact}
+                    className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {contactFeedback && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+              >
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{contactFeedback.message}</span>
+              </div>
+            )}
+          </section>
+
+          {/* Privasi & Visibilitas Informasi */}
+          <section className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-5">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Privasi &amp; Visibilitas Informasi
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Atur siapa yang dapat melihat informasi kontak dan payment Anda, serta lihat ringkasan privasi akun.
+              </p>
+            </div>
+
+            {visibilityFeedback && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+              >
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{visibilityFeedback.message}</span>
+              </div>
+            )}
+
+            {/* Controls for Contact & Payment visibility */}
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+              <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Visibilitas Info Kontak (WhatsApp &amp; Telegram)
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {profile.contactVisibility === 'public'
+                      ? 'Dapat dilihat oleh siapa pun melalui halaman profil publik Anda.'
+                      : 'Hanya dapat dilihat oleh pengguna atau tim yang terhubung.'}
+                  </p>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Visibilitas info kontak"
+                  className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-xl shrink-0 self-start sm:self-center"
+                >
+                  <button
+                    type="button"
+                    disabled={savingVisibilityField === 'contact'}
+                    onClick={() => void handleChangeVisibility('contact', 'team')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                      (profile.contactVisibility ?? 'team') === 'team'
+                        ? 'bg-white text-slate-900 shadow-xs font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    Tim
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingVisibilityField === 'contact'}
+                    onClick={() => void handleChangeVisibility('contact', 'public')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                      profile.contactVisibility === 'public'
+                        ? 'bg-white text-brand-700 shadow-xs font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    Publik
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Visibilitas Info Payment
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {profile.paymentVisibility === 'public'
+                      ? 'Dapat dilihat secara publik pada tautan profil Anda (nama pemilik disamarkan).'
+                      : 'Hanya dapat dilihat oleh pengguna atau tim yang terhubung.'}
+                  </p>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Visibilitas info payment"
+                  className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-xl shrink-0 self-start sm:self-center"
+                >
+                  <button
+                    type="button"
+                    disabled={savingVisibilityField === 'payment'}
+                    onClick={() => void handleChangeVisibility('payment', 'team')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                      (profile.paymentVisibility ?? 'team') === 'team'
+                        ? 'bg-white text-slate-900 shadow-xs font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    Tim
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingVisibilityField === 'payment'}
+                    onClick={() => void handleChangeVisibility('payment', 'public')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                      profile.paymentVisibility === 'public'
+                        ? 'bg-white text-brand-700 shadow-xs font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    Publik
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Who can see what summary */}
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Siapa yang Dapat Melihat Info Anda
+              </p>
+              <dl className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs">
+                <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 bg-slate-50/50">
+                  <dt className="font-medium text-slate-700">
+                    Info Kontak (WhatsApp &amp; Telegram)
+                  </dt>
+                  <dd className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                    {profile.contactVisibility === 'public' ? (
+                      <>
+                        <Globe className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                        <span>Publik (semua pengunjung profil)</span>
+                      </>
+                    ) : (
+                      <>
+                        <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>Pengguna / tim yang terhubung</span>
+                      </>
+                    )}
+                  </dd>
+                </div>
+
+                <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 bg-slate-50/50">
+                  <dt className="font-medium text-slate-700">
+                    Info Payment (Metode Pembayaran Utama)
+                  </dt>
+                  <dd className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                    {profile.paymentVisibility === 'public' ? (
+                      <>
+                        <Globe className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                        <span>Publik (semua pengunjung profil)</span>
+                      </>
+                    ) : (
+                      <>
+                        <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>Pengguna / tim yang terhubung</span>
+                      </>
+                    )}
+                  </dd>
+                </div>
+
+                <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 bg-slate-50/50">
+                  <dt className="font-medium text-slate-700">
+                    Info Lainnya (Nama, Username, Peran, Tanggal Bergabung, Media Sosial)
+                  </dt>
+                  <dd className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                    <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>Pengguna / tim yang terhubung</span>
+                  </dd>
+                </div>
+
+                <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 bg-slate-50/50">
+                  <dt className="font-medium text-slate-700">
+                    Email &amp; Akun Gmail
+                  </dt>
+                  <dd className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+                    <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span>Tidak dapat dilihat oleh siapa pun</span>
+                  </dd>
+                </div>
+              </dl>
+            </div>
           </section>
 
           {/* Media Sosial */}
@@ -2042,6 +2802,10 @@ export function AccountPage() {
                       {profile.hasGoogleLinked
                         ? profile.googleEmail || profile.email
                         : 'Belum dikaitkan. Kaitkan agar bisa masuk 1-klik dengan Google tanpa kehilangan data.'}
+                    </p>
+                    <p className="text-[11px] text-slate-400 flex items-center gap-1">
+                      <Lock className="w-3 h-3 shrink-0" />
+                      <span>Akun Gmail dan email Anda tidak dapat dilihat oleh siapa pun.</span>
                     </p>
                   </div>
 
@@ -2408,7 +3172,9 @@ export function AccountPage() {
                     Informasi Payment
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Pilih satu metode utama yang ditampilkan ke Kreator setelah undangan bergabung disetujui.
+                    {profile.paymentVisibility === 'public'
+                      ? 'Pilih satu metode utama. Saat ini info payment Anda dapat dilihat secara Publik (nama pemilik disamarkan).'
+                      : 'Pilih satu metode utama yang ditampilkan kepada pengguna/tim yang terhubung setelah undangan bergabung disetujui.'}
                   </p>
                 </div>
               </div>
@@ -2423,6 +3189,51 @@ export function AccountPage() {
                   Tambah Payment
                 </button>
               )}
+            </div>
+
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-800">
+                  Siapa yang dapat melihat Info Payment Anda?
+                </p>
+                <p className="text-xs text-slate-500">
+                  {profile.paymentVisibility === 'public'
+                    ? 'Publik — siapa pun yang membuka tautan profil Anda dapat melihat metode payment utama.'
+                    : 'Tim Terhubung — hanya pengguna atau tim yang terhubung yang dapat melihatnya.'}
+                </p>
+              </div>
+              <div
+                role="group"
+                aria-label="Visibilitas info payment"
+                className="inline-flex items-center p-0.5 bg-white border border-slate-200 rounded-xl shrink-0 self-start sm:self-center"
+              >
+                <button
+                  type="button"
+                  disabled={savingVisibilityField === 'payment'}
+                  onClick={() => void handleChangeVisibility('payment', 'team')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    (profile.paymentVisibility ?? 'team') === 'team'
+                      ? 'bg-slate-900 text-white font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  Tim
+                </button>
+                <button
+                  type="button"
+                  disabled={savingVisibilityField === 'payment'}
+                  onClick={() => void handleChangeVisibility('payment', 'public')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    profile.paymentVisibility === 'public'
+                      ? 'bg-brand-600 text-white font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  Publik
+                </button>
+              </div>
             </div>
 
             {/* Saved Payment Methods List */}
@@ -2661,12 +3472,12 @@ export function AccountPage() {
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">
-                    {isCreator ? 'Tim & Undangan' : 'Undangan & Koneksi Tim'}
+                    Tim &amp; Undangan
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {isCreator
                       ? 'Kelola Anggota dan Partner/Tim Anda, atau terima undangan dari Kreator lain.'
-                      : 'Terima undangan untuk bergabung sebagai Anggota atau Partner/Tim dari akun Kreator.'}
+                      : `Undang hingga ${entitlement.limits.maxMembers ?? 10} Anggota, atau terima undangan sebagai Anggota maupun Partner/Tim.`}
                   </p>
                 </div>
               </div>
@@ -2764,16 +3575,16 @@ export function AccountPage() {
               {/* Creator Invite Form & List */}
               {canManageTeamSection && (activeTab === 'member' || activeTab === 'partner') && (
                 <>
-                  {!isCreator ? (
+                  {activeTab === 'partner' && entitlement.limits.maxPartners === 0 ? (
                     <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <p className="text-xs text-slate-600">
-                        Aktifkan PIC, Kreator, atau Agensi Pass untuk mengundang Anggota &amp; Partner baru.
+                        Mengundang Partner/Tim memerlukan PIC Pass, Kreator Pass, atau Agensi Pass aktif. Pada paket Starter, Anda tetap dapat mengundang hingga {entitlement.limits.maxMembers ?? 10} Anggota di tab Anggota.
                       </p>
                       <button
                         type="button"
                         onClick={() =>
                           openUpgradeModal(
-                            'Undang Anggota & Partner memerlukan PIC Pass, Kreator Pass, atau Agensi Pass aktif.',
+                            'Undang Partner/Tim memerlukan PIC Pass, Kreator Pass, atau Agensi Pass aktif.',
                             'pic',
                           )
                         }
@@ -2788,16 +3599,33 @@ export function AccountPage() {
                       className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-700">
-                          {activeTab === 'partner'
-                            ? 'Undang Partner / Tim Baru'
-                            : 'Undang Anggota Baru'}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-semibold text-slate-700">
+                            {activeTab === 'partner'
+                              ? 'Undang Partner / Tim Baru'
+                              : 'Undang Anggota Baru'}
+                          </span>
+                          {activeTab === 'member' &&
+                            entitlement.limits.maxMembers !== null && (
+                              <span className="text-[11px] text-slate-500 tabular-nums">
+                                · {memberOnlyConnections.length}/{entitlement.limits.maxMembers} Anggota
+                              </span>
+                            )}
+                          {activeTab === 'partner' &&
+                            entitlement.limits.maxPartners !== null && (
+                              <span className="text-[11px] text-slate-500 tabular-nums">
+                                · {partnerConnections.length}/{entitlement.limits.maxPartners} Partner
+                              </span>
+                            )}
+                        </div>
 
                         <div className="inline-flex items-center p-0.5 bg-white border border-slate-200 rounded-lg self-start">
                           <button
                             type="button"
-                            onClick={() => setInviteMode('email')}
+                            onClick={() => {
+                              setInviteMode('email');
+                              setInviteFeedback(null);
+                            }}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                               inviteMode === 'email'
                                 ? 'bg-brand-600 text-white'
@@ -2805,11 +3633,14 @@ export function AccountPage() {
                             }`}
                           >
                             <Mail className="w-3.5 h-3.5" />
-                            Email Akun
+                            Email / Username
                           </button>
                           <button
                             type="button"
-                            onClick={() => setInviteMode('link')}
+                            onClick={() => {
+                              setInviteMode('link');
+                              setInviteFeedback(null);
+                            }}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                               inviteMode === 'link'
                                 ? 'bg-brand-600 text-white'
@@ -2822,42 +3653,146 @@ export function AccountPage() {
                         </div>
                       </div>
 
-                      {inviteMode === 'email' && (
-                        <input
-                          type="email"
-                          required
-                          value={inviteEmail}
-                          onChange={(e) => setInviteEmail(e.target.value)}
-                          placeholder="nama@email.com"
-                          aria-label="Email tujuan"
-                          className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
-                        />
-                      )}
+                      {inviteMode === 'email' ? (
+                        <>
+                          <input
+                            type="text"
+                            required
+                            value={inviteEmail}
+                            onChange={(e) => setInviteEmail(e.target.value)}
+                            placeholder="nama@email.com atau @username"
+                            aria-label="Email atau username tujuan"
+                            className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+                          />
 
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <span className="text-xs text-slate-500">
-                          {inviteMode === 'link'
-                            ? activeTab === 'partner'
-                              ? 'Satu tautan berlaku untuk semua penerima hingga dibatalkan.'
-                              : 'Satu tautan berlaku untuk semua penerima non-Kreator hingga dibatalkan.'
-                            : activeTab === 'partner'
-                              ? 'Penerima melihat undangan di menu Akun.'
-                              : 'Khusus pengguna non-Kreator. Penerima melihat undangan di menu Akun.'}
-                        </span>
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <span className="text-xs text-slate-500">
+                              {activeTab === 'partner'
+                                ? 'Masukkan email akun atau @username tujuan. Undangan dikirim ke notifikasi target.'
+                                : 'Khusus pengguna non-Kreator. Masukkan email atau @username tujuan; undangan dikirim ke notifikasi target.'}
+                            </span>
 
-                        <button
-                          type="submit"
-                          disabled={inviting}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          {inviting ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <UserPlus className="w-3.5 h-3.5" />
+                            <button
+                              type="submit"
+                              disabled={inviting}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              {inviting ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <UserPlus className="w-3.5 h-3.5" />
+                              )}
+                              Kirim Undangan
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="space-y-3 pt-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="inline-flex items-center gap-2 text-xs">
+                              <span
+                                className={`w-2 h-2 rounded-full ${
+                                  activeLinkInvite?.status === 'pending'
+                                    ? 'bg-emerald-500'
+                                    : 'bg-slate-300'
+                                }`}
+                              />
+                              <span className="font-medium text-slate-700">
+                                {!activeLinkInvite
+                                  ? 'Tautan belum diaktifkan'
+                                  : activeLinkInvite.status === 'pending'
+                                    ? 'Tautan Aktif'
+                                    : 'Tautan Nonaktif'}
+                              </span>
+                            </div>
+                            <span className="text-xs text-slate-500">
+                              {activeTab === 'partner'
+                                ? 'Satu tautan berlaku untuk undangan Partner/Tim.'
+                                : 'Satu tautan berlaku untuk undangan Anggota non-Kreator.'}
+                            </span>
+                          </div>
+
+                          {activeLinkInvite && (
+                            <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
+                              <span
+                                className={`flex-1 min-w-0 truncate font-mono text-xs ${
+                                  activeLinkInvite.status === 'pending'
+                                    ? 'text-slate-700'
+                                    : 'text-slate-400'
+                                }`}
+                              >
+                                {buildShareUrl(`/invite/${activeLinkInvite.inviteToken}`)}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={activeLinkInvite.status !== 'pending'}
+                                onClick={() => void handleCopyInviteLink(activeLinkInvite)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer shrink-0"
+                              >
+                                {copiedInviteId === activeLinkInvite.id ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                    Tersalin
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    Salin
+                                  </>
+                                )}
+                              </button>
+                            </div>
                           )}
-                          {inviteMode === 'link' ? 'Buat Tautan' : 'Kirim Undangan'}
-                        </button>
-                      </div>
+
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            {activeLinkInvite?.status === 'pending' ? (
+                              <button
+                                type="button"
+                                disabled={linkActionBusy !== null}
+                                onClick={() => void handleDisableLinkInvite()}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-red-50 hover:text-red-700 hover:border-red-200 disabled:opacity-60 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                {linkActionBusy === 'disable' ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Power className="w-3.5 h-3.5" />
+                                )}
+                                Nonaktifkan
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={linkActionBusy !== null}
+                                onClick={() => void handleActivateLinkInvite()}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                {linkActionBusy === 'activate' ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Power className="w-3.5 h-3.5" />
+                                )}
+                                Aktifkan
+                              </button>
+                            )}
+
+                            {activeLinkInvite && (
+                              <button
+                                type="button"
+                                disabled={linkActionBusy !== null}
+                                onClick={() => void handleRegenerateLinkInvite()}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-60 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                {linkActionBusy === 'regenerate' ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                )}
+                                Perbarui
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
 
                       {inviteFeedback && (
                         <p role="alert" className="text-xs text-red-600">
@@ -2926,36 +3861,34 @@ export function AccountPage() {
                             <div className="min-w-0">
                               <p className="font-medium text-slate-900 truncate">
                                 {inv.inviteMode === 'email'
-                                  ? inv.targetEmail
+                                  ? inv.targetName || inv.targetEmail || 'Undangan Akun'
                                   : 'Tautan Undangan'}
                               </p>
                               <p className="text-xs text-slate-500">
-                                {inv.inviteMode === 'email'
-                                  ? 'Undangan Email'
-                                  : 'Via Tautan'}
+                                {inv.targetUid
+                                  ? 'Undangan Akun · Terkirim ke notifikasi & menu Akun'
+                                  : 'Undangan Email · Khusus email tujuan'}
                               </p>
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">
-                              {inv.inviteMode === 'link' && (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleCopyInviteLink(inv)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-lg cursor-pointer"
-                                >
-                                  {copiedInviteId === inv.id ? (
-                                    <>
-                                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                      Tersalin
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Copy className="w-3.5 h-3.5" />
-                                      Salin Tautan
-                                    </>
-                                  )}
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyInviteLink(inv)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-lg cursor-pointer"
+                              >
+                                {copiedInviteId === inv.id ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                    Tersalin
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    Salin Tautan
+                                  </>
+                                )}
+                              </button>
 
                               <button
                                 type="button"
@@ -3085,16 +4018,21 @@ export function AccountPage() {
                           key={conn.connectionId}
                           className="p-4 flex items-center justify-between gap-3"
                         >
-                          <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => openJoinedConnectionDetail(conn.connectionId)}
+                            className="min-w-0 flex-1 text-left hover:opacity-80 transition-opacity cursor-pointer"
+                          >
                             <p className="text-sm font-semibold text-slate-900 truncate">
                               {conn.inviterName}
                             </p>
                             <p className="text-xs text-slate-500">
                               {conn.relationType === 'partner'
                                 ? 'Partner/Tim'
-                                : 'Anggota Tim'}
+                                : 'Anggota Tim'}{' '}
+                              · Lihat kontak &amp; profil
                             </p>
-                          </div>
+                          </button>
 
                           <button
                             type="button"
@@ -3125,23 +4063,42 @@ export function AccountPage() {
         }}
       />
 
-      {selectedConnection && (() => {
-        const conn = selectedConnection;
-        const payment = memberPayments[conn.memberId];
+      {(selectedConnection || selectedJoinedConnection) && (() => {
+        const isOwned = Boolean(selectedConnection);
+        const conn = (selectedConnection ?? selectedJoinedConnection)!;
+        const targetUid = isOwned ? conn.memberId : conn.inviterId;
+        const displayName = isOwned
+          ? conn.memberName || conn.teamName
+          : conn.inviterName;
+        const payment =
+          inspectedPublicProfile?.payment ??
+          (isOwned ? memberPayments[conn.memberId] : null) ??
+          null;
         const pendingPartnerInvite =
-          activeTab === 'member' && conn.relationType === 'member' && conn.memberEmail
-            ? pendingPartnerInviteByEmail.get(conn.memberEmail.toLowerCase())
+          isOwned &&
+          activeTab === 'member' &&
+          conn.relationType === 'member'
+            ? pendingPartnerInviteByUid.get(conn.memberId)
             : undefined;
         const canPromote =
+          isOwned &&
           isCreator &&
           activeTab === 'member' &&
           conn.relationType === 'member' &&
           !pendingPartnerInvite;
         const canDemote =
+          isOwned &&
           isCreator &&
           activeTab === 'partner' &&
           conn.relationType === 'partner' &&
           conn.memberAccountType !== 'creator';
+
+        const waContact = inspectedPublicProfile?.contact?.whatsapp ?? '';
+        const tgContact = inspectedPublicProfile?.contact?.telegram ?? '';
+        const waContactUrl = waContact ? buildWhatsappUrl(waContact) : '';
+        const tgContactUrl = tgContact ? buildTelegramUrl(tgContact) : '';
+        const targetUsername =
+          inspectedPublicProfile?.username || conn.memberUsername || '';
 
         return (
           <div
@@ -3164,9 +4121,14 @@ export function AccountPage() {
                     id="connection-detail-title"
                     className="text-base font-bold text-slate-900 truncate"
                   >
-                    {conn.memberName || conn.teamName}
+                    {displayName}
                   </h2>
-                  <AccountRoleBadge accountType={conn.memberAccountType} />
+                  <AccountRoleBadge
+                    accountType={
+                      inspectedPublicProfile?.accountType ??
+                      (isOwned ? conn.memberAccountType : 'creator')
+                    }
+                  />
                   {conn.relationType === 'partner' && (
                     <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium text-brand-700 bg-brand-50 border border-brand-200 rounded-md shrink-0">
                       Partner
@@ -3196,6 +4158,72 @@ export function AccountPage() {
                   </div>
                 )}
 
+                {/* Info Kontak */}
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Informasi Kontak
+                  </h3>
+                  {loadingInspectedProfile ? (
+                    <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 text-xs text-slate-500">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Memuat kontak...</span>
+                    </div>
+                  ) : (
+                    <dl className="divide-y divide-slate-100 border border-slate-200 rounded-xl text-xs">
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <dt className="text-slate-500 shrink-0 flex items-center gap-1.5">
+                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                          WhatsApp
+                        </dt>
+                        <dd className="font-medium text-slate-900 truncate">
+                          {waContact ? (
+                            waContactUrl ? (
+                              <a
+                                href={waContactUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-brand-700 hover:underline"
+                              >
+                                <span>{waContact}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            ) : (
+                              waContact
+                            )
+                          ) : (
+                            <span className="text-slate-400">Belum diisi</span>
+                          )}
+                        </dd>
+                      </div>
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <dt className="text-slate-500 shrink-0 flex items-center gap-1.5">
+                          <Send className="w-3.5 h-3.5 text-sky-600" />
+                          Telegram
+                        </dt>
+                        <dd className="font-medium text-slate-900 truncate">
+                          {tgContact ? (
+                            tgContactUrl ? (
+                              <a
+                                href={tgContactUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-brand-700 hover:underline"
+                              >
+                                <span>@{tgContact}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            ) : (
+                              `@${tgContact}`
+                            )
+                          ) : (
+                            <span className="text-slate-400">Belum diisi</span>
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                  )}
+                </div>
+
                 {/* Info Payment */}
                 <div className="space-y-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -3218,10 +4246,10 @@ export function AccountPage() {
 
                       <button
                         type="button"
-                        onClick={() => void handleCopyPayment(conn.memberId, payment)}
+                        onClick={() => void handleCopyPayment(targetUid, payment)}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-white hover:bg-brand-50 border border-slate-200 rounded-lg transition-colors cursor-pointer shrink-0"
                       >
-                        {copiedPaymentUid === conn.memberId ? (
+                        {copiedPaymentUid === targetUid ? (
                           <>
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
                             Tersalin
@@ -3244,15 +4272,17 @@ export function AccountPage() {
                 {/* Info Lain */}
                 <div className="space-y-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Info Lain
+                    Info Lainnya
                   </h3>
                   <dl className="divide-y divide-slate-100 border border-slate-200 rounded-xl text-xs">
-                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                      <dt className="text-slate-500 shrink-0">Email</dt>
-                      <dd className="font-medium text-slate-900 truncate">
-                        {conn.memberEmail || '—'}
-                      </dd>
-                    </div>
+                    {targetUsername && (
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <dt className="text-slate-500 shrink-0">Username</dt>
+                        <dd className="font-mono font-medium text-slate-900 truncate">
+                          @{targetUsername}
+                        </dd>
+                      </div>
+                    )}
                     <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                       <dt className="text-slate-500 shrink-0">Status</dt>
                       <dd className="font-medium text-slate-900">
@@ -3265,7 +4295,62 @@ export function AccountPage() {
                         {formatIndonesianDate(conn.createdAt)}
                       </dd>
                     </div>
+                    {inspectedPublicProfile?.otherInfo?.createdAt && (
+                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                        <dt className="text-slate-500 shrink-0">Bergabung Forbiz</dt>
+                        <dd className="font-medium text-slate-900">
+                          {formatIndonesianDate(inspectedPublicProfile.otherInfo.createdAt)}
+                        </dd>
+                      </div>
+                    )}
                   </dl>
+
+                  {inspectedPublicProfile?.otherInfo &&
+                    inspectedPublicProfile.otherInfo.socialAccounts.length > 0 && (
+                      <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs">
+                        {inspectedPublicProfile.otherInfo.socialAccounts.map((acc) => (
+                          <div
+                            key={acc.id}
+                            className="px-3.5 py-2 flex items-center justify-between gap-2 bg-white"
+                          >
+                            <div className="min-w-0 truncate">
+                              <span className="font-semibold text-slate-800">
+                                {acc.platform}
+                              </span>
+                              <span className="text-slate-500"> · @{acc.username}</span>
+                              {acc.followersCount !== null &&
+                                acc.followersCount !== undefined && (
+                                  <span className="text-slate-500 font-mono tabular-nums">
+                                    {' '}
+                                    · {formatFollowersCount(acc.followersCount)}
+                                  </span>
+                                )}
+                            </div>
+                            {acc.accountUrl && /^https?:\/\//i.test(acc.accountUrl) && (
+                              <a
+                                href={acc.accountUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-brand-600 hover:underline shrink-0"
+                              >
+                                Buka
+                              </a>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                  {targetUsername && (
+                    <Link
+                      to={`/u/${targetUsername}`}
+                      onClick={closeConnectionDetail}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline pt-1"
+                    >
+                      <span>Buka halaman profil lengkap</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
                 </div>
 
                 {/* Aksi */}
@@ -3359,7 +4444,9 @@ export function AccountPage() {
                       )
                     ) : confirmRemoveId === conn.connectionId ? (
                       <div className="inline-flex items-center gap-2">
-                        <span className="text-xs text-red-700">Keluarkan?</span>
+                        <span className="text-xs text-red-700">
+                          {isOwned ? 'Keluarkan?' : 'Keluar dari tim?'}
+                        </span>
                         <button
                           type="button"
                           disabled={busyActionId === conn.connectionId}
@@ -3387,7 +4474,7 @@ export function AccountPage() {
                         }}
                         className="px-3.5 py-2 text-xs font-medium text-red-700 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-xl transition-colors cursor-pointer"
                       >
-                        Keluarkan
+                        {isOwned ? 'Keluarkan' : 'Keluar'}
                       </button>
                     )}
                   </div>

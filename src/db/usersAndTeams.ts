@@ -32,6 +32,7 @@ import {
   type TeamInviteMode,
   type TeamRelationType,
   type ThemeMode,
+  type VisibilityScope,
 } from '../types/user.ts';
 import {
   buildSocialAccountUrl,
@@ -42,8 +43,77 @@ import {
 
 const VALID_ACCOUNT_TYPES = new Set<AccountType>(['standard', 'pic', 'creator', 'team']);
 const VALID_THEME_MODES = new Set<ThemeMode>(['light', 'dark']);
+const VALID_VISIBILITY_SCOPES = new Set<VisibilityScope>(['team', 'public']);
 const VALID_PLATFORMS = new Set<SocialPlatform>(SOCIAL_PLATFORMS);
 const USERNAME_REGEX = /^[a-z0-9_]{3,30}$/;
+
+function sanitizeWhatsappInput(raw: unknown): string {
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') {
+    throw new AppHttpError(400, 'Format nomor WhatsApp tidak valid.');
+  }
+  const trimmed = raw.trim().slice(0, 30);
+  if (!trimmed) return '';
+  const normalized = trimmed.replace(/\s+/g, ' ');
+  if (!/^\+?[0-9\s\-()]+$/.test(normalized)) {
+    throw new AppHttpError(
+      400,
+      'Nomor WhatsApp hanya boleh berisi angka, tanda +, spasi, atau tanda hubung.',
+    );
+  }
+  const digits = normalized.replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 16) {
+    throw new AppHttpError(400, 'Nomor WhatsApp harus terdiri dari 8–16 digit angka.');
+  }
+  return normalized;
+}
+
+function sanitizeTelegramInput(raw: unknown): string {
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') {
+    throw new AppHttpError(400, 'Format username Telegram tidak valid.');
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const cleaned = trimmed
+    .replace(/^https?:\/\/(www\.)?t\.me\//i, '')
+    .replace(/^t\.me\//i, '')
+    .replace(/^@+/, '')
+    .split(/[/?#]/)[0]
+    .trim()
+    .slice(0, 32);
+  if (!/^[a-zA-Z0-9_]{3,32}$/.test(cleaned)) {
+    throw new AppHttpError(
+      400,
+      'Username Telegram harus 3–32 karakter (huruf, angka, atau garis bawah).',
+    );
+  }
+  return cleaned;
+}
+
+async function hasActiveTeamConnectionDb(uidA: string, uidB: string): Promise<boolean> {
+  if (!uidA || !uidB || uidA === uidB) return false;
+  const rows = await db
+    .select({ connectionId: teamConnections.connectionId })
+    .from(teamConnections)
+    .where(
+      and(
+        eq(teamConnections.status, 'active'),
+        or(
+          and(
+            eq(teamConnections.inviterId, uidA),
+            eq(teamConnections.memberId, uidB),
+          ),
+          and(
+            eq(teamConnections.inviterId, uidB),
+            eq(teamConnections.memberId, uidA),
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+  return Boolean(rows[0]);
+}
 
 function generateId(): string {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 24);
@@ -115,6 +185,14 @@ export function serializeUser(row: typeof users.$inferSelect) {
       ? row.accountType
       : 'standard') as AccountType,
     themePreference: (row.themePreference === 'dark' ? 'dark' : 'light') as ThemeMode,
+    whatsapp: row.whatsapp ?? '',
+    telegram: row.telegram ?? '',
+    contactVisibility: (row.contactVisibility === 'public'
+      ? 'public'
+      : 'team') as VisibilityScope,
+    paymentVisibility: (row.paymentVisibility === 'public'
+      ? 'public'
+      : 'team') as VisibilityScope,
     hasPassword: Boolean(row.passwordHash),
     hasGoogleLinked: Boolean(row.googleUid),
     ...(row.googleEmail ? { googleEmail: row.googleEmail } : {}),
@@ -185,6 +263,10 @@ export async function instantRegisterUserDb(rawName: string) {
           photoUrl: '',
           accountType: 'standard',
           themePreference: 'light',
+          whatsapp: '',
+          telegram: '',
+          contactVisibility: 'team',
+          paymentVisibility: 'team',
           upgradedAt: null,
           createdAt: now,
           updatedAt: now,
@@ -377,6 +459,11 @@ export async function loginOrRegisterWithGoogleDb(input: {
         tokenVersion: 1,
         photoUrl: cleanPhoto,
         accountType: isPermAgency ? 'creator' : 'standard',
+        themePreference: 'light',
+        whatsapp: '',
+        telegram: '',
+        contactVisibility: 'team',
+        paymentVisibility: 'team',
         upgradedAt: isPermAgency ? now : null,
         createdAt: now,
         updatedAt: now,
@@ -704,6 +791,10 @@ export async function createUserProfileDb(input: {
           photoUrl: cleanPhoto,
           accountType: isPermAgency ? 'creator' : 'standard',
           themePreference: 'light',
+          whatsapp: '',
+          telegram: '',
+          contactVisibility: 'team',
+          paymentVisibility: 'team',
           upgradedAt: isPermAgency ? now : null,
           createdAt: now,
           updatedAt: now,
@@ -831,6 +922,214 @@ export async function updateUserThemePreferenceDb(uid: string, rawTheme: unknown
   }
 }
 
+export async function updateUserContactDb(
+  uid: string,
+  input: { whatsapp?: unknown; telegram?: unknown },
+) {
+  const whatsapp = sanitizeWhatsappInput(input.whatsapp);
+  const telegram = sanitizeTelegramInput(input.telegram);
+
+  try {
+    const now = new Date();
+    const updated = await db
+      .update(users)
+      .set({
+        whatsapp,
+        telegram,
+        updatedAt: now,
+      })
+      .where(eq(users.uid, uid))
+      .returning();
+
+    if (!updated[0]) {
+      throw new AppHttpError(404, 'Profil pengguna tidak ditemukan.');
+    }
+
+    return serializeUser(updated[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateUserContactDb', error);
+    throw new Error('Gagal memperbarui informasi kontak.', { cause: error });
+  }
+}
+
+export async function updateUserVisibilityDb(
+  uid: string,
+  input: { contactVisibility?: unknown; paymentVisibility?: unknown },
+) {
+  const updates: {
+    contactVisibility?: VisibilityScope;
+    paymentVisibility?: VisibilityScope;
+    updatedAt: Date;
+  } = {
+    updatedAt: new Date(),
+  };
+
+  if (input.contactVisibility !== undefined) {
+    if (
+      typeof input.contactVisibility !== 'string' ||
+      !VALID_VISIBILITY_SCOPES.has(input.contactVisibility as VisibilityScope)
+    ) {
+      throw new AppHttpError(400, 'Pilihan visibilitas kontak tidak valid.');
+    }
+    updates.contactVisibility = input.contactVisibility as VisibilityScope;
+  }
+
+  if (input.paymentVisibility !== undefined) {
+    if (
+      typeof input.paymentVisibility !== 'string' ||
+      !VALID_VISIBILITY_SCOPES.has(input.paymentVisibility as VisibilityScope)
+    ) {
+      throw new AppHttpError(400, 'Pilihan visibilitas payment tidak valid.');
+    }
+    updates.paymentVisibility = input.paymentVisibility as VisibilityScope;
+  }
+
+  if (!updates.contactVisibility && !updates.paymentVisibility) {
+    throw new AppHttpError(400, 'Tidak ada pengaturan visibilitas yang diubah.');
+  }
+
+  try {
+    const updated = await db
+      .update(users)
+      .set(updates)
+      .where(eq(users.uid, uid))
+      .returning();
+
+    if (!updated[0]) {
+      throw new AppHttpError(404, 'Profil pengguna tidak ditemukan.');
+    }
+
+    return serializeUser(updated[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateUserVisibilityDb', error);
+    throw new Error('Gagal memperbarui pengaturan visibilitas.', { cause: error });
+  }
+}
+
+export async function getPublicUserProfileDb(
+  viewerUid: string | null,
+  identifier: { uid?: string; username?: string },
+) {
+  try {
+    let targetRow: typeof users.$inferSelect | undefined;
+    if (identifier.uid) {
+      if (!isSafeId(identifier.uid)) {
+        throw new AppHttpError(400, 'ID pengguna tidak valid.');
+      }
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.uid, identifier.uid))
+        .limit(1);
+      targetRow = rows[0];
+    } else if (identifier.username) {
+      const cleanUsername = normalizeUsernameInput(identifier.username);
+      if (!cleanUsername) {
+        throw new AppHttpError(400, 'Username pengguna tidak valid.');
+      }
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.username, cleanUsername))
+        .limit(1);
+      targetRow = rows[0];
+    }
+
+    if (!targetRow) {
+      throw new AppHttpError(404, 'Profil pengguna tidak ditemukan.');
+    }
+
+    const isSelf = Boolean(viewerUid && viewerUid === targetRow.uid);
+    const isConnectedTeam =
+      !isSelf && viewerUid
+        ? await hasActiveTeamConnectionDb(viewerUid, targetRow.uid)
+        : false;
+
+    const contactVisibility: VisibilityScope =
+      targetRow.contactVisibility === 'public' ? 'public' : 'team';
+    const paymentVisibility: VisibilityScope =
+      targetRow.paymentVisibility === 'public' ? 'public' : 'team';
+
+    const canViewContact =
+      isSelf ||
+      contactVisibility === 'public' ||
+      (contactVisibility === 'team' && isConnectedTeam);
+    const canViewPayment =
+      isSelf ||
+      paymentVisibility === 'public' ||
+      (paymentVisibility === 'team' && isConnectedTeam);
+    const canViewOtherInfo = isSelf || isConnectedTeam;
+
+    const [paymentRows, socialRows] = await Promise.all([
+      canViewPayment
+        ? db
+            .select()
+            .from(paymentInfos)
+            .where(eq(paymentInfos.uid, targetRow.uid))
+            .limit(1)
+        : Promise.resolve([]),
+      canViewOtherInfo
+        ? db
+            .select()
+            .from(socialAccounts)
+            .where(eq(socialAccounts.uid, targetRow.uid))
+            .orderBy(desc(socialAccounts.createdAt))
+        : Promise.resolve([]),
+    ]);
+
+    let payment = paymentRows[0] ? serializePaymentInfo(paymentRows[0]) : null;
+    if (payment && !isSelf) {
+      payment = {
+        ...payment,
+        accountHolder: maskAccountHolder(payment.accountHolder),
+      };
+    }
+
+    const accountType: AccountType = VALID_ACCOUNT_TYPES.has(
+      targetRow.accountType as AccountType,
+    )
+      ? (targetRow.accountType as AccountType)
+      : 'standard';
+
+    // Strictly omit email, googleEmail, passwordHash, googleUid, tokenVersion
+    return {
+      uid: targetRow.uid,
+      name: targetRow.name,
+      username: targetRow.username,
+      photoURL: targetRow.photoUrl ?? '',
+      accountType,
+      viewerRelation: isSelf ? 'self' : isConnectedTeam ? 'team' : 'public',
+      contactVisibility,
+      paymentVisibility,
+      contact: canViewContact
+        ? {
+            whatsapp: targetRow.whatsapp ?? '',
+            telegram: targetRow.telegram ?? '',
+          }
+        : null,
+      payment,
+      otherInfo: canViewOtherInfo
+        ? {
+            createdAt: targetRow.createdAt.toISOString(),
+            socialAccounts: socialRows.map((s) => ({
+              id: s.id,
+              platform: s.platform,
+              username: s.username,
+              accountUrl: s.accountUrl ?? '',
+              followersCount: s.followersCount ?? null,
+            })),
+          }
+        : null,
+    };
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('getPublicUserProfileDb', error);
+    throw new Error('Gagal memuat profil pengguna.', { cause: error });
+  }
+}
+
 // ============================================================================
 // Payment Info & Methods
 // ============================================================================
@@ -882,31 +1181,36 @@ function serializePaymentMethod(row: typeof paymentMethods.$inferSelect) {
   };
 }
 
-export async function getPaymentInfoForViewerDb(viewerUid: string, targetUid: string) {
+export async function getPaymentInfoForViewerDb(
+  viewerUid: string | null,
+  targetUid: string,
+) {
   if (!isSafeId(targetUid)) {
     throw new AppHttpError(400, 'ID pengguna tidak valid.');
   }
 
   try {
-    if (viewerUid !== targetUid) {
-      const connId = `${viewerUid}_${targetUid}`;
-      const connRows = await db
-        .select()
-        .from(teamConnections)
-        .where(
-          and(
-            eq(teamConnections.connectionId, connId),
-            eq(teamConnections.status, 'active'),
-          ),
-        )
+    const isSelf = Boolean(viewerUid && viewerUid === targetUid);
+    if (!isSelf) {
+      const targetUsers = await db
+        .select({ paymentVisibility: users.paymentVisibility })
+        .from(users)
+        .where(eq(users.uid, targetUid))
         .limit(1);
 
-      if (!connRows[0]) {
-        throw new AppHttpError(
-          403,
-          'Anda tidak memiliki izin melihat informasi pembayaran pengguna ini.',
-          'PERMISSION_DENIED',
-        );
+      const paymentVisibility = targetUsers[0]?.paymentVisibility ?? 'team';
+
+      if (paymentVisibility !== 'public') {
+        const isConnected = viewerUid
+          ? await hasActiveTeamConnectionDb(viewerUid, targetUid)
+          : false;
+        if (!isConnected) {
+          throw new AppHttpError(
+            403,
+            'Anda tidak memiliki izin melihat informasi pembayaran pengguna ini.',
+            'PERMISSION_DENIED',
+          );
+        }
       }
     }
 
@@ -918,7 +1222,7 @@ export async function getPaymentInfoForViewerDb(viewerUid: string, targetUid: st
 
     if (!rows[0]) return null;
     const serialized = serializePaymentInfo(rows[0]);
-    if (viewerUid !== targetUid) {
+    if (!isSelf) {
       return {
         ...serialized,
         accountHolder: maskAccountHolder(serialized.accountHolder),
@@ -1392,7 +1696,9 @@ function serializeTeamInvite(row: typeof teamInvites.$inferSelect) {
     relationType: row.relationType as TeamRelationType,
     teamLabel: row.teamLabel,
     inviteMode: row.inviteMode as TeamInviteMode,
-    targetEmail: row.targetEmail,
+    targetEmail: row.targetUid ? '' : row.targetEmail,
+    targetUid: row.targetUid ?? null,
+    targetName: row.targetUid ? row.teamLabel : undefined,
     status: row.status,
     acceptedByUid: row.acceptedByUid ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -1407,7 +1713,7 @@ function serializeTeamConnection(row: typeof teamConnections.$inferSelect) {
     inviterName: row.inviterName,
     memberId: row.memberId,
     memberName: row.memberName,
-    memberEmail: row.memberEmail,
+    memberEmail: '',
     memberAccountType: row.memberAccountType as AccountType,
     relationType: row.relationType as TeamRelationType,
     teamName: row.teamName,
@@ -1415,6 +1721,71 @@ function serializeTeamConnection(row: typeof teamConnections.$inferSelect) {
     status: row.status,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+async function getUserEmailVariantsDb(
+  uid: string,
+  fallbackEmail?: string,
+): Promise<string[]> {
+  const set = new Set<string>();
+  const cleanFallback = (fallbackEmail ?? '').trim().toLowerCase();
+  if (cleanFallback) set.add(cleanFallback);
+  if (uid) {
+    const rows = await db
+      .select({ email: users.email, googleEmail: users.googleEmail })
+      .from(users)
+      .where(eq(users.uid, uid))
+      .limit(1);
+    const row = rows[0];
+    if (row?.email?.trim()) set.add(row.email.trim().toLowerCase());
+    if (row?.googleEmail?.trim()) set.add(row.googleEmail.trim().toLowerCase());
+  }
+  return Array.from(set);
+}
+
+async function resolveInviterLimitsDb(
+  inviterId: string,
+  inviterEmailFallback?: string,
+) {
+  const [userRow, subRow] = await Promise.all([
+    db.select().from(users).where(eq(users.uid, inviterId)).limit(1),
+    db
+      .select()
+      .from(userSubscriptions)
+      .where(eq(userSubscriptions.uid, inviterId))
+      .limit(1),
+  ]);
+
+  const subTier: PlanTier =
+    subRow[0]?.planTier === 'pic' ||
+    subRow[0]?.planTier === 'creator' ||
+    subRow[0]?.planTier === 'agency'
+      ? subRow[0].planTier
+      : 'starter';
+
+  const resolvedEmail =
+    (inviterEmailFallback ?? '').trim().toLowerCase() ||
+    userRow[0]?.email?.trim().toLowerCase() ||
+    userRow[0]?.googleEmail?.trim().toLowerCase() ||
+    '';
+
+  const isPermAgency =
+    Boolean(subRow[0]?.isPermanentAgency) || isPermanentAgencyEmail(resolvedEmail);
+
+  const effectiveTier: PlanTier = isPermAgency
+    ? 'agency'
+    : resolveEffectiveTier(
+        subTier,
+        subRow[0]?.planExpiresAt ? subRow[0].planExpiresAt.getTime() : null,
+        Date.now(),
+        Boolean(subRow[0]?.isPermanentAgency),
+      ).effectiveTier;
+
+  return {
+    userRow: userRow[0] ?? null,
+    effectiveTier,
+    limits: PLAN_DEFINITIONS[effectiveTier].limits,
   };
 }
 
@@ -1426,6 +1797,7 @@ export async function createTeamInviteDb(input: {
   teamLabel?: unknown;
   inviteMode: unknown;
   targetEmail?: unknown;
+  targetIdentifier?: unknown;
 }) {
   if (input.relationType !== 'member' && input.relationType !== 'partner') {
     throw new AppHttpError(400, 'Jenis relasi tim tidak valid.');
@@ -1434,12 +1806,33 @@ export async function createTeamInviteDb(input: {
     throw new AppHttpError(400, 'Mode undangan tidak valid.');
   }
 
-  const normalizedEmail =
-    input.inviteMode === 'email' && typeof input.targetEmail === 'string'
-      ? input.targetEmail.trim().toLowerCase().slice(0, 254)
-      : '';
+  if (input.inviteMode === 'link') {
+    return activateTeamInviteLinkDb({
+      inviterId: input.inviterId,
+      inviterName: input.inviterName,
+      inviterEmail: input.inviterEmail,
+      relationType: input.relationType,
+    });
+  }
 
-  if (input.inviteMode === 'email') {
+  const rawTarget =
+    typeof input.targetIdentifier === 'string' && input.targetIdentifier.trim()
+      ? input.targetIdentifier.trim()
+      : typeof input.targetEmail === 'string'
+        ? input.targetEmail.trim()
+        : '';
+
+  if (!rawTarget) {
+    throw new AppHttpError(400, 'Masukkan email atau username tujuan.');
+  }
+
+  const isEmailTarget = rawTarget.includes('@') && !rawTarget.startsWith('@');
+  const normalizedEmail = isEmailTarget ? rawTarget.toLowerCase().slice(0, 254) : '';
+  const cleanUsername = isEmailTarget
+    ? ''
+    : rawTarget.replace(/^@+/, '').toLowerCase().slice(0, 30);
+
+  if (isEmailTarget) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       throw new AppHttpError(400, 'Masukkan alamat email yang valid.');
     }
@@ -1447,39 +1840,31 @@ export async function createTeamInviteDb(input: {
     if (cleanInviterEmail && normalizedEmail === cleanInviterEmail) {
       throw new AppHttpError(400, 'Anda tidak dapat mengundang email Anda sendiri.');
     }
+  } else if (!isValidUsername(cleanUsername)) {
+    throw new AppHttpError(
+      400,
+      'Username harus 3–30 karakter (huruf kecil, angka, atau garis bawah).',
+    );
   }
 
   try {
-    const [userRow, subRow] = await Promise.all([
-      db.select().from(users).where(eq(users.uid, input.inviterId)).limit(1),
-      db
-        .select()
-        .from(userSubscriptions)
-        .where(eq(userSubscriptions.uid, input.inviterId))
-        .limit(1),
-    ]);
+    const { userRow, effectiveTier, limits } = await resolveInviterLimitsDb(
+      input.inviterId,
+      input.inviterEmail,
+    );
 
-    const subTier: PlanTier =
-      subRow[0]?.planTier === 'pic' ||
-      subRow[0]?.planTier === 'creator' ||
-      subRow[0]?.planTier === 'agency'
-        ? subRow[0].planTier
-        : 'starter';
-
-    const isPermAgency =
-      Boolean(subRow[0]?.isPermanentAgency) ||
-      isPermanentAgencyEmail(input.inviterEmail);
-
-    const effectiveTier = isPermAgency
-      ? 'agency'
-      : resolveEffectiveTier(
-          subTier,
-          subRow[0]?.planExpiresAt ? subRow[0].planExpiresAt.getTime() : null,
-          Date.now(),
-          Boolean(subRow[0]?.isPermanentAgency),
-        ).effectiveTier;
-
-    const limits = PLAN_DEFINITIONS[effectiveTier].limits;
+    if (userRow) {
+      if (isEmailTarget) {
+        const ownEmails = [userRow.email, userRow.googleEmail]
+          .filter((e): e is string => Boolean(e && e.trim()))
+          .map((e) => e.trim().toLowerCase());
+        if (ownEmails.includes(normalizedEmail)) {
+          throw new AppHttpError(400, 'Anda tidak dapat mengundang email Anda sendiri.');
+        }
+      } else if (userRow.username.trim().toLowerCase() === cleanUsername) {
+        throw new AppHttpError(400, 'Anda tidak dapat mengundang username Anda sendiri.');
+      }
+    }
 
     if (input.relationType === 'partner' && limits.maxPartners === 0) {
       throw new AppHttpError(
@@ -1524,12 +1909,120 @@ export async function createTeamInviteDb(input: {
       }
     }
 
+    const matchedTargetRows = isEmailTarget
+      ? await db
+          .select({
+            uid: users.uid,
+            name: users.name,
+            username: users.username,
+            accountType: users.accountType,
+          })
+          .from(users)
+          .where(
+            or(
+              eq(users.email, normalizedEmail),
+              eq(users.googleEmail, normalizedEmail),
+            ),
+          )
+          .limit(1)
+      : await db
+          .select({
+            uid: users.uid,
+            name: users.name,
+            username: users.username,
+            accountType: users.accountType,
+          })
+          .from(users)
+          .where(eq(users.username, cleanUsername))
+          .limit(1);
+
+    const matchedTarget = matchedTargetRows[0] ?? null;
+
+    if (!isEmailTarget && !matchedTarget) {
+      throw new AppHttpError(
+        404,
+        `Akun dengan username @${cleanUsername} tidak ditemukan.`,
+      );
+    }
+
+    if (matchedTarget) {
+      if (matchedTarget.uid === input.inviterId) {
+        throw new AppHttpError(400, 'Anda tidak dapat mengundang akun Anda sendiri.');
+      }
+      if (
+        input.relationType === 'member' &&
+        matchedTarget.accountType === 'creator'
+      ) {
+        throw new AppHttpError(
+          400,
+          `Pengguna @${matchedTarget.username} berstatus Kreator dan hanya dapat diundang sebagai Partner/Tim.`,
+        );
+      }
+    }
+
+    const matchedTargetUid = matchedTarget?.uid ?? null;
+
+    const pendingDupConditions = [];
+    if (matchedTargetUid) {
+      pendingDupConditions.push(eq(teamInvites.targetUid, matchedTargetUid));
+    }
+    if (normalizedEmail) {
+      pendingDupConditions.push(eq(teamInvites.targetEmail, normalizedEmail));
+    }
+
+    if (pendingDupConditions.length > 0) {
+      const duplicatePendingRows = await db
+        .select({ id: teamInvites.id })
+        .from(teamInvites)
+        .where(
+          and(
+            eq(teamInvites.inviterId, input.inviterId),
+            eq(teamInvites.relationType, input.relationType),
+            eq(teamInvites.inviteMode, 'email'),
+            eq(teamInvites.status, 'pending'),
+            pendingDupConditions.length === 1
+              ? pendingDupConditions[0]
+              : or(...pendingDupConditions),
+          ),
+        )
+        .limit(1);
+
+      if (duplicatePendingRows[0]) {
+        throw new AppHttpError(
+          400,
+          isEmailTarget
+            ? 'Undangan untuk akun/email ini sudah menunggu konfirmasi.'
+            : `Undangan untuk @${cleanUsername} sudah menunggu konfirmasi.`,
+        );
+      }
+    }
+
+    const existingConn = activeConns.find(
+      (c) =>
+        (matchedTargetUid && c.memberId === matchedTargetUid) ||
+        (normalizedEmail && c.memberEmail.trim().toLowerCase() === normalizedEmail),
+    );
+    if (
+      existingConn &&
+      (existingConn.relationType === 'partner' || input.relationType === 'member')
+    ) {
+      throw new AppHttpError(
+        400,
+        existingConn.relationType === 'partner'
+          ? 'Akun ini sudah terhubung sebagai Partner/Tim.'
+          : 'Akun ini sudah terdaftar di daftar Anggota. Gunakan tombol Jadikan Partner pada daftar Anggota.',
+      );
+    }
+
     const inviteToken = generateInviteToken(28);
-    const cleanLabel =
-      typeof input.teamLabel === 'string' ? input.teamLabel.trim().slice(0, 100) : '';
+    const cleanLabel = matchedTarget
+      ? `${matchedTarget.name} (@${matchedTarget.username})`.slice(0, 100)
+      : typeof input.teamLabel === 'string'
+        ? input.teamLabel.trim().slice(0, 100)
+        : '';
     const cleanInviterName = (
       (typeof input.inviterName === 'string' ? input.inviterName.trim() : '') ||
-      userRow[0]?.name ||
+      userRow?.name ||
       'Kreator'
     ).slice(0, 80);
     const now = new Date();
@@ -1543,8 +2036,9 @@ export async function createTeamInviteDb(input: {
         inviterName: cleanInviterName,
         relationType: input.relationType,
         teamLabel: cleanLabel,
-        inviteMode: input.inviteMode,
+        inviteMode: 'email',
         targetEmail: normalizedEmail,
+        targetUid: matchedTargetUid,
         status: 'pending',
         acceptedByUid: null,
         createdAt: now,
@@ -1552,25 +2046,17 @@ export async function createTeamInviteDb(input: {
       })
       .returning();
 
-    if (input.inviteMode === 'email' && normalizedEmail) {
-      const targetUsers = await db
-        .select({ uid: users.uid })
-        .from(users)
-        .where(eq(users.email, normalizedEmail))
-        .limit(1);
-
-      const targetUser = targetUsers[0];
-      if (targetUser && targetUser.uid !== input.inviterId) {
-        const roleLabel =
-          input.relationType === 'partner' ? 'Partner/Tim' : 'Anggota';
-        await createNotificationDb({
-          userId: targetUser.uid,
-          category: 'team',
-          title: 'Undangan tim baru',
-          message: `${cleanInviterName} mengundang Anda sebagai ${roleLabel}.`,
-          link: '/account',
-        });
-      }
+    if (matchedTargetUid && matchedTargetUid !== input.inviterId) {
+      const roleLabel =
+        input.relationType === 'partner' ? 'Partner/Tim' : 'Anggota';
+      await createNotificationDb({
+        userId: matchedTargetUid,
+        category: 'team',
+        title: 'Undangan tim baru',
+        message: `${cleanInviterName} mengundang Anda sebagai ${roleLabel}.`,
+        link: `/invite/${inviteToken}`,
+        eventKey: `team-invite:${inviteToken}`,
+      });
     }
 
     return serializeTeamInvite(rows[0]);
@@ -1578,6 +2064,470 @@ export async function createTeamInviteDb(input: {
     if (isAppHttpError(error)) throw error;
     console.error('Database query failed in createTeamInviteDb:', error);
     throw new Error('Gagal membuat undangan tim.', { cause: error });
+  }
+}
+
+export async function activateTeamInviteLinkDb(input: {
+  inviterId: string;
+  inviterName: string;
+  inviterEmail: string;
+  relationType: unknown;
+}) {
+  if (input.relationType !== 'member' && input.relationType !== 'partner') {
+    throw new AppHttpError(400, 'Jenis relasi tim tidak valid.');
+  }
+
+  try {
+    const { userRow, effectiveTier, limits } = await resolveInviterLimitsDb(
+      input.inviterId,
+      input.inviterEmail,
+    );
+
+    if (input.relationType === 'partner' && limits.maxPartners === 0) {
+      throw new AppHttpError(
+        403,
+        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass untuk mengundang partner.',
+      );
+    }
+    if (input.relationType === 'member' && limits.maxMembers === 0) {
+      throw new AppHttpError(403, 'Paket Anda tidak mengizinkan undangan Anggota.');
+    }
+
+    const activeConns = await db
+      .select()
+      .from(teamConnections)
+      .where(
+        and(
+          eq(teamConnections.inviterId, input.inviterId),
+          eq(teamConnections.status, 'active'),
+        ),
+      );
+
+    if (input.relationType === 'member' && limits.maxMembers !== null) {
+      const memberCount = activeConns.filter((c) => c.relationType === 'member').length;
+      if (memberCount >= limits.maxMembers) {
+        throw new AppHttpError(
+          403,
+          `Batas ${limits.maxMembers} Anggota pada paket ${PLAN_DEFINITIONS[effectiveTier].name} telah tercapai.`,
+        );
+      }
+    }
+
+    if (input.relationType === 'partner' && limits.maxPartners !== null) {
+      const partnerCount = activeConns.filter((c) => c.relationType === 'partner').length;
+      if (partnerCount >= limits.maxPartners) {
+        throw new AppHttpError(
+          403,
+          `Batas ${limits.maxPartners} Partner/Tim pada paket ${PLAN_DEFINITIONS[effectiveTier].name} telah tercapai.`,
+        );
+      }
+    }
+
+    const existingLinks = await db
+      .select()
+      .from(teamInvites)
+      .where(
+        and(
+          eq(teamInvites.inviterId, input.inviterId),
+          eq(teamInvites.relationType, input.relationType),
+          eq(teamInvites.inviteMode, 'link'),
+        ),
+      )
+      .orderBy(desc(teamInvites.updatedAt));
+
+    const cleanInviterName = (
+      (typeof input.inviterName === 'string' ? input.inviterName.trim() : '') ||
+      userRow?.name ||
+      'Kreator'
+    ).slice(0, 80);
+    const now = new Date();
+
+    if (existingLinks[0]) {
+      const primary = existingLinks[0];
+      const updated = await db
+        .update(teamInvites)
+        .set({
+          inviterName: cleanInviterName,
+          status: 'pending',
+          updatedAt: now,
+        })
+        .where(eq(teamInvites.id, primary.id))
+        .returning();
+
+      if (existingLinks.length > 1) {
+        await db
+          .delete(teamInvites)
+          .where(
+            and(
+              eq(teamInvites.inviterId, input.inviterId),
+              eq(teamInvites.relationType, input.relationType),
+              eq(teamInvites.inviteMode, 'link'),
+              ne(teamInvites.id, primary.id),
+            ),
+          );
+      }
+
+      return serializeTeamInvite(updated[0]);
+    }
+
+    const inviteToken = generateInviteToken(28);
+    const inserted = await db
+      .insert(teamInvites)
+      .values({
+        id: inviteToken,
+        inviteToken,
+        inviterId: input.inviterId,
+        inviterName: cleanInviterName,
+        relationType: input.relationType,
+        teamLabel: '',
+        inviteMode: 'link',
+        targetEmail: '',
+        targetUid: null,
+        status: 'pending',
+        acceptedByUid: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    return serializeTeamInvite(inserted[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    console.error('Database query failed in activateTeamInviteLinkDb:', error);
+    throw new Error('Gagal mengaktifkan tautan undangan.', { cause: error });
+  }
+}
+
+export async function disableTeamInviteLinkDb(
+  inviterId: string,
+  relationType: unknown,
+) {
+  if (relationType !== 'member' && relationType !== 'partner') {
+    throw new AppHttpError(400, 'Jenis relasi tim tidak valid.');
+  }
+
+  try {
+    const existingLinks = await db
+      .select()
+      .from(teamInvites)
+      .where(
+        and(
+          eq(teamInvites.inviterId, inviterId),
+          eq(teamInvites.relationType, relationType),
+          eq(teamInvites.inviteMode, 'link'),
+        ),
+      )
+      .orderBy(desc(teamInvites.updatedAt));
+
+    const primary = existingLinks[0];
+    if (!primary) {
+      throw new AppHttpError(404, 'Tautan undangan belum dibuat.');
+    }
+
+    const updated = await db
+      .update(teamInvites)
+      .set({ status: 'revoked', updatedAt: new Date() })
+      .where(eq(teamInvites.id, primary.id))
+      .returning();
+
+    if (existingLinks.length > 1) {
+      await db
+        .delete(teamInvites)
+        .where(
+          and(
+            eq(teamInvites.inviterId, inviterId),
+            eq(teamInvites.relationType, relationType),
+            eq(teamInvites.inviteMode, 'link'),
+            ne(teamInvites.id, primary.id),
+          ),
+        );
+    }
+
+    return serializeTeamInvite(updated[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    console.error('Database query failed in disableTeamInviteLinkDb:', error);
+    throw new Error('Gagal menonaktifkan tautan undangan.', { cause: error });
+  }
+}
+
+export async function regenerateTeamInviteLinkDb(input: {
+  inviterId: string;
+  inviterName: string;
+  inviterEmail: string;
+  relationType: unknown;
+}) {
+  if (input.relationType !== 'member' && input.relationType !== 'partner') {
+    throw new AppHttpError(400, 'Jenis relasi tim tidak valid.');
+  }
+
+  try {
+    const { userRow, effectiveTier, limits } = await resolveInviterLimitsDb(
+      input.inviterId,
+      input.inviterEmail,
+    );
+
+    if (input.relationType === 'partner' && limits.maxPartners === 0) {
+      throw new AppHttpError(
+        403,
+        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass untuk mengundang partner.',
+      );
+    }
+    if (input.relationType === 'member' && limits.maxMembers === 0) {
+      throw new AppHttpError(403, 'Paket Anda tidak mengizinkan undangan Anggota.');
+    }
+
+    const activeConns = await db
+      .select()
+      .from(teamConnections)
+      .where(
+        and(
+          eq(teamConnections.inviterId, input.inviterId),
+          eq(teamConnections.status, 'active'),
+        ),
+      );
+
+    if (input.relationType === 'member' && limits.maxMembers !== null) {
+      const memberCount = activeConns.filter((c) => c.relationType === 'member').length;
+      if (memberCount >= limits.maxMembers) {
+        throw new AppHttpError(
+          403,
+          `Batas ${limits.maxMembers} Anggota pada paket ${PLAN_DEFINITIONS[effectiveTier].name} telah tercapai.`,
+        );
+      }
+    }
+
+    if (input.relationType === 'partner' && limits.maxPartners !== null) {
+      const partnerCount = activeConns.filter((c) => c.relationType === 'partner').length;
+      if (partnerCount >= limits.maxPartners) {
+        throw new AppHttpError(
+          403,
+          `Batas ${limits.maxPartners} Partner/Tim pada paket ${PLAN_DEFINITIONS[effectiveTier].name} telah tercapai.`,
+        );
+      }
+    }
+
+    const existingLinks = await db
+      .select()
+      .from(teamInvites)
+      .where(
+        and(
+          eq(teamInvites.inviterId, input.inviterId),
+          eq(teamInvites.relationType, input.relationType),
+          eq(teamInvites.inviteMode, 'link'),
+        ),
+      )
+      .orderBy(desc(teamInvites.updatedAt));
+
+    const cleanInviterName = (
+      (typeof input.inviterName === 'string' ? input.inviterName.trim() : '') ||
+      userRow?.name ||
+      'Kreator'
+    ).slice(0, 80);
+    const newToken = generateInviteToken(28);
+    const now = new Date();
+
+    if (existingLinks[0]) {
+      const primary = existingLinks[0];
+      const updated = await db
+        .update(teamInvites)
+        .set({
+          inviteToken: newToken,
+          inviterName: cleanInviterName,
+          status: 'pending',
+          updatedAt: now,
+        })
+        .where(eq(teamInvites.id, primary.id))
+        .returning();
+
+      if (existingLinks.length > 1) {
+        await db
+          .delete(teamInvites)
+          .where(
+            and(
+              eq(teamInvites.inviterId, input.inviterId),
+              eq(teamInvites.relationType, input.relationType),
+              eq(teamInvites.inviteMode, 'link'),
+              ne(teamInvites.id, primary.id),
+            ),
+          );
+      }
+
+      return serializeTeamInvite(updated[0]);
+    }
+
+    const inserted = await db
+      .insert(teamInvites)
+      .values({
+        id: newToken,
+        inviteToken: newToken,
+        inviterId: input.inviterId,
+        inviterName: cleanInviterName,
+        relationType: input.relationType,
+        teamLabel: '',
+        inviteMode: 'link',
+        targetEmail: '',
+        targetUid: null,
+        status: 'pending',
+        acceptedByUid: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    return serializeTeamInvite(inserted[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    console.error('Database query failed in regenerateTeamInviteLinkDb:', error);
+    throw new Error('Gagal memperbarui tautan undangan.', { cause: error });
+  }
+}
+
+export async function promoteConnectionToPartnerDb(
+  connectionId: string,
+  inviterId: string,
+  inviterEmail: string,
+) {
+  try {
+    const connRows = await db
+      .select()
+      .from(teamConnections)
+      .where(
+        and(
+          eq(teamConnections.connectionId, connectionId),
+          eq(teamConnections.inviterId, inviterId),
+          eq(teamConnections.status, 'active'),
+        ),
+      )
+      .limit(1);
+
+    const conn = connRows[0];
+    if (!conn) {
+      throw new AppHttpError(404, 'Koneksi anggota tidak ditemukan.');
+    }
+    if (conn.relationType === 'partner') {
+      throw new AppHttpError(400, 'Akun ini sudah terhubung sebagai Partner/Tim.');
+    }
+
+    const [inviterRows, subRows, memberRows, activeConns, sentRows] = await Promise.all([
+      db.select().from(users).where(eq(users.uid, inviterId)).limit(1),
+      db
+        .select()
+        .from(userSubscriptions)
+        .where(eq(userSubscriptions.uid, inviterId))
+        .limit(1),
+      db.select().from(users).where(eq(users.uid, conn.memberId)).limit(1),
+      db
+        .select()
+        .from(teamConnections)
+        .where(
+          and(
+            eq(teamConnections.inviterId, inviterId),
+            eq(teamConnections.status, 'active'),
+          ),
+        ),
+      db
+        .select()
+        .from(teamInvites)
+        .where(
+          and(
+            eq(teamInvites.inviterId, inviterId),
+            eq(teamInvites.relationType, 'partner'),
+            eq(teamInvites.status, 'pending'),
+          ),
+        ),
+    ]);
+
+    const subTier: PlanTier =
+      subRows[0]?.planTier === 'pic' ||
+      subRows[0]?.planTier === 'creator' ||
+      subRows[0]?.planTier === 'agency'
+        ? subRows[0].planTier
+        : 'starter';
+
+    const isPermAgency =
+      Boolean(subRows[0]?.isPermanentAgency) || isPermanentAgencyEmail(inviterEmail);
+
+    const effectiveTier = isPermAgency
+      ? 'agency'
+      : resolveEffectiveTier(
+          subTier,
+          subRows[0]?.planExpiresAt ? subRows[0].planExpiresAt.getTime() : null,
+          Date.now(),
+          Boolean(subRows[0]?.isPermanentAgency),
+        ).effectiveTier;
+
+    const limits = PLAN_DEFINITIONS[effectiveTier].limits;
+    if (limits.maxPartners === 0) {
+      throw new AppHttpError(
+        403,
+        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass untuk menjadikan partner.',
+      );
+    }
+    const partnerCount = activeConns.filter((c) => c.relationType === 'partner').length;
+    if (limits.maxPartners !== null && partnerCount >= limits.maxPartners) {
+      throw new AppHttpError(
+        403,
+        `Batas ${limits.maxPartners} Partner/Tim pada paket ${PLAN_DEFINITIONS[effectiveTier].name} telah tercapai.`,
+      );
+    }
+
+    const memberEmail = (memberRows[0]?.email || conn.memberEmail || '')
+      .trim()
+      .toLowerCase();
+    const duplicatePending = sentRows.find(
+      (inv) =>
+        inv.targetUid === conn.memberId ||
+        (memberEmail && inv.targetEmail.toLowerCase() === memberEmail),
+    );
+    if (duplicatePending) {
+      return serializeTeamInvite(duplicatePending);
+    }
+
+    const inviteToken = generateInviteToken(28);
+    const inviterName = (inviterRows[0]?.name || conn.inviterName || 'Kreator').slice(
+      0,
+      80,
+    );
+    const memberName = (memberRows[0]?.name || conn.memberName || 'Anggota').slice(
+      0,
+      100,
+    );
+    const now = new Date();
+
+    const rows = await db
+      .insert(teamInvites)
+      .values({
+        id: inviteToken,
+        inviteToken,
+        inviterId,
+        inviterName,
+        relationType: 'partner',
+        teamLabel: memberName,
+        inviteMode: 'email',
+        targetEmail: memberEmail,
+        targetUid: conn.memberId,
+        status: 'pending',
+        acceptedByUid: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    await createNotificationDb({
+      userId: conn.memberId,
+      category: 'team',
+      title: 'Permintaan konfirmasi Partner/Tim',
+      message: `${inviterName} meminta konfirmasi Anda untuk menjadi Partner/Tim.`,
+      link: `/invite/${inviteToken}`,
+      eventKey: `team-invite:${inviteToken}`,
+    });
+
+    return serializeTeamInvite(rows[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    console.error('Database query failed in promoteConnectionToPartnerDb:', error);
+    throw new Error('Gagal mengirim konfirmasi Partner/Tim.', { cause: error });
   }
 }
 
@@ -1611,11 +2561,13 @@ export async function getTeamInviteByTokenDb(
       return serialized;
     }
 
-    const normalizedViewerEmail = (viewerEmail ?? '').trim().toLowerCase();
+    const emailVariants = await getUserEmailVariantsDb(viewerUid, viewerEmail);
     const canView =
       invite.inviterId === viewerUid ||
       invite.acceptedByUid === viewerUid ||
-      (invite.inviteMode === 'email' && invite.targetEmail === normalizedViewerEmail) ||
+      invite.targetUid === viewerUid ||
+      (invite.inviteMode === 'email' &&
+        emailVariants.includes(invite.targetEmail.toLowerCase())) ||
       (invite.inviteMode === 'link' && invite.status === 'pending');
 
     if (!canView) {
@@ -1673,12 +2625,33 @@ export async function deleteTeamInviteDb(inviteId: string, inviterId: string) {
   }
 }
 
-export async function declineTeamInviteDb(inviteId: string, viewerEmail: string) {
+export async function declineTeamInviteDb(
+  inviteId: string,
+  viewerEmail: string,
+  viewerUid?: string,
+) {
   if (!isSafeToken(inviteId)) {
     throw new AppHttpError(400, 'ID undangan tidak valid.');
   }
-  const normalized = viewerEmail.trim().toLowerCase();
   try {
+    const emailVariants = viewerUid
+      ? await getUserEmailVariantsDb(viewerUid, viewerEmail)
+      : viewerEmail.trim()
+        ? [viewerEmail.trim().toLowerCase()]
+        : [];
+
+    const conditions = [];
+    if (viewerUid) {
+      conditions.push(eq(teamInvites.targetUid, viewerUid));
+    }
+    for (const em of emailVariants) {
+      conditions.push(eq(teamInvites.targetEmail, em));
+    }
+    if (conditions.length === 0) {
+      throw new AppHttpError(404, 'Undangan tidak ditemukan atau sudah diproses.');
+    }
+    const targetFilter = conditions.length === 1 ? conditions[0] : or(...conditions);
+
     const updated = await db
       .update(teamInvites)
       .set({ status: 'declined', updatedAt: new Date() })
@@ -1686,7 +2659,7 @@ export async function declineTeamInviteDb(inviteId: string, viewerEmail: string)
         and(
           eq(teamInvites.id, inviteId),
           eq(teamInvites.inviteMode, 'email'),
-          eq(teamInvites.targetEmail, normalized),
+          targetFilter,
           eq(teamInvites.status, 'pending'),
         ),
       )
@@ -1696,11 +2669,15 @@ export async function declineTeamInviteDb(inviteId: string, viewerEmail: string)
       throw new AppHttpError(404, 'Undangan tidak ditemukan atau sudah diproses.');
     }
 
+    const actorLabel = updated[0].targetUid
+      ? updated[0].teamLabel || 'Pengguna'
+      : updated[0].targetEmail || 'Pengguna';
+
     await createNotificationDb({
       userId: updated[0].inviterId,
       category: 'team',
       title: 'Undangan tim ditolak',
-      message: `${updated[0].targetEmail || 'Pengguna'} menolak undangan tim Anda.`,
+      message: `${actorLabel} menolak undangan tim Anda.`,
       link: '/account',
     });
   } catch (error) {
@@ -1714,13 +2691,15 @@ export async function acceptTeamInviteDb(
   inviteId: string,
   viewerUid: string,
   viewerEmail: string,
+  expectedToken?: string,
 ) {
   if (!isSafeToken(inviteId)) {
     throw new AppHttpError(400, 'ID undangan tidak valid.');
   }
-  const normalizedViewerEmail = viewerEmail.trim().toLowerCase();
 
   try {
+    const emailVariants = await getUserEmailVariantsDb(viewerUid, viewerEmail);
+
     const acceptedMeta = await db.transaction(async (tx) => {
       const inviteRows = await tx
         .select()
@@ -1738,15 +2717,28 @@ export async function acceptTeamInviteDb(
       if (invite.status !== 'pending') {
         throw new AppHttpError(400, 'Undangan ini sudah tidak aktif atau telah diproses.');
       }
-      if (invite.inviteMode === 'email') {
-        if (!normalizedViewerEmail) {
+      if (invite.inviteMode === 'link') {
+        const cleanExpectedToken =
+          typeof expectedToken === 'string' ? expectedToken.trim() : '';
+        if (!cleanExpectedToken || cleanExpectedToken !== invite.inviteToken) {
           throw new AppHttpError(
-            403,
-            'Tambahkan email atau kaitkan akun Google di menu Akun untuk menerima undangan berbasis email.',
+            400,
+            'Tautan undangan telah diperbarui atau sudah tidak valid.',
           );
         }
-        if (invite.targetEmail.toLowerCase() !== normalizedViewerEmail) {
-          throw new AppHttpError(403, 'Undangan ini ditujukan untuk email yang berbeda.');
+      }
+      if (invite.inviteMode === 'email') {
+        const matchesUid = Boolean(invite.targetUid && invite.targetUid === viewerUid);
+        if (!matchesUid) {
+          if (emailVariants.length === 0) {
+            throw new AppHttpError(
+              403,
+              'Tambahkan email atau kaitkan akun Google di menu Akun untuk menerima undangan berbasis email.',
+            );
+          }
+          if (!emailVariants.includes(invite.targetEmail.toLowerCase())) {
+            throw new AppHttpError(403, 'Undangan ini ditujukan untuk email yang berbeda.');
+          }
         }
       }
 
@@ -1792,6 +2784,55 @@ export async function acceptTeamInviteDb(
           400,
           'Akun Anda sudah terhubung sebagai Partner/Tim dengan Kreator ini.',
         );
+      }
+
+      // Enforce inviter's active plan limits on acceptance
+      const isAlreadyActiveSameRole =
+        Boolean(existingConn) &&
+        existingConn.status === 'active' &&
+        existingConn.relationType === invite.relationType;
+
+      if (!isAlreadyActiveSameRole) {
+        const [{ effectiveTier, limits }, inviterActiveConns] = await Promise.all([
+          resolveInviterLimitsDb(invite.inviterId),
+          tx
+            .select()
+            .from(teamConnections)
+            .where(
+              and(
+                eq(teamConnections.inviterId, invite.inviterId),
+                eq(teamConnections.status, 'active'),
+              ),
+            ),
+        ]);
+
+        if (invite.relationType === 'partner') {
+          if (limits.maxPartners === 0) {
+            throw new AppHttpError(
+              403,
+              'Pengundang belum mengaktifkan paket yang mendukung Partner/Tim.',
+            );
+          }
+          const partnerCount = inviterActiveConns.filter(
+            (c) => c.relationType === 'partner' && c.memberId !== viewerUid,
+          ).length;
+          if (limits.maxPartners !== null && partnerCount >= limits.maxPartners) {
+            throw new AppHttpError(
+              403,
+              `Kuota Partner/Tim pada paket ${PLAN_DEFINITIONS[effectiveTier].name} pengundang sudah penuh.`,
+            );
+          }
+        } else if (limits.maxMembers !== null) {
+          const memberCount = inviterActiveConns.filter(
+            (c) => c.relationType === 'member' && c.memberId !== viewerUid,
+          ).length;
+          if (memberCount >= limits.maxMembers) {
+            throw new AppHttpError(
+              403,
+              `Kuota ${limits.maxMembers} Anggota pada paket ${PLAN_DEFINITIONS[effectiveTier].name} pengundang sudah penuh.`,
+            );
+          }
+        }
       }
 
       const now = new Date();
@@ -1878,17 +2919,33 @@ export async function listSentTeamInvitesDb(inviterId: string) {
   }
 }
 
-export async function listIncomingTeamInvitesDb(email: string) {
-  const normalized = email.trim().toLowerCase();
-  if (!normalized) return [];
+export async function listIncomingTeamInvitesDb(email: string, viewerUid?: string) {
   try {
+    const emailVariants = viewerUid
+      ? await getUserEmailVariantsDb(viewerUid, email)
+      : email.trim()
+        ? [email.trim().toLowerCase()]
+        : [];
+
+    const conditions = [];
+    if (viewerUid) {
+      conditions.push(eq(teamInvites.targetUid, viewerUid));
+    }
+    for (const em of emailVariants) {
+      conditions.push(eq(teamInvites.targetEmail, em));
+    }
+    if (conditions.length === 0) return [];
+
+    const targetCondition =
+      conditions.length === 1 ? conditions[0] : or(...conditions);
+
     const rows = await db
       .select()
       .from(teamInvites)
       .where(
         and(
           eq(teamInvites.inviteMode, 'email'),
-          eq(teamInvites.targetEmail, normalized),
+          targetCondition,
           eq(teamInvites.status, 'pending'),
         ),
       )

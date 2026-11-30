@@ -23,6 +23,10 @@ import {
   createNotificationsBatchDb,
 } from './notifications.ts';
 import {
+  incrementOrCreateSubmissionTargetFromTakeItemTx,
+  type TakeItemTargetUpdateSummary,
+} from './submissionTargets.ts';
+import {
   batchGroups,
   earningsLedger,
   formQuestions,
@@ -403,7 +407,8 @@ export async function takeItemFromListDb(input: {
   itemId: string;
   userId: string;
   userName: string;
-}) {
+  formId?: string | null;
+}): Promise<{ updatedTargets: TakeItemTargetUpdateSummary[] }> {
   if (!isSafeId(input.listId) || !isSafeId(input.itemId)) {
     throw new AppHttpError(400, 'ID daftar atau item tidak valid.');
   }
@@ -479,6 +484,15 @@ export async function takeItemFromListDb(input: {
         })
         .where(and(eq(takeItems.id, input.itemId), eq(takeItems.listId, input.listId)));
 
+      const updatedTargets = await incrementOrCreateSubmissionTargetFromTakeItemTx(tx, {
+        listId: input.listId,
+        itemLabel: itemData.label,
+        userId: input.userId,
+        userName: cleanUserName,
+        preferredFormId: input.formId,
+        now,
+      });
+
       const allListItems = await tx
         .select({
           id: takeItems.id,
@@ -505,6 +519,7 @@ export async function takeItemFromListDb(input: {
         ownerId: listData.ownerId,
         listTitle: listData.title,
         allTaken: allListItems.length > 0 && !hasAvailable,
+        updatedTargets,
       };
     });
 
@@ -517,6 +532,10 @@ export async function takeItemFromListDb(input: {
         link: `/take-items/${input.listId}/edit`,
       });
     }
+
+    return {
+      updatedTargets: takeMeta?.updatedTargets ?? [],
+    };
   } catch (error) {
     if (isAppHttpError(error)) throw error;
     console.error('Database query failed in takeItemFromListDb:', error);

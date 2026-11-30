@@ -21,10 +21,12 @@ import { syncLegacyFirestoreDataForUser } from '@/src/services/legacyMigrationSe
 import {
   subscribeUserProfile,
   updateUserAccountType,
+  updateUserContact,
   updateUserEmail,
   updateUserProfileName,
   updateUserThemePreference,
   updateUserUsername,
+  updateUserVisibility,
   saveUserPassword,
 } from '@/src/services/userService';
 import {
@@ -37,6 +39,7 @@ import type {
   AuthStatus,
   ThemeMode,
   UserProfile,
+  VisibilityScope,
 } from '@/src/types/user';
 import {
   ApiError,
@@ -75,6 +78,11 @@ interface AuthContextValue {
   updateProfileName: (newName: string) => Promise<UserProfile | null>;
   updateUsername: (newUsername: string) => Promise<UserProfile | null>;
   updateEmail: (newEmail: string) => Promise<UserProfile | null>;
+  updateContactInfo: (whatsapp: string, telegram: string) => Promise<UserProfile | null>;
+  updateVisibilitySettings: (input: {
+    contactVisibility?: VisibilityScope;
+    paymentVisibility?: VisibilityScope;
+  }) => Promise<UserProfile | null>;
   setAccountPassword: (newPassword: string, currentPassword?: string) => Promise<UserProfile | null>;
   updateAccountType: (accountType: AccountType) => Promise<void>;
   updateThemePreference: (themePreference: ThemeMode) => Promise<UserProfile | null>;
@@ -451,6 +459,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [refreshEntitlement],
   );
 
+  const updateContactInfo = useCallback(
+    async (whatsapp: string, telegram: string): Promise<UserProfile | null> => {
+      const currentUid = profileRef.current?.uid;
+      if (!currentUid) return null;
+      const updated = await updateUserContact(currentUid, { whatsapp, telegram });
+      setProfile(updated);
+      return updated;
+    },
+    [],
+  );
+
+  const updateVisibilitySettings = useCallback(
+    async (input: {
+      contactVisibility?: VisibilityScope;
+      paymentVisibility?: VisibilityScope;
+    }): Promise<UserProfile | null> => {
+      const currentUid = profileRef.current?.uid;
+      if (!currentUid) return null;
+      const updated = await updateUserVisibility(currentUid, input);
+      setProfile(updated);
+      return updated;
+    },
+    [],
+  );
+
   const setAccountPassword = useCallback(
     async (
       newPassword: string,
@@ -530,6 +563,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         updateProfileName,
         updateUsername,
         updateEmail,
+        updateContactInfo,
+        updateVisibilitySettings,
         setAccountPassword,
         updateAccountType,
         updateThemePreference,
