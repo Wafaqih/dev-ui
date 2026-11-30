@@ -271,6 +271,7 @@ export const forms = pgTable(
     sensitiveVaultUpdatedAt: timestamp('sensitive_vault_updated_at', {
       withTimezone: true,
     }),
+    bannerUrl: text('banner_url').notNull().default(''),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),

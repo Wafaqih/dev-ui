@@ -1340,15 +1340,21 @@ export function FormFillPage() {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Header Card */}
-            <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                {form.title}
-              </h1>
-              {form.description && (
-                <p className="mt-2 text-sm text-slate-600 whitespace-pre-line">
-                  <LinkifiedText text={form.description} />
-                </p>
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              {form.bannerUrl && (
+                <div className="w-full h-40 sm:h-48 bg-slate-100 overflow-hidden border-b border-slate-200">
+                  <img src={form.bannerUrl} alt="Form Banner" className="w-full h-full object-cover" />
+                </div>
               )}
+              <div className="p-6 sm:p-8">
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                  {form.title}
+                </h1>
+                {form.description && (
+                  <p className="mt-2 text-sm text-slate-600 whitespace-pre-line">
+                    <LinkifiedText text={form.description} />
+                  </p>
+                )}
 
               <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2 text-slate-600">
@@ -1386,6 +1392,7 @@ export function FormFillPage() {
                 </span>
               </div>
             </div>
+          </div>
 
             {form.submissionTargetEnabled && profile && (
               <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">

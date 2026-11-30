@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Heading,
   Italic,
   List,
   ListOrdered,
@@ -72,10 +73,10 @@ const INPUT_QUESTION_TYPE_LABELS: Record<
 };
 
 const FONT_SIZE_OPTIONS: { value: TextDisplaySize; label: string; title: string }[] = [
-  { value: 'sm', label: 'S', title: 'Ukuran Kecil' },
-  { value: 'base', label: 'M', title: 'Ukuran Normal' },
-  { value: 'lg', label: 'L', title: 'Ukuran Besar' },
-  { value: 'xl', label: 'XL', title: 'Ukuran Sangat Besar' },
+  { value: 'xl', label: 'H1', title: 'Heading 1 (H1)' },
+  { value: 'lg', label: 'H2', title: 'Heading 2 (H2)' },
+  { value: 'base', label: 'H3', title: 'Heading 3 (H3)' },
+  { value: 'sm', label: 'H4', title: 'Heading 4 (H4)' },
 ];
 
 const UPLOAD_CATEGORIES: { value: UploadFileCategory; label: string }[] = [
@@ -161,6 +162,7 @@ export function QuestionEditorCard({
   onMoveDown,
 }: QuestionEditorCardProps) {
   const [isBodyFocused, setIsBodyFocused] = useState(false);
+  const [isSizeModalOpen, setIsSizeModalOpen] = useState(false);
   const [toolbarState, setToolbarState] = useState<ToolbarFormatState>(EMPTY_TOOLBAR_STATE);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const savedRangeRef = useRef<Range | null>(null);
@@ -656,28 +658,59 @@ export function QuestionEditorCard({
         {!disabled && (
           <div className="mt-4 pt-3 border-t border-slate-100 sm:pl-7 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1 flex-wrap">
-              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                {FONT_SIZE_OPTIONS.map((opt) => {
-                  const active = toolbarState.fontSize === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => applyFormatCommand({ kind: 'size', size: opt.value })}
-                      title={opt.title}
-                      aria-label={opt.title}
-                      aria-pressed={active}
-                      className={`px-2 py-1 text-xs rounded-md transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-white text-brand-700 font-semibold shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+              <div className="relative">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setIsSizeModalOpen((prev) => !prev)}
+                  title="Pilih Ukuran Heading (H)"
+                  aria-label="Pilih Ukuran Heading (H)"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <Heading className="w-4 h-4 text-slate-600" />
+                  <span>
+                    {toolbarState.fontSize === 'xl'
+                      ? 'H1'
+                      : toolbarState.fontSize === 'lg'
+                      ? 'H2'
+                      : toolbarState.fontSize === 'base'
+                      ? 'H3'
+                      : toolbarState.fontSize === 'sm'
+                      ? 'H4'
+                      : 'H'}
+                  </span>
+                  <ChevronDown className="w-3 h-3 text-slate-400" />
+                </button>
+
+                {isSizeModalOpen && (
+                  <div className="absolute left-0 bottom-full mb-1 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-50">
+                    <div className="px-3 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                      Pilih Ukuran Teks (H)
+                    </div>
+                    {FONT_SIZE_OPTIONS.map((opt) => {
+                      const active = toolbarState.fontSize === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            applyFormatCommand({ kind: 'size', size: opt.value });
+                            setIsSizeModalOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                            active ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          <span className="text-[10px] text-slate-400">
+                            {opt.value === 'xl' ? 'Heading 1' : opt.value === 'lg' ? 'Heading 2' : opt.value === 'base' ? 'Heading 3' : 'Heading 4'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <span aria-hidden="true" className="w-px h-4 bg-slate-200 mx-1" />

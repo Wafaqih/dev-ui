@@ -131,6 +131,7 @@ export interface FormSummary {
   submissionTargetFixedDeadlineAt?: Timestamp | null;
   hasSensitiveVaultPassword?: boolean;
   sensitiveVaultUpdatedAt?: Timestamp | null;
+  bannerUrl?: string;
 }
 
 export type SubmissionTargetDeadlineMode = 'respondent' | 'owner';

@@ -137,28 +137,35 @@ export function FormPreviewPage() {
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          {form.title}
-        </h1>
-        {form.description && (
-          <p className="mt-2 text-sm text-slate-600 whitespace-pre-line">
-            <LinkifiedText text={form.description} />
-          </p>
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        {form.bannerUrl && (
+          <div className="w-full h-40 sm:h-48 bg-slate-100 overflow-hidden border-b border-slate-200">
+            <img src={form.bannerUrl} alt="Form Banner" className="w-full h-full object-cover" />
+          </div>
         )}
-
-        <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-          <span>
-            Mengisi sebagai{' '}
-            <span className="font-medium text-slate-900">
-              {profile?.name ?? 'Pengguna'}
-            </span>
-          </span>
-          {typeof form.responseLimit === 'number' && form.responseLimit >= 1 && (
-            <span className="text-xs text-slate-500 font-mono tabular-nums">
-              Kuota {form.responseCount}/{form.responseLimit}
-            </span>
+        <div className="p-6 sm:p-8">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            {form.title}
+          </h1>
+          {form.description && (
+            <p className="mt-2 text-sm text-slate-600 whitespace-pre-line">
+              <LinkifiedText text={form.description} />
+            </p>
           )}
+
+          <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+            <span>
+              Mengisi sebagai{' '}
+              <span className="font-medium text-slate-900">
+                {profile?.name ?? 'Pengguna'}
+              </span>
+            </span>
+            {typeof form.responseLimit === 'number' && form.responseLimit >= 1 && (
+              <span className="text-xs text-slate-500 font-mono tabular-nums">
+                Kuota {form.responseCount}/{form.responseLimit}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 

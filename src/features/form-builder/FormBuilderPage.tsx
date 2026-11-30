@@ -23,6 +23,7 @@ import {
   Target,
   Users,
   X,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { FormVaultSettingsModal } from '@/src/components/SensitiveVaultModals';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
@@ -33,6 +34,7 @@ import {
 } from '@/src/config/plans';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
+import { compressImageFileToDataUrl } from '@/src/utils/imageCompression';
 import {
   COMPONENT_CATEGORIES,
   ComponentPickerModal,
@@ -118,8 +120,13 @@ export function FormBuilderPage() {
   const [formLoaded, setFormLoaded] = useState(false);
   const [batchGroup, setBatchGroup] = useState<BatchGroup | null>(null);
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [title, setTitle] = useState<string>('');
+  const [description, setDescription] = useState<string>('');
+  const [bannerUrl, setBannerUrl] = useState<string>('');
+  const [showBannerPlaceholder, setShowBannerPlaceholder] = useState<boolean>(false);
+  const bannerUrlRef = useRef(bannerUrl);
+  bannerUrlRef.current = bannerUrl;
+  const bannerFileInputRef = useRef<HTMLInputElement>(null);
   const [questions, setQuestions] = useState<FormQuestion[]>([]);
   const [questionsLoaded, setQuestionsLoaded] = useState(false);
   const [takeItemLists, setTakeItemLists] = useState<TakeItemList[]>([]);
@@ -186,6 +193,16 @@ export function FormBuilderPage() {
   const responseLimitInputRef = useRef(responseLimitInput);
   responseLimitInputRef.current = responseLimitInput;
 
+  const descriptionTextAreaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = descriptionTextAreaRef.current;
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+    }
+  }, [description]);
+
   const profileUid = profile?.uid ?? null;
 
   useEffect(() => {
@@ -202,8 +219,12 @@ export function FormBuilderPage() {
       setForm(nextForm);
       setFormLoaded(true);
       if (nextForm && !isLocalMetaDirtyRef.current) {
-        setTitle(nextForm.title);
-        setDescription(nextForm.description);
+        setTitle(nextForm.title ?? '');
+        setDescription(nextForm.description ?? '');
+        setBannerUrl(nextForm.bannerUrl ?? '');
+        if (nextForm.bannerUrl) {
+          setShowBannerPlaceholder(true);
+        }
       }
       if (nextForm && !isLocalLimitDirtyRef.current) {
         const hasLimit =
@@ -293,6 +314,7 @@ export function FormBuilderPage() {
           await updateFormMetadata(formId, {
             title: titleRef.current,
             description: descriptionRef.current,
+            bannerUrl: bannerUrlRef.current,
           });
           isLocalMetaDirtyRef.current = false;
           setSaveState('saved');
@@ -720,6 +742,7 @@ export function FormBuilderPage() {
         updateFormMetadata(formId, {
           title: titleRef.current,
           description: descriptionRef.current,
+          bannerUrl: bannerUrlRef.current,
         }).then(() => {
           isLocalMetaDirtyRef.current = false;
         }),
@@ -1626,10 +1649,126 @@ export function FormBuilderPage() {
                     </button>
                   );
                 })()}
+
+                <button
+                  type="button"
+                  onClick={() => setShowBannerPlaceholder((prev) => !prev)}
+                  aria-label="Aktifkan atau Sembunyikan Banner Formulir"
+                  title={showBannerPlaceholder ? 'Sembunyikan Banner' : 'Tambahkan Banner'}
+                  className={`inline-flex items-center justify-center p-2 rounded-lg border transition-colors cursor-pointer ${
+                    showBannerPlaceholder || bannerUrl
+                      ? 'bg-brand-50 text-brand-700 border-brand-200 hover:bg-brand-100'
+                      : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100 hover:text-slate-700'
+                  }`}
+                >
+                  <ImageIcon className="w-4 h-4" />
+                </button>
               </>
             );
           })()}
         </div>
+
+        {/* Banner Section */}
+        {(showBannerPlaceholder || bannerUrl) && (
+          <div className="mb-4">
+            <input
+              ref={bannerFileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/jpg,image/webp,image/gif"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file || !formId) return;
+                try {
+                  setActionBusy(true);
+                  const compressed = await compressImageFileToDataUrl(file);
+                  setBannerUrl(compressed);
+                  bannerUrlRef.current = compressed;
+                  if (scheduleMetaSave) scheduleMetaSave();
+                  await updateFormMetadata(formId, {
+                    title: String(title || 'Formulir Tanpa Judul'),
+                    description: String(description || ''),
+                    bannerUrl: compressed,
+                  });
+                } catch (err: any) {
+                  setActionError(err?.message || 'Gagal mengunggah banner.');
+                } finally {
+                  setActionBusy(false);
+                  if (bannerFileInputRef.current) bannerFileInputRef.current.value = '';
+                }
+              }}
+              className="hidden"
+            />
+            {bannerUrl ? (
+              <div className="relative group rounded-xl overflow-hidden border border-slate-200 bg-slate-100 h-40 sm:h-48">
+                <img
+                  src={bannerUrl}
+                  alt="Form Banner"
+                  className="w-full h-full object-cover"
+                />
+                {!isClosed && (
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => bannerFileInputRef.current?.click()}
+                      className="px-3 py-1.5 text-xs font-medium text-white bg-white/25 hover:bg-white/40 backdrop-blur-md rounded-lg transition-colors cursor-pointer"
+                    >
+                      Ubah Banner
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!formId) return;
+                        try {
+                          setActionBusy(true);
+                          setBannerUrl('');
+                          bannerUrlRef.current = '';
+                          setShowBannerPlaceholder(false);
+                          await updateFormMetadata(formId, {
+                            title: String(title || 'Formulir Tanpa Judul'),
+                            description: String(description || ''),
+                            bannerUrl: '',
+                          });
+                        } catch (err: any) {
+                          setActionError(err?.message || 'Gagal menghapus banner.');
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 text-xs font-medium text-white bg-red-600/80 hover:bg-red-600 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              !isClosed && (
+                <div className="relative border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-xl bg-slate-50 hover:bg-brand-50/30 transition-colors p-6 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowBannerPlaceholder(false)}
+                    aria-label="Tutup Banner"
+                    className="absolute top-2 right-2 p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => bannerFileInputRef.current?.click()}
+                    className="flex flex-col items-center justify-center gap-2 mx-auto cursor-pointer text-slate-600 w-full"
+                  >
+                    <ImageIcon className="w-8 h-8 text-slate-400" />
+                    <span className="text-sm font-semibold text-slate-800">Tambahkan Banner Formulir</span>
+                    <span className="text-xs text-brand-600 font-medium">Klik untuk unggah gambar</span>
+                    <span className="text-[11px] text-slate-500 bg-white px-3 py-1 rounded-full border border-slate-200 mt-1 shadow-2xs">
+                      Panduan Ukuran: 1200 x 300 px (Rasio 4:1) · Maks 10MB (PNG, JPG, WebP, GIF)
+                    </span>
+                  </button>
+                </div>
+              )
+            )}
+          </div>
+        )}
 
         <div>
           <label
@@ -1658,14 +1797,20 @@ export function FormBuilderPage() {
             Deskripsi (Opsional)
           </label>
           <textarea
+            ref={descriptionTextAreaRef}
             id="form-builder-description"
             disabled={isClosed}
             rows={2}
             maxLength={FORM_DESC_MAX_LENGTH}
             value={description}
-            onChange={(e) => handleDescriptionChange(e.target.value)}
+            onChange={(e) => {
+              handleDescriptionChange(e.target.value);
+              const target = e.target;
+              target.style.height = 'auto';
+              target.style.height = `${Math.min(target.scrollHeight, 120)}px`;
+            }}
             placeholder="Tambahkan keterangan atau petunjuk untuk pengisi formulir"
-            className="w-full text-sm text-slate-700 bg-transparent border-b border-slate-200 pb-2 resize-none focus:outline-none focus:border-brand-600 disabled:opacity-70"
+            className="w-full text-sm text-slate-700 bg-transparent border-b border-slate-200 pb-2 resize-none focus:outline-none focus:border-brand-600 disabled:opacity-70 overflow-y-auto"
           />
         </div>
       </section>

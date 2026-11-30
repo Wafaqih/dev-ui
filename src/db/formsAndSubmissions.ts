@@ -155,6 +155,7 @@ export function serializeFormSummary(row: typeof forms.$inferSelect) {
     sensitiveVaultUpdatedAt: row.sensitiveVaultUpdatedAt
       ? row.sensitiveVaultUpdatedAt.toISOString()
       : null,
+    bannerUrl: row.bannerUrl ?? '',
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -591,7 +592,7 @@ export async function listFormQuestionsDb(formId: string) {
 export async function updateFormMetadataDb(
   formId: string,
   ownerId: string,
-  input: { title?: unknown; description?: unknown; nextVersion?: unknown },
+  input: { title?: unknown; description?: unknown; bannerUrl?: unknown; nextVersion?: unknown },
 ) {
   try {
     await assertFormEditable(formId, ownerId);
@@ -609,6 +610,13 @@ export async function updateFormMetadataDb(
       description: cleanDescription,
       updatedAt: new Date(),
     };
+
+    if (typeof input.bannerUrl === 'string') {
+      const trimmed = input.bannerUrl.trim();
+      if (isValidContentBlockImageUrl(trimmed) || trimmed === '') {
+        setValues.bannerUrl = trimmed;
+      }
+    }
 
     if (
       typeof input.nextVersion === 'number' &&

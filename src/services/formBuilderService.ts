@@ -130,6 +130,7 @@ export async function updateFormMetadata(
   input: {
     title: string;
     description: string;
+    bannerUrl?: string;
     nextVersion?: number;
   },
 ): Promise<void> {
@@ -144,6 +145,7 @@ export async function updateFormMetadata(
     body: {
       title: cleanTitle,
       description: cleanDescription,
+      ...(typeof input.bannerUrl === 'string' ? { bannerUrl: input.bannerUrl } : {}),
       ...(typeof input.nextVersion === 'number' && input.nextVersion >= 1
         ? { nextVersion: input.nextVersion }
         : {}),
