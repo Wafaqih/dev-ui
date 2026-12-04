@@ -3,10 +3,10 @@
   "appId": "1:161554901976:web:41d3b7669251b05345e0ad",
   "apiKey": "AIzaSyDKfJymx2hhEHi4Q33FvJ2PV4o67n8GrD4",
   "authDomain": "forbiz-ui-dev.firebaseapp.com",
-  "firestoreDatabaseId": "(default)",
+  "firestoreDatabaseId": "ai-studio-forbiz-166270c4-3e51-4dc8-b534-61d3ffb723bd",
   "storageBucket": "forbiz-ui-dev.firebasestorage.app",
   "messagingSenderId": "161554901976",
   "measurementId": "G-V7LTXY3XSG",
-  "oAuthClientId": "",
+  "oAuthClientId": "161554901976-11stlmo4rt07kimrp55pju4tl91f22id.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

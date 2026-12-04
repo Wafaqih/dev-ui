@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Archive,
   ArchiveRestore,
@@ -15,6 +15,7 @@ import {
   FileText,
   Filter,
   Layers,
+  LayoutTemplate,
   Link2,
   Loader2,
   Lock,
@@ -28,8 +29,13 @@ import {
   Trash2,
   User,
   Users,
+  Share2,
 } from 'lucide-react';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
+import {
+  SYSTEM_FORM_PRESETS,
+  type SystemFormPreset,
+} from '@/src/config/formPresets';
 import {
   getNextUpgradeTier,
   PLAN_DEFINITIONS,
@@ -37,17 +43,27 @@ import {
 } from '@/src/config/plans';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { FormBriefModal } from '@/src/features/forms/FormBriefModal';
+import {
+  FormTemplateModal,
+  type FormTemplateModalState,
+} from '@/src/features/forms/FormTemplateModal';
+import { PresetPreviewModal } from '@/src/features/forms/PresetPreviewModal';
+import { ShareFormModal } from '@/src/features/forms/ShareFormModal';
 import { checkAndIncrementFormQuotaOnServer } from '@/src/services/billingService';
 import { subscribeUserForms } from '@/src/services/dashboardService';
 import {
   closeForm,
   createDraftForm,
   createFormBatch,
+  createFormFromSystemPreset,
+  createFormFromTemplate,
+  deleteFormTemplate,
   deleteFormWithQuestions,
   publishForm,
   setBatchGroupArchived,
   setFormArchived,
   subscribeBatchGroup,
+  subscribeUserFormTemplates,
   updateBatchGroupTitle,
 } from '@/src/services/formBuilderService';
 import {
@@ -56,10 +72,10 @@ import {
   setRecapIncludeAlreadyRecapped,
   subscribeUserRecaps,
 } from '@/src/services/recapService';
-import type { FormSummary } from '@/src/types/form';
+import type { FormSummary, FormTemplateSummary } from '@/src/types/form';
 import type { RecapRecord } from '@/src/types/recap';
 import type { UserProfile } from '@/src/types/user';
-import { apiFetch } from '@/src/utils/apiClient';
+import { ApiError, apiFetch } from '@/src/utils/apiClient';
 import { formatIndonesianDate } from '@/src/utils/date';
 import { buildShareUrl } from '@/src/utils/shareUrl';
 
@@ -199,8 +215,11 @@ function buildFormTableSegments(list: FormSummary[]): TableSegment[] {
 export function MyFormsPage() {
   const { profile, entitlement, refreshEntitlement, openAuthPrompt } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
 
   const [forms, setForms] = useState<FormSummary[]>([]);
+  const [templates, setTemplates] = useState<FormTemplateSummary[]>([]);
   const [recaps, setRecaps] = useState<RecapRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -209,7 +228,9 @@ export function MyFormsPage() {
   // Filter & Search states
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'semua' | 'Draft' | 'Published' | 'Closed'>('semua');
-  const [viewTab, setViewTab] = useState<'active' | 'archive'>('active');
+  const [viewTab, setViewTab] = useState<'active' | 'template' | 'archive'>(() =>
+    tabParam === 'template' ? 'template' : tabParam === 'archive' ? 'archive' : 'active',
+  );
   const [sortBy, setSortBy] = useState<'newest' | 'most_responses' | 'title_asc'>('newest');
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
 
@@ -219,13 +240,21 @@ export function MyFormsPage() {
   const [openMenuFormId, setOpenMenuFormId] = useState<string | null>(null);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmDeleteTemplateId, setConfirmDeleteTemplateId] = useState<string | null>(null);
   const [confirmCloseId, setConfirmCloseId] = useState<string | null>(null);
   const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null);
   const [busyFormId, setBusyFormId] = useState<string | null>(null);
+  const [busyTemplateId, setBusyTemplateId] = useState<string | null>(null);
+  const [busyPresetKey, setBusyPresetKey] = useState<string | null>(null);
+  const [previewPreset, setPreviewPreset] = useState<SystemFormPreset | null>(null);
   const [busyGroupId, setBusyGroupId] = useState<string | null>(null);
   const [quickRecapGroupKey, setQuickRecapGroupKey] = useState<string | null>(null);
   const [briefForm, setBriefForm] = useState<FormSummary | null>(null);
+  const [shareFormTarget, setShareFormTarget] = useState<FormSummary | null>(null);
+  const [templateModalTarget, setTemplateModalTarget] =
+    useState<FormTemplateModalState>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [upgradeInitialTier, setUpgradeInitialTier] =
@@ -255,7 +284,9 @@ export function MyFormsPage() {
   };
 
   useEffect(() => {
+    if (!profileUid) return;
     const groupIds = Array.from(new Set(forms.map((f) => f.batchGroupId).filter(Boolean))) as string[];
+    if (groupIds.length === 0) return;
     const unsubs = groupIds.map((groupId) =>
       subscribeBatchGroup(groupId, (group) => {
         if (group?.title) {
@@ -266,15 +297,37 @@ export function MyFormsPage() {
     return () => {
       unsubs.forEach((unsub) => unsub());
     };
-  }, [forms]);
+  }, [forms, profileUid]);
 
   useEffect(() => {
     setIncludeAlreadyRecapped(getRecapIncludeAlreadyRecapped(profileUid));
   }, [profileUid]);
 
   useEffect(() => {
+    if (tabParam === 'template') {
+      setViewTab('template');
+    } else if (tabParam === 'archive') {
+      setViewTab('archive');
+    } else if (!tabParam) {
+      setViewTab((prev) => (prev === 'active' ? prev : 'active'));
+    }
+  }, [tabParam]);
+
+  const selectViewTab = (nextTab: 'active' | 'template' | 'archive') => {
+    setViewTab(nextTab);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTab === 'active') {
+      nextParams.delete('tab');
+    } else {
+      nextParams.set('tab', nextTab);
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  useEffect(() => {
     if (!profileUid) {
       setForms([]);
+      setTemplates([]);
       setRecaps([]);
       setLoading(false);
       return;
@@ -285,10 +338,15 @@ export function MyFormsPage() {
       setForms(items);
       setLoading(false);
     });
+    const unsubscribeTemplates = subscribeUserFormTemplates(
+      profileUid,
+      setTemplates,
+    );
     const unsubscribeRecaps = subscribeUserRecaps(profileUid, setRecaps);
 
     return () => {
       unsubscribeForms();
+      unsubscribeTemplates();
       unsubscribeRecaps();
     };
   }, [profileUid]);
@@ -367,6 +425,43 @@ export function MyFormsPage() {
     [displayedArchivedForms],
   );
 
+  const displayedTemplates = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    let result = query
+      ? templates.filter(
+          (t) =>
+            t.name.toLowerCase().includes(query) ||
+            t.description.toLowerCase().includes(query),
+        )
+      : [...templates];
+
+    if (sortBy === 'title_asc') {
+      result.sort((a, b) => a.name.localeCompare(b.name, 'id'));
+    } else {
+      result.sort(
+        (a, b) => (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0),
+      );
+    }
+    return result;
+  }, [searchQuery, sortBy, templates]);
+
+  const displayedSystemPresets = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    let result = query
+      ? SYSTEM_FORM_PRESETS.filter(
+          (p) =>
+            p.name.toLowerCase().includes(query) ||
+            p.category.toLowerCase().includes(query) ||
+            p.description.toLowerCase().includes(query),
+        )
+      : [...SYSTEM_FORM_PRESETS];
+
+    if (sortBy === 'title_asc') {
+      result.sort((a, b) => a.name.localeCompare(b.name, 'id'));
+    }
+    return result;
+  }, [searchQuery, sortBy]);
+
   const executeCreateForm = async (creator: UserProfile) => {
     if (creating) return;
     setActionError(null);
@@ -414,6 +509,19 @@ export function MyFormsPage() {
       return;
     }
     await executeCreateForm(profile);
+  };
+
+  const handleCreateTemplate = () => {
+    if (!profile) {
+      openAuthPrompt(
+        'Daftar atau masuk untuk membuat template formulir.',
+        () => {
+          navigate('/forms/templates/new');
+        },
+      );
+      return;
+    }
+    navigate('/forms/templates/new');
   };
 
   const handleCopyLink = async (formId: string) => {
@@ -469,6 +577,118 @@ export function MyFormsPage() {
       );
     } finally {
       setBusyFormId(null);
+    }
+  };
+
+  const handleUseTemplate = async (template: FormTemplateSummary) => {
+    if (!profile || busyTemplateId) return;
+    setActionError(null);
+    setActionNotice(null);
+    setBusyTemplateId(template.id);
+    try {
+      const check = await checkAndIncrementFormQuotaOnServer(forms.length);
+      if (!check.allowed) {
+        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
+        setUpgradeReason(
+          check.message || 'Kuota pembuatan formulir Anda telah tercapai.',
+        );
+        setUpgradeModalOpen(true);
+        return;
+      }
+
+      const activeEntitlement =
+        (await refreshEntitlement(forms.length)) ?? entitlement;
+      const initialLimit =
+        activeEntitlement.limits.maxResponsesPerForm < 100000
+          ? activeEntitlement.limits.maxResponsesPerForm
+          : null;
+
+      const newFormId = await createFormFromTemplate(
+        template.id,
+        profile.uid,
+        profile.name,
+        initialLimit,
+      );
+      void refreshEntitlement();
+      navigate(`/forms/${newFormId}/edit`);
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal membuat formulir dari template.',
+      );
+    } finally {
+      setBusyTemplateId(null);
+    }
+  };
+
+  const executeUseSystemPreset = async (
+    preset: SystemFormPreset,
+    creator: UserProfile,
+  ) => {
+    if (busyPresetKey || busyTemplateId) return;
+    setActionError(null);
+    setActionNotice(null);
+    setBusyPresetKey(preset.key);
+    try {
+      const newFormId = await createFormFromSystemPreset(
+        preset.key,
+        creator.uid,
+        creator.name,
+      );
+      setPreviewPreset(null);
+      void refreshEntitlement();
+      navigate(`/forms/${newFormId}/edit`);
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        setPreviewPreset(null);
+        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
+        setUpgradeReason(
+          error.message || 'Kuota pembuatan formulir Anda telah tercapai.',
+        );
+        setUpgradeModalOpen(true);
+        return;
+      }
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal membuat formulir dari template bawaan.',
+      );
+    } finally {
+      setBusyPresetKey(null);
+    }
+  };
+
+  const handleUseSystemPreset = (preset: SystemFormPreset) => {
+    if (busyPresetKey || busyTemplateId) return;
+    if (!profile) {
+      openAuthPrompt(
+        'Daftar atau masuk untuk menggunakan template formulir.',
+        (freshProfile) => {
+          void executeUseSystemPreset(preset, freshProfile);
+        },
+      );
+      return;
+    }
+    void executeUseSystemPreset(preset, profile);
+  };
+
+  const handleDeleteTemplate = async (templateId: string) => {
+    if (!profile) return;
+    setActionError(null);
+    setBusyTemplateId(templateId);
+    try {
+      await deleteFormTemplate(templateId, profile.uid);
+      setConfirmDeleteTemplateId(null);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Gagal menghapus template.',
+      );
+    } finally {
+      setBusyTemplateId(null);
     }
   };
 
@@ -576,7 +796,7 @@ export function MyFormsPage() {
     if (maxRecaps === 0) {
       setUpgradeInitialTier('pic');
       setUpgradeReason(
-        'Fitur Rekapitulasi & perhitungan payment tersedia mulai PIC Pass.',
+        'Fitur Rekapitulasi tersedia mulai PIC Pass.',
       );
       setUpgradeModalOpen(true);
       return;
@@ -944,6 +1164,19 @@ export function MyFormsPage() {
                           <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span>Salin Link</span>
                         </button>
+                        {!isArchiveView && form.status === 'Published' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShareFormTarget(form);
+                              setOpenMenuFormId(null);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-1.5 text-slate-700 hover:bg-slate-50 hover:text-brand-600 transition-colors cursor-pointer text-left"
+                          >
+                            <Share2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>Bagikan ke Tim</span>
+                          </button>
+                        )}
                         {!isArchiveView && (
                           <button
                             type="button"
@@ -957,6 +1190,17 @@ export function MyFormsPage() {
                             <span>Generate Brief</span>
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTemplateModalTarget({ mode: 'save', form });
+                            setOpenMenuFormId(null);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-1.5 text-slate-700 hover:bg-slate-50 hover:text-brand-600 transition-colors cursor-pointer text-left"
+                        >
+                          <LayoutTemplate className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span>Jadikan Template</span>
+                        </button>
                       </div>
 
                       {/* Group 2: Status & Lifecycle */}
@@ -1065,19 +1309,36 @@ export function MyFormsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleCreateForm()}
-          disabled={creating}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-xl transition-colors cursor-pointer whitespace-nowrap shadow-sm shrink-0 self-start sm:self-auto"
-        >
-          {creating ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <Plus className="w-4 h-4" />
-          )}
-          Buat Formulir
-        </button>
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() =>
+              selectViewTab(viewTab === 'template' ? 'active' : 'template')
+            }
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap shadow-xs ${
+              viewTab === 'template'
+                ? 'bg-brand-50 border-brand-300 text-brand-700'
+                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <LayoutTemplate className="w-4 h-4" />
+            <span>Template ({templates.length + SYSTEM_FORM_PRESETS.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCreateForm()}
+            disabled={creating}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-xl transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+          >
+            {creating ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Plus className="w-4 h-4" />
+            )}
+            Buat Formulir
+          </button>
+        </div>
       </div>
 
       {/* Top Summary Metrics Cards (3 Cards) */}
@@ -1136,7 +1397,11 @@ export function MyFormsPage() {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama formulir..."
+            placeholder={
+              viewTab === 'template'
+                ? 'Cari nama template...'
+                : 'Cari nama formulir...'
+            }
             className="w-full pl-10 pr-4 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-xs transition-all"
           />
         </div>
@@ -1218,7 +1483,7 @@ export function MyFormsPage() {
                 key={tab}
                 type="button"
                 onClick={() => {
-                  setViewTab('active');
+                  selectViewTab('active');
                   setStatusFilter(tab);
                 }}
                 className={`pb-3 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
@@ -1235,8 +1500,10 @@ export function MyFormsPage() {
 
         <button
           type="button"
-          onClick={() => setViewTab(viewTab === 'archive' ? 'active' : 'archive')}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap mb-2 shrink-0 ${
+          onClick={() =>
+            selectViewTab(viewTab === 'archive' ? 'active' : 'archive')
+          }
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 mb-2 text-xs font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             viewTab === 'archive'
               ? 'bg-brand-50 border-brand-200 text-brand-700 font-semibold'
               : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -1256,11 +1523,216 @@ export function MyFormsPage() {
         </div>
       )}
 
+      {actionNotice && (
+        <div className="p-3.5 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
+          <span>{actionNotice}</span>
+          {viewTab !== 'template' && (
+            <button
+              type="button"
+              onClick={() => {
+                selectViewTab('template');
+                setActionNotice(null);
+              }}
+              className="text-xs font-semibold text-emerald-800 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Lihat Template
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Main Content Area */}
       {loading ? (
         <div className="space-y-4">
           <div className="h-28 bg-white border border-slate-200 rounded-2xl animate-pulse" />
           <div className="h-28 bg-white border border-slate-200 rounded-2xl animate-pulse" />
+        </div>
+      ) : viewTab === 'template' ? (
+        <div className="space-y-6">
+          {/* Template Bawaan Sistem */}
+          {displayedSystemPresets.length > 0 && (
+            <section className="space-y-2.5">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Template Bawaan Sistem
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Pilih template siap pakai sesuai kebutuhan operasional tim Anda.
+                </p>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl shadow-xs divide-y divide-slate-100">
+                {displayedSystemPresets.map((preset) => (
+                  <div
+                    key={preset.key}
+                    className="px-4 py-3 hover:bg-slate-50/60 transition-colors flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 text-xs"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="font-medium text-slate-900">
+                          {preset.name}
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          {preset.category} · {preset.questions.length} komponen
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 line-clamp-1">
+                        {preset.description}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0 justify-end">
+                      <button
+                        type="button"
+                        disabled={busyPresetKey !== null || busyTemplateId !== null}
+                        onClick={() => setPreviewPreset(preset)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Pratinjau</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={busyPresetKey !== null || busyTemplateId !== null}
+                        onClick={() => handleUseSystemPreset(preset)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        {busyPresetKey === preset.key && (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        )}
+                        <span>Pakai Template</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Template Saya */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Template Saya
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Template kustom yang Anda buat atau simpan dari formulir.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCreateTemplate}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Buat Template
+              </button>
+            </div>
+
+            {displayedTemplates.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-xs">
+                <p className="text-sm font-semibold text-slate-900">
+                  {searchQuery
+                    ? 'Tidak ada template pribadi yang cocok'
+                    : 'Belum ada template pribadi'}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {searchQuery
+                    ? `Tidak ditemukan template pribadi dengan kata kunci "${searchQuery}".`
+                    : 'Klik Buat Template di atas atau simpan formulir yang sudah ada menjadi template.'}
+                </p>
+              </div>
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-2xl shadow-xs divide-y divide-slate-100">
+                {displayedTemplates.map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    className="px-3.5 py-3 hover:bg-slate-50/60 transition-colors flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="font-medium text-slate-900 truncate">
+                        {tpl.name}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-slate-500">
+                        {tpl.questionCount} pertanyaan
+                      </span>
+                    </div>
+
+                    <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500 shrink-0">
+                      <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span className="font-sans text-[11px] text-slate-700 font-medium">
+                        {formatIndonesianDate(tpl.updatedAt)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0 justify-end">
+                      {confirmDeleteTemplateId === tpl.id ? (
+                        <div className="inline-flex items-center gap-1.5 bg-red-50 p-1 rounded-lg border border-red-200">
+                          <span className="text-xs text-red-700 font-medium px-1">
+                            Hapus?
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busyTemplateId === tpl.id}
+                            onClick={() => void handleDeleteTemplate(tpl.id)}
+                            className="px-2 py-0.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
+                          >
+                            Ya
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTemplateId(null)}
+                            className="px-2 py-0.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyTemplateId !== null || busyPresetKey !== null}
+                            onClick={() => void handleUseTemplate(tpl)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            {busyTemplateId === tpl.id && (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            )}
+                            <span>Pakai Template</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(`/forms/templates/${tpl.id}/edit`)
+                            }
+                            title="Edit Template"
+                            aria-label={`Edit template ${tpl.name}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Edit</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTemplateId(tpl.id)}
+                            title="Hapus Template"
+                            aria-label={`Hapus template ${tpl.name}`}
+                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       ) : segmentsToRender.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center max-w-md mx-auto shadow-xs">
@@ -1491,6 +1963,45 @@ export function MyFormsPage() {
         form={briefForm}
         ownerId={profile?.uid ?? ''}
         onClose={() => setBriefForm(null)}
+      />
+
+      <FormTemplateModal
+        target={templateModalTarget}
+        ownerId={profile?.uid ?? ''}
+        ownerName={profile?.name ?? 'Pengguna'}
+        onClose={() => setTemplateModalTarget(null)}
+        onSaved={(saved, mode) => {
+          setActionError(null);
+          setActionNotice(
+            mode === 'save'
+              ? `Template "${saved.name}" berhasil disimpan.`
+              : `Template "${saved.name}" berhasil diperbarui.`,
+          );
+          window.setTimeout(() => {
+            setActionNotice((prev) =>
+              prev && prev.includes(saved.name) ? null : prev,
+            );
+          }, 5000);
+        }}
+      />
+
+      {shareFormTarget && profile && (
+        <ShareFormModal
+          formId={shareFormTarget.id}
+          formTitle={shareFormTarget.title}
+          ownerId={profile.uid}
+          ownerName={profile.name}
+          onClose={() => setShareFormTarget(null)}
+        />
+      )}
+
+      <PresetPreviewModal
+        preset={previewPreset}
+        busy={
+          previewPreset !== null && busyPresetKey === previewPreset.key
+        }
+        onClose={() => setPreviewPreset(null)}
+        onUsePreset={handleUseSystemPreset}
       />
 
       <UpgradePassModal

@@ -356,7 +356,7 @@ export function exportSubmissionsToCsv(
     'Nama Pengguna',
     'Waktu Pengiriman',
     ...columns.map((c) => (c.isArchived ? `${c.title} (Versi Lama)` : c.title)),
-    ...(includeApprovement ? ['Status Approvement', 'Catatan Approvement'] : []),
+    ...(includeApprovement ? ['Status Review & Approval', 'Catatan Review & Approval'] : []),
   ];
 
   const rows = submissions.map((sub) => {
@@ -390,7 +390,7 @@ export function exportSubmissionsToCsv(
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
 
-  const safeFileName = (formTitle.trim() || 'forbiz-respons')
+  const safeFileName = (formTitle.trim() || 'forbuz-respons')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
@@ -514,7 +514,7 @@ export async function exportBatchGroupToExcel(
       'Nama Pengguna',
       'Waktu Pengiriman',
       ...columns.map((c) => (c.isArchived ? `${c.title} (Versi Lama)` : c.title)),
-      ...(includeApprovement ? ['Status Approvement', 'Catatan Approvement'] : []),
+      ...(includeApprovement ? ['Status Review & Approval', 'Catatan Review & Approval'] : []),
     ];
 
     const rows = visibleSubmissions.map((sub) => {
@@ -560,7 +560,7 @@ export async function exportBatchGroupToExcel(
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
   }
 
-  const safeFileName = (formTitle.trim() || 'forbiz-sheet-group')
+  const safeFileName = (formTitle.trim() || 'forbuz-sheet-group')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');

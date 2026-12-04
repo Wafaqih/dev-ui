@@ -1,10 +1,12 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
+import { createRequire } from 'node:module';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { withDbRetry } from './errors.ts';
 import * as schema from './schema.ts';
 
 declare global {
   var _postgresPool: Pool | undefined;
+  var _dummyPgDatabase: NodePgDatabase<typeof schema> | undefined;
 }
 
 function extractSqlText(queryTextOrConfig: unknown): string {
@@ -64,26 +66,115 @@ function attachTransientPoolRetries(pool: Pool): void {
   };
 }
 
-export const createPool = () => {
-  if (!global._postgresPool) {
-    const sqlHost = process.env.SQL_HOST;
-    const isUnixSocket = Boolean(sqlHost && sqlHost.startsWith('/'));
+function resolveSslConfig(): false | { rejectUnauthorized: boolean } | undefined {
+  const raw = (process.env.SQL_SSL || '').trim().toLowerCase();
+  if (!raw || raw === 'false' || raw === '0' || raw === 'disable' || raw === 'off') {
+    return undefined;
+  }
+  if (raw === 'no-verify' || raw === 'allow-self-signed' || raw === 'insecure') {
+    return { rejectUnauthorized: false };
+  }
+  const rejectUnauthorized =
+    (process.env.SQL_SSL_REJECT_UNAUTHORIZED || '').trim().toLowerCase() !== 'false';
+  return { rejectUnauthorized };
+}
 
-    global._postgresPool = new Pool({
-      host: sqlHost,
-      user: process.env.SQL_USER,
-      password: process.env.SQL_PASSWORD,
-      database: process.env.SQL_DB_NAME,
-      max: 10,
-      idleTimeoutMillis: 20000,
-      connectionTimeoutMillis: 15000,
-      ...(isUnixSocket
-        ? {}
-        : {
+function resolveValidDatabaseUrl(raw: string | undefined): string {
+  const trimmed = (raw || '').trim().replace(/^['"]|['"]$/g, '').trim();
+  if (!trimmed || trimmed.startsWith('**') || trimmed.includes('REDACTED')) {
+    return '';
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol === 'postgres:' || parsed.protocol === 'postgresql:') &&
+      Boolean(parsed.hostname)
+    ) {
+      return trimmed;
+    }
+  } catch {
+    console.warn(
+      'Ignoring invalid DATABASE_URL format; falling back to SQL_HOST/SQL_USER/SQL_DB_NAME.',
+    );
+  }
+  return '';
+}
+
+function shouldUseDummyDb(): boolean {
+  // Never activate in-memory dummy DB in production (VPS PostgreSQL).
+  if (process.env.NODE_ENV === 'production') {
+    return false;
+  }
+  const explicit = (process.env.USE_DUMMY_DB || '').trim().toLowerCase();
+  if (explicit === 'true' || explicit === '1') {
+    return true;
+  }
+  if (explicit === 'false' || explicit === '0') {
+    return false;
+  }
+  if (resolveValidDatabaseUrl(process.env.DATABASE_URL)) {
+    return false;
+  }
+  const sqlHost = (process.env.SQL_HOST || '').trim();
+  const sqlDbName = (process.env.SQL_DB_NAME || '').trim();
+  // Disconnect from legacy stopped Cloud SQL socket in AI Studio workspace.
+  if (!sqlHost || !sqlDbName || sqlHost.startsWith('/app/cloudsql/')) {
+    return true;
+  }
+  return false;
+}
+
+const useDummyDb = shouldUseDummyDb();
+
+export function isDummyDbMode(): boolean {
+  return useDummyDb;
+}
+
+export const createPool = () => {
+  if (useDummyDb) {
+    return {
+      end: async () => {},
+    } as unknown as Pool;
+  }
+
+  if (!global._postgresPool) {
+    const databaseUrl = resolveValidDatabaseUrl(process.env.DATABASE_URL);
+
+    const sqlHost = (process.env.SQL_HOST || '').trim() || '127.0.0.1';
+    const rawPort = Number(process.env.SQL_PORT);
+    const sqlPort = Number.isInteger(rawPort) && rawPort > 0 ? rawPort : 5432;
+    const isUnixSocket = Boolean(!databaseUrl && sqlHost.startsWith('/'));
+    const ssl = resolveSslConfig();
+
+    global._postgresPool = new Pool(
+      databaseUrl
+        ? {
+            connectionString: databaseUrl,
+            ...(ssl ? { ssl } : {}),
+            max: 10,
+            idleTimeoutMillis: 20000,
+            connectionTimeoutMillis: 15000,
             keepAlive: true,
             keepAliveInitialDelayMillis: 10000,
-          }),
-    });
+          }
+        : {
+            host: sqlHost,
+            port: sqlPort,
+            user: process.env.SQL_USER,
+            password: process.env.SQL_PASSWORD,
+            database: process.env.SQL_DB_NAME,
+            ...(ssl ? { ssl } : {}),
+            max: 10,
+            idleTimeoutMillis: 20000,
+            connectionTimeoutMillis: 15000,
+            ...(isUnixSocket
+              ? {}
+              : {
+                  keepAlive: true,
+                  keepAliveInitialDelayMillis: 10000,
+                }),
+          },
+    );
 
     // Prevent unhandled pool-level errors from crashing the application
     global._postgresPool.on('error', (err: Error & { code?: string }) => {
@@ -127,505 +218,43 @@ export const createPool = () => {
   return global._postgresPool;
 };
 
-type DrizzleDb = ReturnType<typeof drizzle<typeof schema>>;
-
-function createMockDrizzleDb(): DrizzleDb {
-  console.warn('[AI Studio] Database not connected — using mock');
-
-  const tables = new Map<unknown, Array<Record<string, unknown>>>();
-  let autoSeq = 1;
-
-  const getRows = (table: unknown): Array<Record<string, unknown>> => {
-    let rows = tables.get(table);
-    if (!rows) {
-      rows = [];
-      tables.set(table, rows);
-    }
-    return rows;
-  };
-
-  const buildColNameMap = (table: unknown): Map<string, string> => {
-    const map = new Map<string, string>();
-    if (table && typeof table === 'object') {
-      for (const [jsProp, col] of Object.entries(table as Record<string, unknown>)) {
-        if (col && typeof col === 'object' && 'name' in col) {
-          const sqlName = (col as { name?: unknown }).name;
-          if (typeof sqlName === 'string') {
-            map.set(sqlName, jsProp);
-          }
-        }
-      }
-    }
-    return map;
-  };
-
-  const matchesWhere = (
-    row: Record<string, unknown>,
-    cond: unknown,
-    colMap: Map<string, string>,
-  ): boolean => {
-    if (!cond || typeof cond !== 'object') return true;
-    try {
-      const chunks = (cond as { queryChunks?: unknown[] }).queryChunks;
-      if (!Array.isArray(chunks) || chunks.length === 0) return true;
-
-      // Compound SQL (and / or)
-      const nestedSql = chunks.filter(
-        (c) => c && typeof c === 'object' && 'queryChunks' in c,
-      );
-      if (nestedSql.length > 0 && !chunks.some((c) => c && typeof c === 'object' && 'name' in c)) {
-        const joinText = chunks
-          .map((c) => {
-            if (c && typeof c === 'object' && 'value' in c && Array.isArray((c as { value?: unknown }).value)) {
-              return ((c as { value: string[] }).value || []).join('');
-            }
-            return '';
-          })
-          .join(' ')
-          .toLowerCase();
-        if (joinText.includes(' or ')) {
-          return nestedSql.some((sub) => matchesWhere(row, sub, colMap));
-        }
-        return nestedSql.every((sub) => matchesWhere(row, sub, colMap));
-      }
-
-      // Simple column predicate: [StringChunk, Column, StringChunk(' = ' | ' in ' | ...), Param, ...]
-      const colChunk = chunks.find(
-        (c) => c && typeof c === 'object' && 'name' in c && typeof (c as { name?: unknown }).name === 'string',
-      ) as { name: string } | undefined;
-      if (!colChunk) return true;
-
-      const jsKey = colMap.get(colChunk.name) ?? colChunk.name;
-      const opText = chunks
-        .filter((c) => c && typeof c === 'object' && 'value' in c && Array.isArray((c as { value?: unknown }).value))
-        .map((c) => ((c as { value: string[] }).value || []).join(''))
-        .join('')
-        .toLowerCase();
-      const paramChunk = chunks.find(
-        (c) =>
-          c &&
-          typeof c === 'object' &&
-          'value' in c &&
-          !Array.isArray((c as { value?: unknown }).value),
-      ) as { value?: unknown } | undefined;
-
-      const rowVal = row[jsKey];
-      if (opText.includes('is null')) {
-        return rowVal === null || rowVal === undefined;
-      }
-      if (opText.includes('is not null')) {
-        return rowVal !== null && rowVal !== undefined;
-      }
-      if (opText.includes(' in ')) {
-        const arr = Array.isArray(paramChunk?.value) ? paramChunk.value : [];
-        return arr.includes(rowVal);
-      }
-      if (opText.includes('!=') || opText.includes('<>')) {
-        if (!paramChunk) {
-          const literalMatch = opText.match(/(?:!=|<>)\s*'([^']*)'/);
-          if (literalMatch) {
-            return rowVal !== literalMatch[1];
-          }
-        }
-        return rowVal !== paramChunk?.value;
-      }
-      if (opText.includes('=')) {
-        return rowVal === paramChunk?.value;
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  const normalizeRow = (
-    table: unknown,
-    raw: Record<string, unknown>,
-  ): Record<string, unknown> => {
-    const now = new Date();
-    const row: Record<string, unknown> = { ...raw };
-    if (table && typeof table === 'object') {
-      for (const [jsProp, col] of Object.entries(table as Record<string, unknown>)) {
-        if (!col || typeof col !== 'object') continue;
-        if (row[jsProp] === undefined) {
-          const typedCol = col as {
-            hasDefault?: boolean;
-            default?: unknown;
-            dataType?: string;
-            columnType?: string;
-          };
-          const def = typedCol.default;
-          const isSqlDefault =
-            def !== null && typeof def === 'object' && 'queryChunks' in def;
-          if (typedCol.columnType === 'PgSerial' && jsProp === 'id') {
-            row[jsProp] = autoSeq++;
-          } else if (
-            jsProp === 'createdAt' ||
-            jsProp === 'updatedAt' ||
-            (typedCol.dataType === 'date' && isSqlDefault)
-          ) {
-            row[jsProp] = now;
-          } else if (def !== undefined && !isSqlDefault) {
-            row[jsProp] = def;
-          }
-        }
-      }
-    }
-    return row;
-  };
-
-  const makeThenable = <T,>(exec: () => Promise<T>) => {
-    const chain: Record<string, unknown> = {
-      then(onFulfilled?: (v: T) => unknown, onRejected?: (e: unknown) => unknown) {
-        return exec().then(onFulfilled, onRejected);
-      },
-      catch(onRejected?: (e: unknown) => unknown) {
-        return exec().catch(onRejected);
-      },
-      finally(onFinally?: () => void) {
-        return exec().finally(onFinally);
-      },
-    };
-    return chain;
-  };
-
-  const mockDb = {
-    select(fields?: Record<string, unknown>) {
-      let targetTable: unknown = null;
-      const joins: Array<{
-        type: 'inner' | 'left';
-        table: unknown;
-        cond: unknown;
-      }> = [];
-      let whereCond: unknown = null;
-      let limitVal: number | null = null;
-      let offsetVal = 0;
-
-      const extractJoinColumns = (
-        cond: unknown,
-      ): Array<{ name: string; table: unknown }> => {
-        if (!cond || typeof cond !== 'object') return [];
-        const chunks = (cond as { queryChunks?: unknown[] }).queryChunks;
-        if (!Array.isArray(chunks)) return [];
-        const cols: Array<{ name: string; table: unknown }> = [];
-        for (const c of chunks) {
-          if (
-            c &&
-            typeof c === 'object' &&
-            'name' in c &&
-            'table' in c &&
-            typeof (c as { name?: unknown }).name === 'string'
-          ) {
-            cols.push(c as { name: string; table: unknown });
-          }
-        }
-        return cols;
-      };
-
-      const builder = makeThenable(async () => {
-        if (!targetTable) return [];
-        const colMap = buildColNameMap(targetTable);
-        let baseRows = getRows(targetTable).filter((r) =>
-          matchesWhere(r, whereCond, colMap),
-        );
-
-        const joinedRecords: Array<{
-          base: Record<string, unknown>;
-          byTable: Map<unknown, Record<string, unknown> | null>;
-        }> = [];
-
-        for (const r of baseRows) {
-          const byTable = new Map<unknown, Record<string, unknown> | null>();
-          byTable.set(targetTable, r);
-          let keep = true;
-
-          for (const j of joins) {
-            const jRows = getRows(j.table);
-            const jColMap = buildColNameMap(j.table);
-            const cols = extractJoinColumns(j.cond);
-            let matched: Record<string, unknown> | null = null;
-
-            if (cols.length >= 2) {
-              const jCol = cols.find((c) => c.table === j.table);
-              const otherCol = cols.find((c) => c.table !== j.table);
-              if (jCol && otherCol) {
-                const otherRow = byTable.get(otherCol.table);
-                const otherMap = buildColNameMap(otherCol.table);
-                const otherKey = otherMap.get(otherCol.name) ?? otherCol.name;
-                const jKey = jColMap.get(jCol.name) ?? jCol.name;
-                const targetVal = otherRow?.[otherKey];
-                matched = jRows.find((jr) => jr[jKey] === targetVal) ?? null;
-              }
-            }
-
-            if (!matched && j.type === 'inner') {
-              keep = false;
-              break;
-            }
-            byTable.set(j.table, matched);
-          }
-
-          if (keep) {
-            joinedRecords.push({ base: r, byTable });
-          }
-        }
-
-        let sliced = joinedRecords;
-        if (offsetVal > 0) sliced = sliced.slice(offsetVal);
-        if (limitVal !== null) sliced = sliced.slice(0, limitVal);
-
-        if (fields && typeof fields === 'object') {
-          const keys = Object.keys(fields);
-          if (
-            keys.length === 1 &&
-            keys[0] === 'count' &&
-            fields.count &&
-            typeof fields.count === 'object' &&
-            'queryChunks' in (fields.count as Record<string, unknown>)
-          ) {
-            return [{ count: sliced.length }];
-          }
-          return sliced.map(({ base, byTable }) => {
-            const out: Record<string, unknown> = {};
-            for (const k of keys) {
-              const fieldSpec = fields[k];
-              if (fieldSpec && typeof fieldSpec === 'object') {
-                if (byTable.has(fieldSpec)) {
-                  const tblRow = byTable.get(fieldSpec);
-                  out[k] = tblRow ? { ...tblRow } : null;
-                  continue;
-                }
-                if (
-                  'name' in fieldSpec &&
-                  'table' in fieldSpec &&
-                  typeof (fieldSpec as { name?: unknown }).name === 'string'
-                ) {
-                  const colSpec = fieldSpec as { name: string; table: unknown };
-                  const tblRow = byTable.get(colSpec.table) ?? base;
-                  const tblMap = buildColNameMap(colSpec.table);
-                  const jsProp = tblMap.get(colSpec.name) ?? colSpec.name;
-                  out[k] = tblRow ? tblRow[jsProp] : undefined;
-                  continue;
-                }
-              }
-              out[k] = base[k];
-            }
-            return out;
-          });
-        }
-        return sliced.map(({ base }) => ({ ...base }));
-      });
-
-      Object.assign(builder, {
-        from(table: unknown) {
-          targetTable = table;
-          return builder;
-        },
-        where(cond: unknown) {
-          whereCond = cond;
-          return builder;
-        },
-        orderBy() {
-          return builder;
-        },
-        limit(n: number) {
-          limitVal = n;
-          return builder;
-        },
-        offset(n: number) {
-          offsetVal = n;
-          return builder;
-        },
-        for() {
-          return builder;
-        },
-        innerJoin(table: unknown, cond: unknown) {
-          joins.push({ type: 'inner', table, cond });
-          return builder;
-        },
-        leftJoin(table: unknown, cond: unknown) {
-          joins.push({ type: 'left', table, cond });
-          return builder;
-        },
-        groupBy() {
-          return builder;
-        },
-      });
-      return builder;
-    },
-
-    selectDistinct(fields?: Record<string, unknown>) {
-      return mockDb.select(fields);
-    },
-
-    insert(table: unknown) {
-      let pendingValues: Array<Record<string, unknown>> = [];
-      let conflictMode: 'none' | 'nothing' | 'update' = 'none';
-      let conflictSet: Record<string, unknown> | null = null;
-      let conflictTargetKey: string | null = null;
-
-      const execInsert = async () => {
-        const rows = getRows(table);
-        const colMap = buildColNameMap(table);
-        const result: Array<Record<string, unknown>> = [];
-
-        for (const raw of pendingValues) {
-          const normalized = normalizeRow(table, raw);
-          const pkKey =
-            conflictTargetKey ??
-            ('uid' in normalized
-              ? 'uid'
-              : 'id' in normalized
-                ? 'id'
-                : 'referenceId' in normalized
-                  ? 'referenceId'
-                  : null);
-          const existingIdx =
-            pkKey && normalized[pkKey] !== undefined
-              ? rows.findIndex((r) => r[pkKey] === normalized[pkKey])
-              : -1;
-
-          if (existingIdx >= 0) {
-            if (conflictMode === 'nothing') {
-              continue;
-            }
-            if (conflictMode === 'update' && conflictSet) {
-              rows[existingIdx] = { ...rows[existingIdx], ...conflictSet };
-              result.push({ ...rows[existingIdx] });
-              continue;
-            }
-            if (conflictMode === 'none') {
-              const targetProp =
-                pkKey ? (colMap.get(pkKey) ?? pkKey) : null;
-              if (targetProp && rows[existingIdx][targetProp] !== undefined) {
-                rows[existingIdx] = normalized;
-                result.push({ ...normalized });
-                continue;
-              }
-            }
-          }
-
-          rows.push(normalized);
-          result.push({ ...normalized });
-        }
-        return result;
-      };
-
-      const builder = makeThenable(execInsert);
-      Object.assign(builder, {
-        values(vals: Record<string, unknown> | Array<Record<string, unknown>>) {
-          pendingValues = Array.isArray(vals) ? vals : [vals];
-          return builder;
-        },
-        onConflictDoNothing(opts?: { target?: { name?: string } }) {
-          conflictMode = 'nothing';
-          conflictTargetKey = opts?.target?.name ?? null;
-          return builder;
-        },
-        onConflictDoUpdate(opts?: {
-          target?: { name?: string };
-          set?: Record<string, unknown>;
-        }) {
-          conflictMode = 'update';
-          conflictTargetKey = opts?.target?.name ?? null;
-          conflictSet = opts?.set ?? null;
-          return builder;
-        },
-        returning() {
-          return builder;
-        },
-      });
-      return builder;
-    },
-
-    update(table: unknown) {
-      let setValues: Record<string, unknown> = {};
-      let whereCond: unknown = null;
-
-      const builder = makeThenable(async () => {
-        const rows = getRows(table);
-        const colMap = buildColNameMap(table);
-        const updated: Array<Record<string, unknown>> = [];
-        for (let i = 0; i < rows.length; i += 1) {
-          if (matchesWhere(rows[i], whereCond, colMap)) {
-            rows[i] = { ...rows[i], ...setValues };
-            updated.push({ ...rows[i] });
-          }
-        }
-        return updated;
-      });
-
-      Object.assign(builder, {
-        set(vals: Record<string, unknown>) {
-          setValues = vals;
-          return builder;
-        },
-        where(cond: unknown) {
-          whereCond = cond;
-          return builder;
-        },
-        returning() {
-          return builder;
-        },
-      });
-      return builder;
-    },
-
-    delete(table: unknown) {
-      let whereCond: unknown = null;
-
-      const builder = makeThenable(async () => {
-        const rows = getRows(table);
-        const colMap = buildColNameMap(table);
-        const kept: Array<Record<string, unknown>> = [];
-        const deleted: Array<Record<string, unknown>> = [];
-        for (const row of rows) {
-          if (matchesWhere(row, whereCond, colMap)) {
-            deleted.push({ ...row });
-          } else {
-            kept.push(row);
-          }
-        }
-        tables.set(table, kept);
-        return deleted;
-      });
-
-      Object.assign(builder, {
-        where(cond: unknown) {
-          whereCond = cond;
-          return builder;
-        },
-        returning() {
-          return builder;
-        },
-      });
-      return builder;
-    },
-
-    async transaction<T>(fn: (tx: DrizzleDb) => Promise<T>): Promise<T> {
-      return fn(mockDb as unknown as DrizzleDb);
-    },
-
-    async execute() {
-      return { rows: [] };
-    },
-  };
-
-  return mockDb as unknown as DrizzleDb;
-}
-
-const hasSqlConfig = Boolean(process.env.SQL_HOST && process.env.SQL_DB_NAME);
-
-let db: DrizzleDb;
-if (hasSqlConfig) {
-  try {
-    const pool = createPool();
-    db = drizzle(pool, { schema });
-  } catch {
-    db = createMockDrizzleDb();
+async function createDummyDatabase(): Promise<NodePgDatabase<typeof schema>> {
+  if (global._dummyPgDatabase) {
+    return global._dummyPgDatabase;
   }
-} else {
-  db = createMockDrizzleDb();
+
+  const [{ PGlite }, { drizzle: drizzlePglite }, { seedDummyDatabaseIfEmpty }] =
+    await Promise.all([
+      import('@electric-sql/pglite'),
+      import('drizzle-orm/pglite'),
+      import('./dummySeed.ts'),
+    ]);
+
+  const require = createRequire(import.meta.url);
+  const { generateDrizzleJson, generateMigration } = require('drizzle-kit/api') as {
+    generateDrizzleJson: (imports: Record<string, unknown>) => unknown;
+    generateMigration: (prev: unknown, curr: unknown) => Promise<string[]>;
+  };
+
+  const client = new PGlite();
+  const statements = await generateMigration(
+    generateDrizzleJson({}),
+    generateDrizzleJson(schema),
+  );
+  if (statements.length > 0) {
+    await client.exec(statements.join('\n'));
+  }
+
+  const dummyDb = drizzlePglite(client, { schema }) as unknown as NodePgDatabase<
+    typeof schema
+  >;
+  await seedDummyDatabaseIfEmpty(dummyDb);
+  global._dummyPgDatabase = dummyDb;
+  console.log('Initialized in-memory dummy PostgreSQL database (Cloud SQL bypassed).');
+  return dummyDb;
 }
 
-export { db };
+export const db: NodePgDatabase<typeof schema> = useDummyDb
+  ? await createDummyDatabase()
+  : drizzle(createPool(), { schema });
+

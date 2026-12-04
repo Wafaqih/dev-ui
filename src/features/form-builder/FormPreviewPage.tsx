@@ -83,7 +83,7 @@ export function FormPreviewPage() {
   if (!profile) {
     return (
       <div className="max-w-md mx-auto py-8">
-        <AuthFormCard reason="Masuk ke Forbiz untuk melihat pratinjau formulir." />
+        <AuthFormCard reason="Masuk ke Forbuz untuk melihat pratinjau formulir." />
       </div>
     );
   }
@@ -160,9 +160,21 @@ export function FormPreviewPage() {
                 {profile?.name ?? 'Pengguna'}
               </span>
             </span>
-            {typeof form.responseLimit === 'number' && form.responseLimit >= 1 && (
+            {((typeof form.responseLimit === 'number' && form.responseLimit >= 1) ||
+              (typeof form.perUserResponseLimit === 'number' &&
+                form.perUserResponseLimit >= 1)) && (
               <span className="text-xs text-slate-500 font-mono tabular-nums">
-                Kuota {form.responseCount}/{form.responseLimit}
+                {[
+                  typeof form.responseLimit === 'number' && form.responseLimit >= 1
+                    ? `Kuota ${form.responseCount}/${form.responseLimit}`
+                    : null,
+                  typeof form.perUserResponseLimit === 'number' &&
+                  form.perUserResponseLimit >= 1
+                    ? `Maks. ${form.perUserResponseLimit}x/responden`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
             )}
           </div>

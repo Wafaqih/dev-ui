@@ -5,25 +5,37 @@ import {
   isAppHttpError,
   isSafeConnectionId,
   isSafeId,
+  isTransientDbError,
+  logDbError,
   sanitizeExternalUrl,
   sanitizeHttpOnlyUrl,
 } from './errors.ts';
+import { consumeFormQuotaTx } from './billing.ts';
 import { db } from './index.ts';
 import { createNotificationDb } from './notifications.ts';
+import { getSystemFormPresetByKey } from '../config/formPresets.ts';
+import { PLAN_DEFINITIONS } from '../config/plans.ts';
 import {
   notifySubmissionTargetOutcome,
   reconcileSubmissionTargetProgressTx,
+  syncAllTakeItemSubmissionTargetsForFormTx,
+  type TargetProgressOutcome,
 } from './submissionTargets.ts';
 import {
   batchGroups,
+  formDistributions,
   formQuestions,
+  formTemplates,
   forms,
   liveSheetShares,
   sensitiveFileAccessLogs,
   submissionTargets,
   submissions,
+  takeItemLists,
   takeItems,
   users,
+  type FormTemplateQuestionSnapshot,
+  type FormTemplateSettingsSnapshot,
 } from './schema.ts';
 import {
   hashVaultPassword,
@@ -47,6 +59,11 @@ import type {
   UploadSettings,
 } from '../types/form.ts';
 import type { SocialMediaQuestionSettings, SocialPlatform } from '../types/socialMedia.ts';
+import type {
+  DashboardPerformanceSummary,
+  DashboardRoleSummary,
+  DashboardTargetSummary,
+} from '../types/dashboard.ts';
 import { isValidContentBlockImageUrl } from '../utils/imageCompression.ts';
 import {
   sanitizeRichHtml,
@@ -133,6 +150,7 @@ export function serializeFormSummary(row: typeof forms.$inferSelect) {
     currentVersion: row.currentVersion,
     responseCount: row.responseCount,
     responseLimit: row.responseLimit ?? null,
+    perUserResponseLimit: row.perUserResponseLimit ?? null,
     takeItemListId: row.takeItemListId ?? null,
     takeItemListTitle: row.takeItemListTitle ?? null,
     batchGroupId: row.batchGroupId ?? null,
@@ -495,12 +513,28 @@ async function assertFormEditable(formId: string, ownerId: string) {
   return form;
 }
 
+let formQuotaColumnsEnsured = false;
+
+export async function ensureFormQuotaColumnsDb(): Promise<void> {
+  if (formQuotaColumnsEnsured) return;
+  try {
+    await db.execute(
+      sql`ALTER TABLE forms ADD COLUMN IF NOT EXISTS per_user_response_limit integer`,
+    );
+    formQuotaColumnsEnsured = true;
+  } catch (err) {
+    if (isTransientDbError(err)) return;
+    formQuotaColumnsEnsured = true;
+  }
+}
+
 export async function listUserFormsDb(
   ownerId: string,
   limitCount?: number,
   options?: { excludeArchived?: boolean },
 ) {
   try {
+    await ensureFormQuotaColumnsDb();
     const whereClause = options?.excludeArchived
       ? and(eq(forms.ownerId, ownerId), eq(forms.isArchived, false))
       : eq(forms.ownerId, ownerId);
@@ -518,7 +552,10 @@ export async function listUserFormsDb(
 
     return rows.map(serializeFormSummary);
   } catch (error) {
-    console.error('Database query failed in listUserFormsDb:', error);
+    if (isTransientDbError(error) || String(error).includes('Connection terminated') || String(error).includes('ECONNREFUSED') || String(error).includes('not running')) {
+      return [];
+    }
+    logDbError('listUserFormsDb', error);
     throw new Error('Gagal memuat daftar formulir.', { cause: error });
   }
 }
@@ -558,7 +595,7 @@ export async function createDraftFormDb(
     });
     return id;
   } catch (error) {
-    console.error('Database query failed in createDraftFormDb:', error);
+    logDbError('createDraftFormDb', error);
     throw new Error('Gagal membuat draf formulir.', { cause: error });
   }
 }
@@ -566,10 +603,11 @@ export async function createDraftFormDb(
 export async function getFormByIdDb(formId: string) {
   if (!isSafeId(formId)) return null;
   try {
+    await ensureFormQuotaColumnsDb();
     const rows = await db.select().from(forms).where(eq(forms.id, formId)).limit(1);
     return rows[0] ? serializeFormSummary(rows[0]) : null;
   } catch (error) {
-    console.error('Database query failed in getFormByIdDb:', error);
+    logDbError('getFormByIdDb', error);
     throw new Error('Gagal memuat formulir.', { cause: error });
   }
 }
@@ -584,7 +622,7 @@ export async function listFormQuestionsDb(formId: string) {
       .orderBy(asc(formQuestions.order));
     return rows.map(serializeFormQuestion);
   } catch (error) {
-    console.error('Database query failed in listFormQuestionsDb:', error);
+    logDbError('listFormQuestionsDb', error);
     throw new Error('Gagal memuat daftar pertanyaan formulir.', { cause: error });
   }
 }
@@ -629,7 +667,7 @@ export async function updateFormMetadataDb(
     await db.update(forms).set(setValues).where(eq(forms.id, formId));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateFormMetadataDb:', error);
+    logDbError('updateFormMetadataDb', error);
     throw new Error('Gagal menyimpan detail formulir.', { cause: error });
   }
 }
@@ -637,25 +675,44 @@ export async function updateFormMetadataDb(
 export async function updateFormResponseLimitDb(
   formId: string,
   ownerId: string,
-  responseLimit: number | null,
+  responseLimit?: number | null,
+  perUserResponseLimit?: number | null,
 ) {
   try {
+    await ensureFormQuotaColumnsDb();
     await assertFormEditable(formId, ownerId);
-    const sanitized =
-      responseLimit === null
-        ? null
-        : Math.min(FORM_RESPONSE_LIMIT_MAX, Math.max(1, Math.round(responseLimit)));
+    const patch: {
+      responseLimit?: number | null;
+      perUserResponseLimit?: number | null;
+      updatedAt: Date;
+    } = {
+      updatedAt: new Date(),
+    };
+
+    if (responseLimit !== undefined) {
+      patch.responseLimit =
+        responseLimit === null
+          ? null
+          : Math.min(FORM_RESPONSE_LIMIT_MAX, Math.max(1, Math.round(responseLimit)));
+    }
+
+    if (perUserResponseLimit !== undefined) {
+      patch.perUserResponseLimit =
+        perUserResponseLimit === null
+          ? null
+          : Math.min(
+              FORM_RESPONSE_LIMIT_MAX,
+              Math.max(1, Math.round(perUserResponseLimit)),
+            );
+    }
 
     await db
       .update(forms)
-      .set({
-        responseLimit: sanitized,
-        updatedAt: new Date(),
-      })
+      .set(patch)
       .where(eq(forms.id, formId));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateFormResponseLimitDb:', error);
+    logDbError('updateFormResponseLimitDb', error);
     throw new Error('Gagal memperbarui batas respons formulir.', { cause: error });
   }
 }
@@ -714,7 +771,7 @@ export async function updateFormScheduleDb(
       .where(eq(forms.id, formId));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateFormScheduleDb:', error);
+    logDbError('updateFormScheduleDb', error);
     throw new Error('Gagal memperbarui jadwal pengisian formulir.', { cause: error });
   }
 }
@@ -755,7 +812,7 @@ export async function updateFormApprovementDb(
       .where(eq(forms.id, formId));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateFormApprovementDb:', error);
+    logDbError('updateFormApprovementDb', error);
     throw new Error('Gagal memperbarui pengaturan Approvement formulir.', {
       cause: error,
     });
@@ -777,17 +834,51 @@ export async function updateFormTakeItemConfigDb(
       ? config.takeItemListTitle.trim().slice(0, 200)
       : null;
 
-    await db
-      .update(forms)
-      .set({
-        takeItemListId: cleanListId,
-        takeItemListTitle: cleanListId ? cleanTitle : null,
-        updatedAt: new Date(),
-      })
-      .where(eq(forms.id, formId));
+    const outcomes: TargetProgressOutcome[] = [];
+    await db.transaction(async (tx) => {
+      const formRows = await tx
+        .select()
+        .from(forms)
+        .where(eq(forms.id, formId))
+        .for('update');
+      const form = formRows[0];
+      if (!form) {
+        throw new AppHttpError(404, 'Formulir tidak ditemukan.');
+      }
+
+      const now = new Date();
+      await tx
+        .update(forms)
+        .set({
+          takeItemListId: cleanListId,
+          takeItemListTitle: cleanListId ? cleanTitle : null,
+          updatedAt: now,
+        })
+        .where(eq(forms.id, formId));
+
+      if (
+        cleanListId &&
+        form.status === 'Published' &&
+        !form.isArchived &&
+        form.submissionTargetEnabled
+      ) {
+        const syncOutcomes = await syncAllTakeItemSubmissionTargetsForFormTx(
+          tx,
+          {
+            ...form,
+            takeItemListId: cleanListId,
+            takeItemListTitle: cleanTitle,
+          },
+          now,
+        );
+        outcomes.push(...syncOutcomes);
+      }
+    });
+
+    await Promise.all(outcomes.map((outcome) => notifySubmissionTargetOutcome(outcome)));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateFormTakeItemConfigDb:', error);
+    logDbError('updateFormTakeItemConfigDb', error);
     throw new Error('Gagal memperbarui pengaturan Take Item formulir.', {
       cause: error,
     });
@@ -800,7 +891,7 @@ export async function getFormPrivateFeeDb(formId: string, ownerId: string) {
     return Math.min(FORM_FEE_MAX, Math.max(0, Math.round(form.fee ?? 0)));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getFormPrivateFeeDb:', error);
+    logDbError('getFormPrivateFeeDb', error);
     throw new Error('Gagal memuat konfigurasi fee formulir.', { cause: error });
   }
 }
@@ -825,7 +916,7 @@ export async function updateFormPrivateFeeDb(
       .where(eq(forms.id, formId));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateFormPrivateFeeDb:', error);
+    logDbError('updateFormPrivateFeeDb', error);
     throw new Error('Gagal menyimpan fee formulir.', { cause: error });
   }
 }
@@ -853,19 +944,50 @@ export async function publishFormDb(formId: string, ownerId: string) {
       );
     }
 
-    const now = new Date();
-    await db
-      .update(forms)
-      .set({
-        status: 'Published',
-        publishedAt: ownedForm.publishedAt ?? now,
-        updatedAt: now,
-      })
-      .where(eq(forms.id, formId));
-    return ownedForm.batchGroupId ?? null;
+    const outcomes: TargetProgressOutcome[] = [];
+    const batchGroupId = await db.transaction(async (tx) => {
+      const formRows = await tx
+        .select()
+        .from(forms)
+        .where(eq(forms.id, formId))
+        .for('update');
+      const form = formRows[0];
+      if (!form) {
+        throw new AppHttpError(404, 'Formulir tidak ditemukan.');
+      }
+
+      const now = new Date();
+      const publishedAt = form.publishedAt ?? now;
+      await tx
+        .update(forms)
+        .set({
+          status: 'Published',
+          publishedAt,
+          updatedAt: now,
+        })
+        .where(eq(forms.id, formId));
+
+      if (!form.isArchived && form.submissionTargetEnabled && form.takeItemListId) {
+        const syncOutcomes = await syncAllTakeItemSubmissionTargetsForFormTx(
+          tx,
+          {
+            ...form,
+            status: 'Published',
+            publishedAt,
+          },
+          now,
+        );
+        outcomes.push(...syncOutcomes);
+      }
+
+      return form.batchGroupId ?? null;
+    });
+
+    await Promise.all(outcomes.map((outcome) => notifySubmissionTargetOutcome(outcome)));
+    return batchGroupId;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in publishFormDb:', error);
+    logDbError('publishFormDb', error);
     throw new Error('Gagal menerbitkan formulir.', { cause: error });
   }
 }
@@ -883,7 +1005,7 @@ export async function closeFormDb(formId: string, ownerId: string) {
     return ownedForm.batchGroupId ?? null;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in closeFormDb:', error);
+    logDbError('closeFormDb', error);
     throw new Error('Gagal menutup formulir.', { cause: error });
   }
 }
@@ -912,7 +1034,7 @@ export async function setFormArchivedDb(
     return ownedForm.batchGroupId ?? null;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in setFormArchivedDb:', error);
+    logDbError('setFormArchivedDb', error);
     throw new Error(
       archived ? 'Gagal mengarsipkan formulir.' : 'Gagal memulihkan formulir dari arsip.',
       { cause: error },
@@ -957,7 +1079,7 @@ export async function setBatchGroupArchivedDb(
     return updatedRows.map((row) => row.id);
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in setBatchGroupArchivedDb:', error);
+    logDbError('setBatchGroupArchivedDb', error);
     throw new Error(
       archived ? 'Gagal mengarsipkan grup sheet.' : 'Gagal memulihkan grup sheet dari arsip.',
       { cause: error },
@@ -1009,7 +1131,7 @@ export async function getBatchGroupDb(groupId: string) {
       .limit(1);
     return rows[0] ? await enrichBatchGroupWithStatuses(rows[0]) : null;
   } catch (error) {
-    console.error('Database query failed in getBatchGroupDb:', error);
+    logDbError('getBatchGroupDb', error);
     throw new Error('Gagal memuat grup sheet formulir.', { cause: error });
   }
 }
@@ -1111,6 +1233,7 @@ export async function createFormBatchDb(
         currentVersion: 1,
         responseCount: 0,
         responseLimit: sourceForm.responseLimit ?? null,
+        perUserResponseLimit: sourceForm.perUserResponseLimit ?? null,
         batchGroupId: groupId,
         batchNumber: nextBatchNumber,
         fee: Math.min(FORM_FEE_MAX, Math.max(0, Math.round(sourceForm.fee ?? 0))),
@@ -1202,7 +1325,7 @@ export async function createFormBatchDb(
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in createFormBatchDb:', error);
+    logDbError('createFormBatchDb', error);
     throw new Error('Gagal membuat sheet formulir baru.', { cause: error });
   }
 }
@@ -1231,7 +1354,7 @@ export async function updateBatchGroupTitleDb(
     return serializeBatchGroup(rows[0]);
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateBatchGroupTitleDb:', error);
+    logDbError('updateBatchGroupTitleDb', error);
     throw new Error('Gagal memperbarui judul grup sheet.', { cause: error });
   }
 }
@@ -1292,7 +1415,7 @@ export async function deleteFormWithQuestionsDb(formId: string, ownerId: string)
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in deleteFormWithQuestionsDb:', error);
+    logDbError('deleteFormWithQuestionsDb', error);
     throw new Error('Gagal menghapus formulir.', { cause: error });
   }
 }
@@ -1337,7 +1460,7 @@ export async function addFormQuestionDb(
     return id;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in addFormQuestionDb:', error);
+    logDbError('addFormQuestionDb', error);
     throw new Error('Gagal menambahkan pertanyaan.', { cause: error });
   }
 }
@@ -1422,7 +1545,7 @@ export async function saveFormQuestionDb(
     }
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in saveFormQuestionDb:', error);
+    logDbError('saveFormQuestionDb', error);
     throw new Error('Gagal menyimpan pertanyaan.', { cause: error });
   }
 }
@@ -1504,7 +1627,7 @@ export async function duplicateFormQuestionDb(
     return id;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in duplicateFormQuestionDb:', error);
+    logDbError('duplicateFormQuestionDb', error);
     throw new Error('Gagal menduplikasi pertanyaan.', { cause: error });
   }
 }
@@ -1524,7 +1647,7 @@ export async function deleteFormQuestionDb(
       .where(and(eq(formQuestions.id, questionId), eq(formQuestions.formId, formId)));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in deleteFormQuestionDb:', error);
+    logDbError('deleteFormQuestionDb', error);
     throw new Error('Gagal menghapus pertanyaan.', { cause: error });
   }
 }
@@ -1553,7 +1676,7 @@ export async function reorderFormQuestionsDb(
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in reorderFormQuestionsDb:', error);
+    logDbError('reorderFormQuestionsDb', error);
     throw new Error('Gagal mengubah urutan pertanyaan.', { cause: error });
   }
 }
@@ -1820,6 +1943,7 @@ export async function submitFormResponseDb(input: {
   const cleanUserName = (input.userName.trim() || 'Pengguna').slice(0, 80);
 
   try {
+    await ensureFormQuotaColumnsDb();
     const txResult = await db.transaction(async (tx) => {
       const formRows = await tx
         .select()
@@ -1855,6 +1979,29 @@ export async function submitFormResponseDb(input: {
         currentActiveCount >= liveForm.responseLimit
       ) {
         throw new AppHttpError(400, 'Kuota pengisian formulir sudah penuh.');
+      }
+
+      if (
+        typeof liveForm.perUserResponseLimit === 'number' &&
+        liveForm.perUserResponseLimit >= 1
+      ) {
+        const userCountRows = await tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(submissions)
+          .where(
+            and(
+              eq(submissions.formId, liveForm.id),
+              eq(submissions.userId, input.userId),
+              sql`${submissions.approvalStatus} <> 'rejected'`,
+            ),
+          );
+        const userActiveCount = Math.max(0, userCountRows[0]?.count ?? 0);
+        if (userActiveCount >= liveForm.perUserResponseLimit) {
+          throw new AppHttpError(
+            400,
+            `Anda telah mencapai batas maksimal pengisian (${liveForm.perUserResponseLimit} kali) untuk formulir ini.`,
+          );
+        }
       }
 
       const now = new Date();
@@ -1987,7 +2134,7 @@ export async function submitFormResponseDb(input: {
     return txResult;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in submitFormResponseDb:', error);
+    logDbError('submitFormResponseDb', error);
     throw new Error('Gagal mengirim jawaban formulir.', { cause: error });
   }
 }
@@ -2021,7 +2168,7 @@ export async function getSubmissionByIdDb(submissionId: string, viewerUid: strin
     );
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getSubmissionByIdDb:', error);
+    logDbError('getSubmissionByIdDb', error);
     throw new Error('Gagal memuat detail respons.', { cause: error });
   }
 }
@@ -2084,7 +2231,7 @@ export async function listUserSubmissionsDb(userId: string, limitCount?: number)
       ),
     );
   } catch (error) {
-    console.error('Database query failed in listUserSubmissionsDb:', error);
+    logDbError('listUserSubmissionsDb', error);
     throw new Error('Gagal memuat riwayat pengisian formulir.', { cause: error });
   }
 }
@@ -2126,8 +2273,31 @@ export async function getUserRevisionSubmissionForFormDb(
       sensitiveQuestionIds,
     );
   } catch (error) {
-    console.error('Database query failed in getUserRevisionSubmissionForFormDb:', error);
+    logDbError('getUserRevisionSubmissionForFormDb', error);
     throw new Error('Gagal memeriksa status revisi pengisian.', { cause: error });
+  }
+}
+
+export async function getUserFormSubmissionCountDb(
+  formId: string,
+  userId: string,
+): Promise<number> {
+  if (!isSafeId(formId) || !isSafeId(userId)) return 0;
+  try {
+    const rows = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(submissions)
+      .where(
+        and(
+          eq(submissions.formId, formId),
+          eq(submissions.userId, userId),
+          sql`${submissions.approvalStatus} <> 'rejected'`,
+        ),
+      );
+    return Math.max(0, rows[0]?.count ?? 0);
+  } catch (error) {
+    logDbError('getUserFormSubmissionCountDb', error);
+    throw new Error('Gagal memeriksa jumlah pengisian pengguna.', { cause: error });
   }
 }
 
@@ -2302,7 +2472,7 @@ export async function resubmitRevisionDb(input: {
     return txResult;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in resubmitRevisionDb:', error);
+    logDbError('resubmitRevisionDb', error);
     throw new Error('Gagal mengirim ulang revisi jawaban.', { cause: error });
   }
 }
@@ -2515,7 +2685,7 @@ export async function updateSubmissionApprovalDb(input: {
     };
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateSubmissionApprovalDb:', error);
+    logDbError('updateSubmissionApprovalDb', error);
     throw new Error('Gagal memperbarui status Approvement.', { cause: error });
   }
 }
@@ -2547,7 +2717,7 @@ export async function listFormSubmissionsDb(formId: string, ownerId: string) {
     );
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in listFormSubmissionsDb:', error);
+    logDbError('listFormSubmissionsDb', error);
     throw new Error('Gagal memuat respons formulir.', { cause: error });
   }
 }
@@ -2656,7 +2826,7 @@ export async function deleteFormSubmissionDb(submissionId: string, ownerId: stri
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in deleteFormSubmissionDb:', error);
+    logDbError('deleteFormSubmissionDb', error);
     throw new Error('Gagal menghapus respons formulir.', { cause: error });
   }
 }
@@ -2726,7 +2896,7 @@ export async function getUploadQuestionForFormUploadDb(
     return { uploadSettings: settings };
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getUploadQuestionForFormUploadDb:', error);
+    logDbError('getUploadQuestionForFormUploadDb', error);
     throw new Error('Gagal memverifikasi komponen unggah sensitif.', { cause: error });
   }
 }
@@ -2990,3 +3160,1605 @@ export async function getSubmissionSensitiveFileForOwnerDb(
     storagePath,
   };
 }
+
+// ============================================================================
+// Form Templates
+// ============================================================================
+
+let formTemplatesTableReadyPromise: Promise<void> | null = null;
+
+async function ensureFormTemplatesTableReady(): Promise<void> {
+  if (!formTemplatesTableReadyPromise) {
+    formTemplatesTableReadyPromise = (async () => {
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "form_templates" (
+          "id" text PRIMARY KEY NOT NULL,
+          "owner_id" text NOT NULL,
+          "owner_name" text NOT NULL,
+          "name" text NOT NULL,
+          "description" text DEFAULT '' NOT NULL,
+          "source_form_id" text,
+          "source_form_status" text,
+          "settings" jsonb NOT NULL,
+          "questions" jsonb NOT NULL,
+          "usage_count" integer DEFAULT 0 NOT NULL,
+          "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+          "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+        );
+      `);
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "form_templates_owner_idx" ON "form_templates" ("owner_id");
+      `);
+    })().catch((err) => {
+      formTemplatesTableReadyPromise = null;
+      throw err;
+    });
+  }
+  return formTemplatesTableReadyPromise;
+}
+
+function serializeFormTemplate(row: typeof formTemplates.$inferSelect) {
+  const questions = Array.isArray(row.questions) ? row.questions : [];
+  const settings = (row.settings as FormTemplateSettingsSnapshot) ?? {};
+  return {
+    id: row.id,
+    ownerId: row.ownerId,
+    ownerName: row.ownerName,
+    name: row.name,
+    description: row.description ?? '',
+    sourceFormId: row.sourceFormId ?? null,
+    sourceFormStatus: row.sourceFormStatus ?? null,
+    questionCount: questions.length,
+    usageCount: row.usageCount ?? 0,
+    settings,
+    questions,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function sanitizeTemplateQuestionSnapshots(
+  rawQuestions: unknown,
+): FormTemplateQuestionSnapshot[] {
+  const arr = Array.isArray(rawQuestions) ? rawQuestions : [];
+  const sanitized: FormTemplateQuestionSnapshot[] = [];
+
+  for (const raw of arr.slice(0, 100)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const qType = typeof item.type === 'string' ? item.type : '';
+    if (!VALID_QUESTION_TYPES.has(qType as QuestionType)) continue;
+    const nonInput = isNonInputQuestionType(qType);
+    const rawTitle = typeof item.title === 'string' ? item.title.trim() : '';
+    const title = nonInput
+      ? rawTitle.slice(0, QUESTION_TITLE_MAX_LENGTH)
+      : (rawTitle || 'Pertanyaan Tanpa Judul').slice(0, QUESTION_TITLE_MAX_LENGTH);
+    const description =
+      typeof item.description === 'string'
+        ? item.description.slice(0, QUESTION_DESC_MAX_LENGTH)
+        : '';
+
+    const snapshot: FormTemplateQuestionSnapshot = {
+      type: qType,
+      title,
+      description,
+      required: nonInput ? false : Boolean(item.required),
+      order: sanitized.length,
+    };
+
+    if (qType === 'choice') {
+      snapshot.choiceSettings = sanitizeChoiceSettings(
+        item.choiceSettings as Partial<ChoiceSettings>,
+      );
+    } else if (qType === 'upload_file') {
+      snapshot.uploadSettings = sanitizeUploadSettings(
+        item.uploadSettings as Partial<UploadSettings>,
+      );
+    } else if (qType === 'choice_team') {
+      snapshot.teamChoiceSettings = sanitizeTeamChoiceSettings(
+        item.teamChoiceSettings as Partial<TeamChoiceSettings>,
+      );
+    } else if (qType === 'social_media') {
+      snapshot.socialMediaSettings = sanitizeSocialMediaSettings(
+        item.socialMediaSettings as Partial<SocialMediaQuestionSettings>,
+      );
+    } else if (qType === 'read_only_text') {
+      snapshot.readOnlyTextSettings = sanitizeReadOnlyTextSettings(
+        item.readOnlyTextSettings as Partial<ReadOnlyTextSettings>,
+      );
+    } else if (qType === 'content_block') {
+      snapshot.contentBlockSettings = sanitizeContentBlockSettings(
+        item.contentBlockSettings as Partial<ContentBlockSettings>,
+      );
+    }
+
+    sanitized.push(snapshot);
+  }
+
+  return sanitized;
+}
+
+function sanitizeTemplateSettingsSnapshot(
+  rawSettings: unknown,
+  fallback?: FormTemplateSettingsSnapshot,
+): FormTemplateSettingsSnapshot {
+  const s =
+    rawSettings && typeof rawSettings === 'object'
+      ? (rawSettings as Record<string, unknown>)
+      : {};
+  const base = fallback ?? {};
+
+  const rawLimit =
+    s.responseLimit !== undefined ? s.responseLimit : base.responseLimit;
+  const responseLimit =
+    typeof rawLimit === 'number' &&
+    Number.isFinite(rawLimit) &&
+    rawLimit >= 1
+      ? Math.min(FORM_RESPONSE_LIMIT_MAX, Math.round(rawLimit))
+      : null;
+
+  const rawPerUserLimit =
+    s.perUserResponseLimit !== undefined
+      ? s.perUserResponseLimit
+      : base.perUserResponseLimit;
+  const perUserResponseLimit =
+    typeof rawPerUserLimit === 'number' &&
+    Number.isFinite(rawPerUserLimit) &&
+    rawPerUserLimit >= 1
+      ? Math.min(FORM_RESPONSE_LIMIT_MAX, Math.round(rawPerUserLimit))
+      : null;
+
+  const rawBanner =
+    typeof s.bannerUrl === 'string'
+      ? s.bannerUrl.trim()
+      : (base.bannerUrl ?? '').trim();
+  const bannerUrl =
+    isValidContentBlockImageUrl(rawBanner) || rawBanner === '' ? rawBanner : '';
+
+  const rawFee = s.fee !== undefined ? Number(s.fee) : Number(base.fee ?? 0);
+  const fee = Math.min(
+    FORM_FEE_MAX,
+    Math.max(0, Math.round(Number.isFinite(rawFee) ? rawFee : 0)),
+  );
+
+  const rawListId =
+    s.takeItemListId !== undefined ? s.takeItemListId : base.takeItemListId;
+  const takeItemListId =
+    typeof rawListId === 'string' && isSafeId(rawListId.trim())
+      ? rawListId.trim()
+      : null;
+
+  const rawListTitle =
+    s.takeItemListTitle !== undefined
+      ? s.takeItemListTitle
+      : base.takeItemListTitle;
+  const takeItemListTitle =
+    takeItemListId && typeof rawListTitle === 'string' && rawListTitle.trim()
+      ? rawListTitle.trim().slice(0, 200)
+      : null;
+
+  const parseOptionalIsoString = (
+    raw: unknown,
+    fallbackValue?: string | null,
+  ): string | null => {
+    const candidate = raw !== undefined ? raw : fallbackValue;
+    if (typeof candidate !== 'string' || !candidate.trim()) return null;
+    const parsed = new Date(candidate);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return parsed.toISOString();
+  };
+
+  const submissionOpenAt = parseOptionalIsoString(
+    s.submissionOpenAt,
+    base.submissionOpenAt,
+  );
+  let submissionCloseAt = parseOptionalIsoString(
+    s.submissionCloseAt,
+    base.submissionCloseAt,
+  );
+  if (
+    submissionOpenAt &&
+    submissionCloseAt &&
+    new Date(submissionCloseAt).getTime() <= new Date(submissionOpenAt).getTime()
+  ) {
+    submissionCloseAt = null;
+  }
+
+  const submissionTargetEnabled =
+    s.submissionTargetEnabled !== undefined
+      ? Boolean(s.submissionTargetEnabled)
+      : Boolean(base.submissionTargetEnabled);
+  const submissionTargetFixedDeadlineAt = submissionTargetEnabled
+    ? parseOptionalIsoString(
+        s.submissionTargetFixedDeadlineAt,
+        base.submissionTargetFixedDeadlineAt,
+      )
+    : null;
+  const submissionTargetDeadlineEnabled = Boolean(
+    submissionTargetEnabled &&
+      (submissionTargetFixedDeadlineAt !== null ||
+        (s.submissionTargetDeadlineEnabled !== undefined
+          ? Boolean(s.submissionTargetDeadlineEnabled)
+          : Boolean(base.submissionTargetDeadlineEnabled))),
+  );
+
+  return {
+    responseLimit,
+    perUserResponseLimit,
+    takeItemListId,
+    takeItemListTitle,
+    fee,
+    submissionOpenAt,
+    submissionCloseAt,
+    approvementEnabled:
+      s.approvementEnabled !== undefined
+        ? Boolean(s.approvementEnabled)
+        : Boolean(base.approvementEnabled),
+    approvementRoles: sanitizeApprovementRoles(
+      s.approvementRoles !== undefined
+        ? s.approvementRoles
+        : base.approvementRoles,
+    ),
+    submissionTargetEnabled,
+    submissionTargetDescription: String(
+      s.submissionTargetDescription !== undefined
+        ? s.submissionTargetDescription
+        : (base.submissionTargetDescription ?? ''),
+    ).slice(0, 1000),
+    submissionTargetDeadlineEnabled,
+    submissionTargetDeadlineMode:
+      submissionTargetFixedDeadlineAt !== null ||
+      (s.submissionTargetDeadlineMode ?? base.submissionTargetDeadlineMode) ===
+        'owner'
+        ? 'owner'
+        : 'respondent',
+    submissionTargetFixedDeadlineAt,
+    bannerUrl,
+  };
+}
+
+export async function listUserFormTemplatesDb(ownerId: string) {
+  try {
+    await ensureFormTemplatesTableReady();
+    const rows = await db
+      .select()
+      .from(formTemplates)
+      .where(eq(formTemplates.ownerId, ownerId))
+      .orderBy(desc(formTemplates.updatedAt));
+    return rows.map(serializeFormTemplate);
+  } catch (error) {
+    if (
+      isTransientDbError(error) ||
+      String(error).includes('Connection terminated') ||
+      String(error).includes('ECONNREFUSED') ||
+      String(error).includes('not running')
+    ) {
+      return [];
+    }
+    logDbError('listUserFormTemplatesDb', error);
+    throw new Error('Gagal memuat daftar template formulir.', { cause: error });
+  }
+}
+
+export async function getFormTemplateByIdDb(
+  templateId: string,
+  ownerId: string,
+) {
+  if (!isSafeId(templateId)) {
+    throw new AppHttpError(400, 'ID template tidak valid.');
+  }
+  try {
+    await ensureFormTemplatesTableReady();
+    const rows = await db
+      .select()
+      .from(formTemplates)
+      .where(eq(formTemplates.id, templateId))
+      .limit(1);
+    const row = rows[0];
+    if (!row) {
+      throw new AppHttpError(404, 'Template formulir tidak ditemukan.');
+    }
+    if (row.ownerId !== ownerId) {
+      throw new AppHttpError(
+        403,
+        'Anda tidak memiliki izin mengakses template ini.',
+        'PERMISSION_DENIED',
+      );
+    }
+    return serializeFormTemplate(row);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('getFormTemplateByIdDb', error);
+    throw new Error('Gagal memuat template formulir.', { cause: error });
+  }
+}
+
+export async function createFormTemplateDb(
+  ownerId: string,
+  ownerName: string,
+  input: {
+    name?: unknown;
+    description?: unknown;
+    questions?: unknown;
+    settings?: unknown;
+  },
+) {
+  try {
+    await ensureFormTemplatesTableReady();
+    const rawName = typeof input.name === 'string' ? input.name.trim() : '';
+    const templateName = (rawName || 'Template Formulir').slice(
+      0,
+      FORM_TITLE_MAX_LENGTH,
+    );
+    const templateDescription =
+      typeof input.description === 'string'
+        ? input.description.slice(0, FORM_DESC_MAX_LENGTH)
+        : '';
+
+    const questionSnapshots = sanitizeTemplateQuestionSnapshots(input.questions);
+    const settingsSnapshot = sanitizeTemplateSettingsSnapshot(input.settings);
+
+    const id = generateId();
+    const now = new Date();
+    const cleanOwnerName = (ownerName.trim() || 'Pengguna').slice(0, 80);
+
+    const [created] = await db
+      .insert(formTemplates)
+      .values({
+        id,
+        ownerId,
+        ownerName: cleanOwnerName,
+        name: templateName,
+        description: templateDescription,
+        sourceFormId: null,
+        sourceFormStatus: 'Custom',
+        settings: settingsSnapshot,
+        questions: questionSnapshots,
+        usageCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    return serializeFormTemplate(created);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('createFormTemplateDb', error);
+    throw new Error('Gagal membuat template formulir.', { cause: error });
+  }
+}
+
+export async function createFormTemplateFromFormDb(
+  formId: string,
+  ownerId: string,
+  ownerName: string,
+  input?: { name?: unknown; description?: unknown },
+) {
+  try {
+    await ensureFormTemplatesTableReady();
+    const sourceForm = await assertFormOwner(formId, ownerId);
+    const sourceQuestions = await db
+      .select()
+      .from(formQuestions)
+      .where(eq(formQuestions.formId, sourceForm.id))
+      .orderBy(asc(formQuestions.order));
+
+    const rawName = typeof input?.name === 'string' ? input.name.trim() : '';
+    const templateName = (
+      rawName ||
+      sourceForm.title.trim() ||
+      'Template Formulir'
+    ).slice(0, FORM_TITLE_MAX_LENGTH);
+
+    const rawDesc =
+      typeof input?.description === 'string'
+        ? input.description
+        : sourceForm.description ?? '';
+    const templateDescription = rawDesc.slice(0, FORM_DESC_MAX_LENGTH);
+
+    const settingsSnapshot: FormTemplateSettingsSnapshot = {
+      responseLimit: sourceForm.responseLimit ?? null,
+      perUserResponseLimit: sourceForm.perUserResponseLimit ?? null,
+      takeItemListId: sourceForm.takeItemListId ?? null,
+      takeItemListTitle: sourceForm.takeItemListTitle ?? null,
+      fee: Math.min(FORM_FEE_MAX, Math.max(0, Math.round(sourceForm.fee ?? 0))),
+      submissionOpenAt: sourceForm.submissionOpenAt
+        ? sourceForm.submissionOpenAt.toISOString()
+        : null,
+      submissionCloseAt: sourceForm.submissionCloseAt
+        ? sourceForm.submissionCloseAt.toISOString()
+        : null,
+      approvementEnabled: Boolean(sourceForm.approvementEnabled),
+      approvementRoles: sanitizeApprovementRoles(sourceForm.approvementRoles),
+      submissionTargetEnabled: Boolean(sourceForm.submissionTargetEnabled),
+      submissionTargetDescription: sourceForm.submissionTargetDescription ?? '',
+      submissionTargetDeadlineEnabled: Boolean(
+        sourceForm.submissionTargetDeadlineEnabled,
+      ),
+      submissionTargetDeadlineMode:
+        sourceForm.submissionTargetDeadlineMode === 'owner'
+          ? 'owner'
+          : 'respondent',
+      submissionTargetFixedDeadlineAt: sourceForm.submissionTargetFixedDeadlineAt
+        ? sourceForm.submissionTargetFixedDeadlineAt.toISOString()
+        : null,
+      bannerUrl: sourceForm.bannerUrl ?? '',
+    };
+
+    const questionSnapshots: FormTemplateQuestionSnapshot[] = sourceQuestions.map(
+      (q, idx) => ({
+        type: q.type,
+        title: isNonInputQuestionType(q.type)
+          ? (q.title || '').trim().slice(0, QUESTION_TITLE_MAX_LENGTH)
+          : ((q.title || '').trim() || 'Pertanyaan Tanpa Judul').slice(
+              0,
+              QUESTION_TITLE_MAX_LENGTH,
+            ),
+        description: (q.description || '').slice(0, QUESTION_DESC_MAX_LENGTH),
+        required: isNonInputQuestionType(q.type) ? false : Boolean(q.required),
+        order: idx,
+        ...(q.choiceSettings ? { choiceSettings: q.choiceSettings } : {}),
+        ...(q.uploadSettings ? { uploadSettings: q.uploadSettings } : {}),
+        ...(q.teamChoiceSettings ? { teamChoiceSettings: q.teamChoiceSettings } : {}),
+        ...(q.socialMediaSettings ? { socialMediaSettings: q.socialMediaSettings } : {}),
+        ...(q.readOnlyTextSettings ? { readOnlyTextSettings: q.readOnlyTextSettings } : {}),
+        ...(q.contentBlockSettings ? { contentBlockSettings: q.contentBlockSettings } : {}),
+      }),
+    );
+
+    const id = generateId();
+    const now = new Date();
+    const cleanOwnerName = (
+      ownerName.trim() ||
+      sourceForm.ownerName ||
+      'Pengguna'
+    ).slice(0, 80);
+
+    const sourceStatus = sourceForm.isArchived ? 'Archived' : sourceForm.status;
+
+    const [created] = await db
+      .insert(formTemplates)
+      .values({
+        id,
+        ownerId,
+        ownerName: cleanOwnerName,
+        name: templateName,
+        description: templateDescription,
+        sourceFormId: sourceForm.id,
+        sourceFormStatus: sourceStatus,
+        settings: settingsSnapshot,
+        questions: questionSnapshots,
+        usageCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    return serializeFormTemplate(created);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('createFormTemplateFromFormDb', error);
+    throw new Error('Gagal menyimpan formulir sebagai template.', {
+      cause: error,
+    });
+  }
+}
+
+export async function updateFormTemplateDb(
+  templateId: string,
+  ownerId: string,
+  input: {
+    name?: unknown;
+    description?: unknown;
+    questions?: unknown;
+    settings?: unknown;
+  },
+) {
+  if (!isSafeId(templateId)) {
+    throw new AppHttpError(400, 'ID template tidak valid.');
+  }
+  try {
+    await ensureFormTemplatesTableReady();
+    const rows = await db
+      .select()
+      .from(formTemplates)
+      .where(eq(formTemplates.id, templateId))
+      .limit(1);
+    const existing = rows[0];
+    if (!existing) {
+      throw new AppHttpError(404, 'Template formulir tidak ditemukan.');
+    }
+    if (existing.ownerId !== ownerId) {
+      throw new AppHttpError(
+        403,
+        'Anda tidak memiliki izin mengubah template ini.',
+        'PERMISSION_DENIED',
+      );
+    }
+
+    const cleanName = (
+      (typeof input.name === 'string' ? input.name.trim() : '') ||
+      existing.name ||
+      'Template Formulir'
+    ).slice(0, FORM_TITLE_MAX_LENGTH);
+    const cleanDescription =
+      typeof input.description === 'string'
+        ? input.description.slice(0, FORM_DESC_MAX_LENGTH)
+        : existing.description;
+
+    const nextQuestions = Array.isArray(input.questions)
+      ? sanitizeTemplateQuestionSnapshots(input.questions)
+      : existing.questions;
+    const nextSettings =
+      input.settings !== undefined
+        ? sanitizeTemplateSettingsSnapshot(
+            input.settings,
+            existing.settings as FormTemplateSettingsSnapshot,
+          )
+        : existing.settings;
+
+    const [updated] = await db
+      .update(formTemplates)
+      .set({
+        name: cleanName,
+        description: cleanDescription,
+        questions: nextQuestions,
+        settings: nextSettings,
+        updatedAt: new Date(),
+      })
+      .where(eq(formTemplates.id, templateId))
+      .returning();
+
+    return serializeFormTemplate(updated);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateFormTemplateDb', error);
+    throw new Error('Gagal memperbarui template formulir.', { cause: error });
+  }
+}
+
+export async function deleteFormTemplateDb(
+  templateId: string,
+  ownerId: string,
+) {
+  if (!isSafeId(templateId)) {
+    throw new AppHttpError(400, 'ID template tidak valid.');
+  }
+  try {
+    await ensureFormTemplatesTableReady();
+    const deleted = await db
+      .delete(formTemplates)
+      .where(
+        and(
+          eq(formTemplates.id, templateId),
+          eq(formTemplates.ownerId, ownerId),
+        ),
+      )
+      .returning({ id: formTemplates.id });
+
+    if (deleted.length === 0) {
+      throw new AppHttpError(
+        404,
+        'Template formulir tidak ditemukan atau Anda tidak memiliki izin.',
+      );
+    }
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('deleteFormTemplateDb', error);
+    throw new Error('Gagal menghapus template formulir.', { cause: error });
+  }
+}
+
+export async function createFormFromTemplateDb(
+  templateId: string,
+  ownerId: string,
+  ownerName: string,
+  initialResponseLimit: number | null = null,
+) {
+  if (!isSafeId(templateId)) {
+    throw new AppHttpError(400, 'ID template tidak valid.');
+  }
+
+  const maxPlanLimit =
+    typeof initialResponseLimit === 'number' &&
+    Number.isFinite(initialResponseLimit) &&
+    initialResponseLimit >= 1
+      ? Math.min(FORM_RESPONSE_LIMIT_MAX, Math.round(initialResponseLimit))
+      : null;
+
+  try {
+    await ensureFormTemplatesTableReady();
+    return await db.transaction(async (tx) => {
+      const templateRows = await tx
+        .select()
+        .from(formTemplates)
+        .where(eq(formTemplates.id, templateId))
+        .for('update');
+
+      const template = templateRows[0];
+      if (!template) {
+        throw new AppHttpError(404, 'Template formulir tidak ditemukan.');
+      }
+      if (template.ownerId !== ownerId) {
+        throw new AppHttpError(
+          403,
+          'Anda tidak memiliki izin menggunakan template ini.',
+          'PERMISSION_DENIED',
+        );
+      }
+
+      const settings = (template.settings as FormTemplateSettingsSnapshot) ?? {};
+      const templateQuestions = Array.isArray(template.questions)
+        ? template.questions
+        : [];
+
+      let resolvedTakeItemListId: string | null = null;
+      let resolvedTakeItemListTitle: string | null = null;
+      if (settings.takeItemListId && isSafeId(settings.takeItemListId)) {
+        const listRows = await tx
+          .select({
+            id: takeItemLists.id,
+            title: takeItemLists.title,
+            ownerId: takeItemLists.ownerId,
+          })
+          .from(takeItemLists)
+          .where(eq(takeItemLists.id, settings.takeItemListId))
+          .limit(1);
+        if (listRows[0] && listRows[0].ownerId === ownerId) {
+          resolvedTakeItemListId = listRows[0].id;
+          resolvedTakeItemListTitle =
+            listRows[0].title || settings.takeItemListTitle || null;
+        }
+      }
+
+      const rawTemplateLimit =
+        typeof settings.responseLimit === 'number' &&
+        Number.isFinite(settings.responseLimit) &&
+        settings.responseLimit >= 1
+          ? Math.min(FORM_RESPONSE_LIMIT_MAX, Math.round(settings.responseLimit))
+          : null;
+
+      const resolvedLimit =
+        maxPlanLimit !== null
+          ? rawTemplateLimit !== null
+            ? Math.min(rawTemplateLimit, maxPlanLimit)
+            : maxPlanLimit
+          : rawTemplateLimit;
+
+      const cleanBannerUrl =
+        typeof settings.bannerUrl === 'string' &&
+        (isValidContentBlockImageUrl(settings.bannerUrl.trim()) ||
+          settings.bannerUrl.trim() === '')
+          ? settings.bannerUrl.trim()
+          : '';
+
+      const newFormId = generateId();
+      const now = new Date();
+      const cleanTitle = (
+        template.name.trim() || 'Formulir Tanpa Judul'
+      ).slice(0, FORM_TITLE_MAX_LENGTH);
+      const cleanDescription = (template.description || '').slice(
+        0,
+        FORM_DESC_MAX_LENGTH,
+      );
+      const cleanOwnerName = (
+        ownerName.trim() ||
+        template.ownerName ||
+        'Pengguna'
+      ).slice(0, 80);
+
+      const parseOptionalDate = (raw?: string | null): Date | null => {
+        if (typeof raw !== 'string' || !raw.trim()) return null;
+        const parsed = new Date(raw);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+      };
+      const restoredOpenAt = parseOptionalDate(settings.submissionOpenAt);
+      const rawCloseAt = parseOptionalDate(settings.submissionCloseAt);
+      const restoredCloseAt =
+        restoredOpenAt && rawCloseAt && rawCloseAt.getTime() <= restoredOpenAt.getTime()
+          ? null
+          : rawCloseAt;
+      const restoredFixedDeadlineAt = Boolean(settings.submissionTargetEnabled)
+        ? parseOptionalDate(settings.submissionTargetFixedDeadlineAt)
+        : null;
+      const restoredTargetDeadlineEnabled = Boolean(
+        settings.submissionTargetEnabled &&
+          (restoredFixedDeadlineAt !== null ||
+            settings.submissionTargetDeadlineEnabled),
+      );
+
+      await tx.insert(forms).values({
+        id: newFormId,
+        title: cleanTitle,
+        description: cleanDescription,
+        ownerId,
+        ownerName: cleanOwnerName,
+        status: 'Draft',
+        isArchived: false,
+        archivedAt: null,
+        currentVersion: 1,
+        responseCount: 0,
+        responseLimit: resolvedLimit,
+        perUserResponseLimit:
+          typeof settings.perUserResponseLimit === 'number' &&
+          Number.isFinite(settings.perUserResponseLimit) &&
+          settings.perUserResponseLimit >= 1
+            ? Math.min(
+                FORM_RESPONSE_LIMIT_MAX,
+                Math.round(settings.perUserResponseLimit),
+              )
+            : null,
+        takeItemListId: resolvedTakeItemListId,
+        takeItemListTitle: resolvedTakeItemListTitle,
+        batchGroupId: null,
+        batchNumber: null,
+        fee: Math.min(
+          FORM_FEE_MAX,
+          Math.max(0, Math.round(Number(settings.fee) || 0)),
+        ),
+        submissionOpenAt: restoredOpenAt,
+        submissionCloseAt: restoredCloseAt,
+        approvementEnabled: Boolean(settings.approvementEnabled),
+        approvementRoles: sanitizeApprovementRoles(settings.approvementRoles),
+        submissionTargetEnabled: Boolean(settings.submissionTargetEnabled),
+        submissionTargetDescription: String(
+          settings.submissionTargetDescription ?? '',
+        ).slice(0, 1000),
+        submissionTargetDeadlineEnabled: restoredTargetDeadlineEnabled,
+        submissionTargetDeadlineMode:
+          restoredFixedDeadlineAt !== null ||
+          settings.submissionTargetDeadlineMode === 'owner'
+            ? 'owner'
+            : 'respondent',
+        submissionTargetFixedDeadlineAt: restoredFixedDeadlineAt,
+        bannerUrl: cleanBannerUrl,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const validQuestions = templateQuestions.filter((q) =>
+        VALID_QUESTION_TYPES.has(q.type as QuestionType),
+      );
+      if (validQuestions.length > 0) {
+        await tx.insert(formQuestions).values(
+          validQuestions.map((q, idx) => ({
+            id: generateId(),
+            formId: newFormId,
+            type: q.type,
+            title: isNonInputQuestionType(q.type)
+              ? (q.title || '').trim().slice(0, QUESTION_TITLE_MAX_LENGTH)
+              : ((q.title || '').trim() || 'Pertanyaan Tanpa Judul').slice(
+                  0,
+                  QUESTION_TITLE_MAX_LENGTH,
+                ),
+            description: (q.description || '').slice(
+              0,
+              QUESTION_DESC_MAX_LENGTH,
+            ),
+            required: isNonInputQuestionType(q.type)
+              ? false
+              : Boolean(q.required),
+            order: idx,
+            choiceSettings: q.choiceSettings ?? null,
+            uploadSettings: q.uploadSettings ?? null,
+            teamChoiceSettings: q.teamChoiceSettings ?? null,
+            socialMediaSettings: q.socialMediaSettings ?? null,
+            readOnlyTextSettings: q.readOnlyTextSettings ?? null,
+            contentBlockSettings: q.contentBlockSettings ?? null,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        );
+      }
+
+      await tx
+        .update(formTemplates)
+        .set({
+          usageCount: sql`${formTemplates.usageCount} + 1`,
+          updatedAt: now,
+        })
+        .where(eq(formTemplates.id, template.id));
+
+      return { id: newFormId };
+    });
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('createFormFromTemplateDb', error);
+    throw new Error('Gagal membuat formulir dari template.', { cause: error });
+  }
+}
+
+export async function createFormFromSystemPresetDb(input: {
+  presetKey: string;
+  ownerId: string;
+  ownerEmail: string;
+  ownerName: string;
+}) {
+  const preset = getSystemFormPresetByKey(input.presetKey.trim());
+  if (!preset) {
+    throw new AppHttpError(404, 'Template bawaan tidak ditemukan.');
+  }
+  if (!isSafeId(input.ownerId)) {
+    throw new AppHttpError(400, 'ID pengguna tidak valid.');
+  }
+
+  try {
+    return await db.transaction(async (tx) => {
+      const existingFormsRows = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(forms)
+        .where(eq(forms.ownerId, input.ownerId));
+      const existingFormsCount = Math.max(0, existingFormsRows[0]?.count ?? 0);
+
+      const quota = await consumeFormQuotaTx(
+        tx,
+        input.ownerId,
+        input.ownerEmail,
+        existingFormsCount,
+      );
+      if (!quota.allowed) {
+        throw new AppHttpError(
+          403,
+          quota.message || 'Kuota pembuatan formulir Anda telah tercapai.',
+          'QUOTA_EXCEEDED',
+        );
+      }
+
+      const limits = PLAN_DEFINITIONS[quota.effectiveTier].limits;
+      const resolvedLimit =
+        limits.maxResponsesPerForm < FORM_RESPONSE_LIMIT_MAX
+          ? limits.maxResponsesPerForm
+          : null;
+
+      const newFormId = generateId();
+      const now = new Date();
+      const cleanOwnerName = (input.ownerName.trim() || 'Pengguna').slice(0, 80);
+
+      await tx.insert(forms).values({
+        id: newFormId,
+        title: preset.name.slice(0, FORM_TITLE_MAX_LENGTH),
+        description: preset.description.slice(0, FORM_DESC_MAX_LENGTH),
+        ownerId: input.ownerId,
+        ownerName: cleanOwnerName,
+        status: 'Draft',
+        isArchived: false,
+        archivedAt: null,
+        currentVersion: 1,
+        responseCount: 0,
+        responseLimit: resolvedLimit,
+        perUserResponseLimit: null,
+        takeItemListId: null,
+        takeItemListTitle: null,
+        batchGroupId: null,
+        batchNumber: null,
+        fee: 0,
+        submissionOpenAt: null,
+        submissionCloseAt: null,
+        approvementEnabled: Boolean(preset.settings.approvementEnabled),
+        approvementRoles: sanitizeApprovementRoles(
+          preset.settings.approvementRoles,
+        ),
+        submissionTargetEnabled: Boolean(
+          preset.settings.submissionTargetEnabled,
+        ),
+        submissionTargetDescription: String(
+          preset.settings.submissionTargetDescription ?? '',
+        ).slice(0, 1000),
+        submissionTargetDeadlineEnabled: false,
+        submissionTargetDeadlineMode: 'owner',
+        submissionTargetFixedDeadlineAt: null,
+        bannerUrl: '',
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const validQuestions = preset.questions.filter((q) =>
+        VALID_QUESTION_TYPES.has(q.type as QuestionType),
+      );
+      if (validQuestions.length > 0) {
+        await tx.insert(formQuestions).values(
+          validQuestions.map((q, idx) => ({
+            id: generateId(),
+            formId: newFormId,
+            type: q.type,
+            title: isNonInputQuestionType(q.type)
+              ? (q.title || '').trim().slice(0, QUESTION_TITLE_MAX_LENGTH)
+              : ((q.title || '').trim() || 'Pertanyaan Tanpa Judul').slice(
+                  0,
+                  QUESTION_TITLE_MAX_LENGTH,
+                ),
+            description: (q.description || '').slice(
+              0,
+              QUESTION_DESC_MAX_LENGTH,
+            ),
+            required: isNonInputQuestionType(q.type)
+              ? false
+              : Boolean(q.required),
+            order: idx,
+            choiceSettings: q.choiceSettings ?? null,
+            uploadSettings:
+              q.type === 'upload_file' && q.uploadSettings
+                ? {
+                    ...q.uploadSettings,
+                    maxSizeMB: Math.min(
+                      limits.maxUploadSizeMB,
+                      Math.max(1, q.uploadSettings.maxSizeMB || 2),
+                    ),
+                  }
+                : (q.uploadSettings ?? null),
+            teamChoiceSettings: q.teamChoiceSettings ?? null,
+            socialMediaSettings: q.socialMediaSettings ?? null,
+            readOnlyTextSettings: q.readOnlyTextSettings ?? null,
+            contentBlockSettings: q.contentBlockSettings ?? null,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        );
+      }
+
+      return { id: newFormId };
+    });
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('createFormFromSystemPresetDb', error);
+    throw new Error('Gagal membuat formulir dari template bawaan.', {
+      cause: error,
+    });
+  }
+}
+
+export async function importFormSubmissionsDb(input: {
+  formId: string;
+  ownerUid: string;
+  submissions: Array<{
+    submissionId?: string;
+    userName?: string;
+    submittedAt?: string | Date;
+    answers?: Record<string, unknown>;
+  }>;
+}) {
+  if (!isSafeId(input.formId)) {
+    throw new AppHttpError(400, 'ID formulir tidak valid.');
+  }
+
+  const formRows = await db
+    .select()
+    .from(forms)
+    .where(and(eq(forms.id, input.formId), eq(forms.ownerId, input.ownerUid)))
+    .limit(1);
+
+  const liveForm = formRows[0];
+  if (!liveForm) {
+    throw new AppHttpError(404, 'Formulir tidak ditemukan atau bukan milik Anda.');
+  }
+
+  const now = new Date();
+  let importedCount = 0;
+
+  try {
+    await db.transaction(async (tx) => {
+      for (const sub of (input.submissions ?? []).slice(0, 5000)) {
+        const submissionId = isSafeId(sub.submissionId) ? sub.submissionId : generateId();
+        const userName = (sub.userName ?? 'Responden').trim().slice(0, 80);
+        let submittedAt = now;
+        if (sub.submittedAt) {
+          const parsed = new Date(sub.submittedAt);
+          if (!Number.isNaN(parsed.getTime())) {
+            submittedAt = parsed;
+          }
+        }
+        const answers = sub.answers && typeof sub.answers === 'object' ? sub.answers : {};
+
+        await tx
+          .insert(submissions)
+          .values({
+            id: submissionId,
+            formId: liveForm.id,
+            formTitle: liveForm.title.slice(0, FORM_TITLE_MAX_LENGTH),
+            formOwnerId: liveForm.ownerId,
+            formOwnerName: liveForm.ownerName.slice(0, 80),
+            formVersion: liveForm.currentVersion,
+            userId: liveForm.ownerId,
+            userName,
+            answers,
+            questionSnapshots: [],
+            takeItemListId: null,
+            takeItems: [],
+            approvalStatus: 'approved',
+            approvalNote: 'Diselamatkan dari Live Sheet Export',
+            submittedAt,
+          })
+          .onConflictDoNothing({ target: submissions.id });
+        importedCount += 1;
+      }
+
+      await recomputeFormResponseCountTx(tx, liveForm.id);
+    });
+
+    return { importedCount };
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('importFormSubmissionsDb', error);
+    throw new Error('Gagal mengimpor data respons formulir.', { cause: error });
+  }
+}
+
+// ============================================================================
+// Form Distributions (Relation Form)
+// ============================================================================
+
+let formDistributionsTableReadyPromise: Promise<void> | null = null;
+
+async function ensureFormDistributionsTableReady(): Promise<void> {
+  if (!formDistributionsTableReadyPromise) {
+    formDistributionsTableReadyPromise = (async () => {
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "form_distributions" (
+          "id" text PRIMARY KEY NOT NULL,
+          "form_id" text NOT NULL,
+          "form_title" text NOT NULL,
+          "form_description" text DEFAULT '' NOT NULL,
+          "owner_id" text NOT NULL,
+          "owner_name" text NOT NULL,
+          "recipient_id" text NOT NULL,
+          "recipient_name" text NOT NULL,
+          "connection_id" text,
+          "created_at" timestamp with time zone DEFAULT now() NOT NULL
+        );
+      `);
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "form_distributions_form_idx" ON "form_distributions" ("form_id");
+      `);
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "form_distributions_recipient_idx" ON "form_distributions" ("recipient_id");
+      `);
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "form_distributions_owner_idx" ON "form_distributions" ("owner_id");
+      `);
+    })().catch((err) => {
+      formDistributionsTableReadyPromise = null;
+      throw err;
+    });
+  }
+  return formDistributionsTableReadyPromise;
+}
+
+export async function distributeFormDb(input: {
+  formId: string;
+  ownerId: string;
+  ownerName: string;
+  recipients: Array<{
+    recipientId: unknown;
+    recipientName: unknown;
+    connectionId?: unknown;
+  }>;
+}) {
+  if (!isSafeId(input.formId)) {
+    throw new AppHttpError(400, 'ID formulir tidak valid.');
+  }
+  if (!Array.isArray(input.recipients) || input.recipients.length === 0) {
+    throw new AppHttpError(400, 'Pilih minimal satu penerima.');
+  }
+
+  await ensureFormDistributionsTableReady();
+
+  try {
+    const formRows = await db
+      .select()
+      .from(forms)
+      .where(eq(forms.id, input.formId))
+      .limit(1);
+
+    const form = formRows[0];
+    if (!form) {
+      throw new AppHttpError(404, 'Formulir tidak ditemukan.');
+    }
+
+    if (form.ownerId !== input.ownerId) {
+      const receivedRows = await db
+        .select({ id: formDistributions.id })
+        .from(formDistributions)
+        .where(
+          and(
+            eq(formDistributions.formId, input.formId),
+            eq(formDistributions.recipientId, input.ownerId),
+          ),
+        )
+        .limit(1);
+
+      if (receivedRows.length === 0) {
+        throw new AppHttpError(403, 'Anda tidak memiliki akses untuk membagikan formulir ini.');
+      }
+    }
+
+    if (form.isArchived || form.status !== 'Published') {
+      throw new AppHttpError(400, 'Hanya formulir berstatus Published yang dapat dibagikan.');
+    }
+
+    const cleanOwnerName = (input.ownerName.trim() || form.ownerName || 'Kreator').slice(0, 80);
+    const cleanFormTitle = (form.title.trim() || 'Formulir').slice(0, 150);
+    const cleanFormDesc = (form.description || '').slice(0, 500);
+
+    for (const r of input.recipients.slice(0, 50)) {
+      const recipientId = typeof r?.recipientId === 'string' ? r.recipientId.trim() : '';
+      const recipientName = typeof r?.recipientName === 'string' ? r.recipientName.trim() : 'Anggota';
+      const connectionId = typeof r?.connectionId === 'string' ? r.connectionId.trim() : null;
+
+      if (!isSafeId(recipientId) || recipientId === input.ownerId) continue;
+
+      const distId = `${form.id}_${input.ownerId}_${recipientId}`;
+      const now = new Date();
+
+      await db
+        .insert(formDistributions)
+        .values({
+          id: distId,
+          formId: form.id,
+          formTitle: cleanFormTitle,
+          formDescription: cleanFormDesc,
+          ownerId: input.ownerId,
+          ownerName: cleanOwnerName,
+          recipientId,
+          recipientName: recipientName.slice(0, 80),
+          connectionId: connectionId && isSafeConnectionId(connectionId) ? connectionId : null,
+          createdAt: now,
+        })
+        .onConflictDoUpdate({
+          target: formDistributions.id,
+          set: {
+            formTitle: cleanFormTitle,
+            formDescription: cleanFormDesc,
+            ownerName: cleanOwnerName,
+            recipientName: recipientName.slice(0, 80),
+            connectionId: connectionId && isSafeConnectionId(connectionId) ? connectionId : null,
+          },
+        });
+    }
+
+    return { ok: true };
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('distributeFormDb', error);
+    throw new Error('Gagal membagikan formulir ke anggota.', { cause: error });
+  }
+}
+
+export async function listSharedFormsForUserDb(userId: string) {
+  if (!isSafeId(userId)) return [];
+  await ensureFormDistributionsTableReady();
+
+  try {
+    const rows = await db
+      .select()
+      .from(formDistributions)
+      .where(eq(formDistributions.recipientId, userId))
+      .orderBy(desc(formDistributions.createdAt));
+
+    if (rows.length === 0) return [];
+
+    const formIds = Array.from(new Set(rows.map((r) => r.formId)));
+    const [liveForms, userSubs] = await Promise.all([
+      db
+        .select({
+          id: forms.id,
+          title: forms.title,
+          description: forms.description,
+          ownerId: forms.ownerId,
+          status: forms.status,
+          isArchived: forms.isArchived,
+        })
+        .from(forms)
+        .where(inArray(forms.id, formIds)),
+      db
+        .select({
+          formId: submissions.formId,
+        })
+        .from(submissions)
+        .where(and(eq(submissions.userId, userId), inArray(submissions.formId, formIds))),
+    ]);
+
+    const formMap = new Map(liveForms.map((f) => [f.id, f]));
+    const subCountMap = new Map<string, number>();
+    for (const s of userSubs) {
+      subCountMap.set(s.formId, (subCountMap.get(s.formId) ?? 0) + 1);
+    }
+
+    return rows
+      .filter((r) => {
+        const live = formMap.get(r.formId);
+        return Boolean(live && !live.isArchived && live.status === 'Published');
+      })
+      .map((r) => {
+        const live = formMap.get(r.formId)!;
+        return {
+          id: r.id,
+          formId: r.formId,
+          formTitle: live.title || r.formTitle,
+          formDescription: live.description ?? r.formDescription,
+          formOwnerId: live.ownerId,
+          ownerId: r.ownerId,
+          ownerName: r.ownerName,
+          recipientId: r.recipientId,
+          recipientName: r.recipientName,
+          connectionId: r.connectionId,
+          mySubmissionCount: subCountMap.get(r.formId) ?? 0,
+          createdAt: r.createdAt.toISOString(),
+        };
+      });
+  } catch (error) {
+    logDbError('listSharedFormsForUserDb', error);
+    return [];
+  }
+}
+
+export async function listFormDistributionsDb(formId: string, ownerId: string) {
+  if (!isSafeId(formId)) return [];
+  await ensureFormDistributionsTableReady();
+
+  try {
+    const rows = await db
+      .select()
+      .from(formDistributions)
+      .where(and(eq(formDistributions.formId, formId), eq(formDistributions.ownerId, ownerId)))
+      .orderBy(desc(formDistributions.createdAt));
+
+    return rows.map((r) => ({
+      id: r.id,
+      formId: r.formId,
+      formTitle: r.formTitle,
+      formDescription: r.formDescription,
+      ownerId: r.ownerId,
+      ownerName: r.ownerName,
+      recipientId: r.recipientId,
+      recipientName: r.recipientName,
+      connectionId: r.connectionId,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  } catch (error) {
+    logDbError('listFormDistributionsDb', error);
+    return [];
+  }
+}
+
+export async function deleteFormDistributionDb(distributionId: string, ownerId: string) {
+  if (!isSafeConnectionId(distributionId)) {
+    throw new AppHttpError(400, 'ID distribusi tidak valid.');
+  }
+  await ensureFormDistributionsTableReady();
+
+  try {
+    await db
+      .delete(formDistributions)
+      .where(
+        and(
+          eq(formDistributions.id, distributionId),
+          eq(formDistributions.ownerId, ownerId),
+        ),
+      );
+    return { ok: true };
+  } catch (error) {
+    logDbError('deleteFormDistributionDb', error);
+    throw new Error('Gagal membatalkan pembagian formulir.', { cause: error });
+  }
+}
+
+function createEmptyTargetSummary(): DashboardTargetSummary {
+  return {
+    totalTargets: 0,
+    inProgress: 0,
+    completed: 0,
+    completedLate: 0,
+    overdue: 0,
+    totalQuantity: 0,
+    completedQuantity: 0,
+    quantityPercent: 0,
+  };
+}
+
+function createEmptyRoleSummary(): DashboardRoleSummary {
+  return {
+    formsTotal: 0,
+    formsPublished: 0,
+    formsDraft: 0,
+    formsClosed: 0,
+    submissionsTotal: 0,
+    completedCount: 0,
+    pendingReviewCount: 0,
+    revisionCount: 0,
+    rejectedCount: 0,
+    completionRatePercent: 0,
+    avgReviewMinutes: null,
+    targets: createEmptyTargetSummary(),
+  };
+}
+
+function normalizeAvgMinutes(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return Math.round(parsed);
+}
+
+function buildTargetSummary(row?: {
+  totalTargets?: number;
+  inProgress?: number;
+  completed?: number;
+  completedLate?: number;
+  overdue?: number;
+  totalQuantity?: number;
+  completedQuantity?: number;
+}): DashboardTargetSummary {
+  const totalTargets = Math.max(0, Number(row?.totalTargets ?? 0));
+  const inProgress = Math.max(0, Number(row?.inProgress ?? 0));
+  const completed = Math.max(0, Number(row?.completed ?? 0));
+  const completedLate = Math.max(0, Number(row?.completedLate ?? 0));
+  const overdue = Math.max(0, Number(row?.overdue ?? 0));
+  const totalQuantity = Math.max(0, Number(row?.totalQuantity ?? 0));
+  const completedQuantity = Math.max(0, Number(row?.completedQuantity ?? 0));
+  const quantityPercent =
+    totalQuantity > 0
+      ? Math.min(100, Math.round((completedQuantity / totalQuantity) * 100))
+      : 0;
+
+  return {
+    totalTargets,
+    inProgress,
+    completed,
+    completedLate,
+    overdue,
+    totalQuantity,
+    completedQuantity,
+    quantityPercent,
+  };
+}
+
+export async function getDashboardPerformanceSummaryDb(
+  uid: string,
+  options?: { includeArchived?: boolean },
+): Promise<DashboardPerformanceSummary> {
+  const includeArchived = Boolean(options?.includeArchived);
+  const generatedAt = new Date().toISOString();
+
+  if (!isSafeId(uid)) {
+    return {
+      includeArchived,
+      archivedFormsCount: 0,
+      generatedAt,
+      managed: createEmptyRoleSummary(),
+      assigned: createEmptyRoleSummary(),
+    };
+  }
+
+  try {
+    const managedFormWhere = includeArchived
+      ? eq(forms.ownerId, uid)
+      : and(eq(forms.ownerId, uid), eq(forms.isArchived, false));
+
+    const managedSubWhere = includeArchived
+      ? and(eq(forms.ownerId, uid), eq(submissions.formOwnerId, uid))
+      : and(
+          eq(forms.ownerId, uid),
+          eq(submissions.formOwnerId, uid),
+          eq(forms.isArchived, false),
+        );
+
+    const managedTargetWhere = includeArchived
+      ? and(eq(forms.ownerId, uid), sql`${submissionTargets.status} <> 'cancelled'`)
+      : and(
+          eq(forms.ownerId, uid),
+          sql`${submissionTargets.status} <> 'cancelled'`,
+          eq(forms.isArchived, false),
+        );
+
+    const assignedSubWhere = includeArchived
+      ? eq(submissions.userId, uid)
+      : and(eq(submissions.userId, uid), eq(forms.isArchived, false));
+
+    const assignedTargetWhere = includeArchived
+      ? and(
+          eq(submissionTargets.userId, uid),
+          sql`${submissionTargets.status} <> 'cancelled'`,
+        )
+      : and(
+          eq(submissionTargets.userId, uid),
+          sql`${submissionTargets.status} <> 'cancelled'`,
+          eq(forms.isArchived, false),
+        );
+
+    const liveOverdueSql = sql`(${submissionTargets.status} = 'overdue' or (${submissionTargets.status} = 'in_progress' and ${submissionTargets.deadlineAt} is not null and ${submissionTargets.deadlineAt} < now() and ${submissionTargets.completedQuantity} < ${submissionTargets.targetQuantity}))`;
+
+    const avgReviewSql = sql<number | null>`avg(case when ${forms.approvementEnabled} = true and ${submissions.approvalStatus} in ('approved', 'revision', 'rejected') and ${submissions.approvalUpdatedAt} is not null and ${submissions.approvalUpdatedAt} >= coalesce(${submissions.revisionSubmittedAt}, ${submissions.submittedAt}) then extract(epoch from (${submissions.approvalUpdatedAt} - coalesce(${submissions.revisionSubmittedAt}, ${submissions.submittedAt}))) / 60.0 else null end)::double precision`;
+
+    const [
+      ownedArchivedRows,
+      assignedArchivedSubRows,
+      assignedArchivedTargetRows,
+      managedFormRows,
+      managedSubRows,
+      managedTargetRows,
+      assignedSubRows,
+      assignedTargetRows,
+      assignedSubFormRows,
+      assignedTargetFormRows,
+    ] = await Promise.all([
+      db
+        .select({ formId: forms.id })
+        .from(forms)
+        .where(and(eq(forms.ownerId, uid), eq(forms.isArchived, true))),
+      db
+        .selectDistinct({ formId: forms.id })
+        .from(submissions)
+        .innerJoin(forms, eq(submissions.formId, forms.id))
+        .where(and(eq(submissions.userId, uid), eq(forms.isArchived, true))),
+      db
+        .selectDistinct({ formId: forms.id })
+        .from(submissionTargets)
+        .innerJoin(forms, eq(submissionTargets.formId, forms.id))
+        .where(
+          and(
+            eq(submissionTargets.userId, uid),
+            sql`${submissionTargets.status} <> 'cancelled'`,
+            eq(forms.isArchived, true),
+          ),
+        ),
+      db
+        .select({
+          formsTotal: sql<number>`count(distinct ${forms.id})::int`,
+          formsPublished: sql<number>`count(distinct ${forms.id}) filter (where ${forms.status} = 'Published')::int`,
+          formsDraft: sql<number>`count(distinct ${forms.id}) filter (where ${forms.status} = 'Draft')::int`,
+          formsClosed: sql<number>`count(distinct ${forms.id}) filter (where ${forms.status} = 'Closed')::int`,
+        })
+        .from(forms)
+        .where(managedFormWhere),
+      db
+        .select({
+          submissionsTotal: sql<number>`count(distinct ${submissions.id})::int`,
+          completedCount: sql<number>`count(distinct ${submissions.id}) filter (where (${forms.approvementEnabled} = true and ${submissions.approvalStatus} = 'approved') or (${forms.approvementEnabled} = false and ${submissions.approvalStatus} <> 'rejected'))::int`,
+          pendingReviewCount: sql<number>`count(distinct ${submissions.id}) filter (where ${forms.approvementEnabled} = true and ${submissions.approvalStatus} = 'pending')::int`,
+          revisionCount: sql<number>`count(distinct ${submissions.id}) filter (where ${forms.approvementEnabled} = true and ${submissions.approvalStatus} = 'revision')::int`,
+          rejectedCount: sql<number>`count(distinct ${submissions.id}) filter (where ${submissions.approvalStatus} = 'rejected')::int`,
+          avgReviewMinutes: avgReviewSql,
+        })
+        .from(submissions)
+        .innerJoin(forms, eq(submissions.formId, forms.id))
+        .where(managedSubWhere),
+      db
+        .select({
+          totalTargets: sql<number>`count(distinct ${submissionTargets.id})::int`,
+          overdue: sql<number>`count(distinct ${submissionTargets.id}) filter (where ${liveOverdueSql})::int`,
+          inProgress: sql<number>`count(distinct ${submissionTargets.id}) filter (where ${submissionTargets.status} = 'in_progress' and not ${liveOverdueSql})::int`,
+          completed: sql<number>`count(distinct ${submissionTargets.id}) filter (where ${submissionTargets.status} = 'completed')::int`,
+          completedLate: sql<number>`count(distinct ${submissionTargets.id}) filter (where ${submissionTargets.status} = 'completed_late')::int`,
+          totalQuantity: sql<number>`coalesce(sum(${submissionTargets.targetQuantity}), 0)::int`,
+          completedQuantity: sql<number>`coalesce(sum(${submissionTargets.completedQuantity}), 0)::int`,
+        })
+        .from(submissionTargets)
+        .innerJoin(forms, eq(submissionTargets.formId, forms.id))
+        .where(managedTargetWhere),
+      db
+        .select({
+          submissionsTotal: sql<number>`count(distinct ${submissions.id})::int`,
+          completedCount: sql<number>`count(distinct ${submissions.id}) filter (where (${forms.approvementEnabled} = true and ${submissions.approvalStatus} = 'approved') or (${forms.approvementEnabled} = false and ${submissions.approvalStatus} <> 'rejected'))::int`,
+          pendingReviewCount: sql<number>`count(distinct ${submissions.id}) filter (where ${forms.approvementEnabled} = true and ${submissions.approvalStatus} = 'pending')::int`,
+          revisionCount: sql<number>`count(distinct ${submissions.id}) filter (where ${forms.approvementEnabled} = true and ${submissions.approvalStatus} = 'revision')::int`,
+          rejectedCount: sql<number>`count(distinct ${submissions.id}) filter (where ${submissions.approvalStatus} = 'rejected')::int`,
+          avgReviewMinutes: avgReviewSql,
+        })
+        .from(submissions)
+        .innerJoin(forms, eq(submissions.formId, forms.id))
+        .where(assignedSubWhere),
+      db
+        .select({
+          totalTargets: sql<number>`count(distinct ${submissionTargets.id})::int`,
+          overdue: sql<number>`count(distinct ${submissionTargets.id}) filter (where ${liveOverdueSql})::int`,
+          inProgress: sql<number>`count(distinct ${submissionTargets.id}) filter (where ${submissionTargets.status} = 'in_progress' and not ${liveOverdueSql})::int`,
+          completed: sql<number>`count(distinct ${submissionTargets.id}) filter (where ${submissionTargets.status} = 'completed')::int`,
+          completedLate: sql<number>`count(distinct ${submissionTargets.id}) filter (where ${submissionTargets.status} = 'completed_late')::int`,
+          totalQuantity: sql<number>`coalesce(sum(${submissionTargets.targetQuantity}), 0)::int`,
+          completedQuantity: sql<number>`coalesce(sum(${submissionTargets.completedQuantity}), 0)::int`,
+        })
+        .from(submissionTargets)
+        .innerJoin(forms, eq(submissionTargets.formId, forms.id))
+        .where(assignedTargetWhere),
+      db
+        .selectDistinct({ formId: forms.id, status: forms.status })
+        .from(submissions)
+        .innerJoin(forms, eq(submissions.formId, forms.id))
+        .where(assignedSubWhere),
+      db
+        .selectDistinct({ formId: forms.id, status: forms.status })
+        .from(submissionTargets)
+        .innerJoin(forms, eq(submissionTargets.formId, forms.id))
+        .where(assignedTargetWhere),
+    ]);
+
+    const archivedFormIds = new Set<string>([
+      ...ownedArchivedRows.map((r) => r.formId),
+      ...assignedArchivedSubRows.map((r) => r.formId),
+      ...assignedArchivedTargetRows.map((r) => r.formId),
+    ]);
+
+    const mf = managedFormRows[0];
+    const ms = managedSubRows[0];
+    const managedSubmissionsTotal = Math.max(0, Number(ms?.submissionsTotal ?? 0));
+    const managedCompletedCount = Math.max(0, Number(ms?.completedCount ?? 0));
+
+    const managed: DashboardRoleSummary = {
+      formsTotal: Math.max(0, Number(mf?.formsTotal ?? 0)),
+      formsPublished: Math.max(0, Number(mf?.formsPublished ?? 0)),
+      formsDraft: Math.max(0, Number(mf?.formsDraft ?? 0)),
+      formsClosed: Math.max(0, Number(mf?.formsClosed ?? 0)),
+      submissionsTotal: managedSubmissionsTotal,
+      completedCount: managedCompletedCount,
+      pendingReviewCount: Math.max(0, Number(ms?.pendingReviewCount ?? 0)),
+      revisionCount: Math.max(0, Number(ms?.revisionCount ?? 0)),
+      rejectedCount: Math.max(0, Number(ms?.rejectedCount ?? 0)),
+      completionRatePercent:
+        managedSubmissionsTotal > 0
+          ? Math.min(
+              100,
+              Math.round((managedCompletedCount / managedSubmissionsTotal) * 100),
+            )
+          : 0,
+      avgReviewMinutes: normalizeAvgMinutes(ms?.avgReviewMinutes),
+      targets: buildTargetSummary(managedTargetRows[0]),
+    };
+
+    const assignedFormStatusMap = new Map<string, string>();
+    for (const row of assignedSubFormRows) {
+      assignedFormStatusMap.set(row.formId, row.status);
+    }
+    for (const row of assignedTargetFormRows) {
+      if (!assignedFormStatusMap.has(row.formId)) {
+        assignedFormStatusMap.set(row.formId, row.status);
+      }
+    }
+    let assignedPublished = 0;
+    let assignedDraft = 0;
+    let assignedClosed = 0;
+    for (const status of assignedFormStatusMap.values()) {
+      if (status === 'Published') assignedPublished += 1;
+      else if (status === 'Draft') assignedDraft += 1;
+      else if (status === 'Closed') assignedClosed += 1;
+    }
+
+    const asub = assignedSubRows[0];
+    const assignedSubmissionsTotal = Math.max(0, Number(asub?.submissionsTotal ?? 0));
+    const assignedCompletedCount = Math.max(0, Number(asub?.completedCount ?? 0));
+
+    const assigned: DashboardRoleSummary = {
+      formsTotal: assignedFormStatusMap.size,
+      formsPublished: assignedPublished,
+      formsDraft: assignedDraft,
+      formsClosed: assignedClosed,
+      submissionsTotal: assignedSubmissionsTotal,
+      completedCount: assignedCompletedCount,
+      pendingReviewCount: Math.max(0, Number(asub?.pendingReviewCount ?? 0)),
+      revisionCount: Math.max(0, Number(asub?.revisionCount ?? 0)),
+      rejectedCount: Math.max(0, Number(asub?.rejectedCount ?? 0)),
+      completionRatePercent:
+        assignedSubmissionsTotal > 0
+          ? Math.min(
+              100,
+              Math.round((assignedCompletedCount / assignedSubmissionsTotal) * 100),
+            )
+          : 0,
+      avgReviewMinutes: normalizeAvgMinutes(asub?.avgReviewMinutes),
+      targets: buildTargetSummary(assignedTargetRows[0]),
+    };
+
+    return {
+      includeArchived,
+      archivedFormsCount: archivedFormIds.size,
+      generatedAt,
+      managed,
+      assigned,
+    };
+  } catch (error) {
+    logDbError('getDashboardPerformanceSummaryDb', error);
+    throw new Error('Gagal memuat ringkasan kinerja.', { cause: error });
+  }
+}
+
+
+

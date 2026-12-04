@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Table2,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import {
   FormVaultSettingsModal,
@@ -35,6 +36,7 @@ import { ShareLiveSheetModal } from '@/src/features/live-sheet/ShareLiveSheetMod
 import { SubmissionInspectorModal } from '@/src/features/live-sheet/SubmissionInspectorModal';
 import { SubmissionTargetStatusView } from '@/src/features/live-sheet/SubmissionTargetStatusView';
 import { TakeItemStatusView } from '@/src/features/live-sheet/TakeItemStatusView';
+import { ImportLiveSheetResponsesModal } from '@/src/features/live-sheet/ImportLiveSheetResponsesModal';
 import {
   subscribeBatchGroup,
   subscribeForm,
@@ -109,6 +111,7 @@ export function LiveSheetPage() {
 
   const [shareSecret, setShareSecret] = useState<LiveSheetSecret | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [isEditingGroupTitle, setIsEditingGroupTitle] = useState(false);
   const [groupTitleInput, setGroupTitleInput] = useState('');
@@ -543,7 +546,7 @@ export function LiveSheetPage() {
       setReviewError(
         error instanceof Error
           ? error.message
-          : 'Gagal memperbarui status Approvement.',
+          : 'Gagal memperbarui status Review & Approval.',
       );
     } finally {
       setReviewSaving(false);
@@ -553,7 +556,7 @@ export function LiveSheetPage() {
   if (!profile) {
     return (
       <div className="max-w-md mx-auto py-8">
-        <AuthFormCard reason="Masuk ke Forbiz untuk mengakses Live Sheet." />
+        <AuthFormCard reason="Masuk ke Forbuz untuk mengakses Live Sheet." />
       </div>
     );
   }
@@ -708,6 +711,16 @@ export function LiveSheetPage() {
           >
             <Share2 className="w-4 h-4" />
             Bagikan
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setImportModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            title="Penyelamatan Data Respons dari Ekspor Live Sheet"
+          >
+            <Upload className="w-4 h-4" />
+            Penyelamatan Data
           </button>
 
           <button
@@ -960,7 +973,7 @@ export function LiveSheetPage() {
                     onChange={(e) =>
                       setApprovalFilter(e.target.value as 'all' | ApprovalStatus)
                     }
-                    aria-label="Filter status approvement"
+                    aria-label="Filter status review & approval"
                     className="px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 cursor-pointer"
                   >
                     <option value="all">Semua Status</option>
@@ -1046,7 +1059,7 @@ export function LiveSheetPage() {
                       ))}
                       {hasApprovementColumn && (
                         <th className="py-3 px-4 whitespace-nowrap">
-                          Status Approvement
+                          Status Review &amp; Approval
                         </th>
                       )}
                       <th className="py-3 px-4 text-right whitespace-nowrap">Aksi</th>
@@ -1341,6 +1354,15 @@ export function LiveSheetPage() {
             readOnly={Boolean(form.isArchived)}
             initialTab={vaultSettingsInitialTab}
             onClose={() => setVaultSettingsOpen(false)}
+          />
+
+          <ImportLiveSheetResponsesModal
+            open={importModalOpen}
+            formId={activeFormId ?? formId ?? ''}
+            formTitle={displayForm?.title ?? ''}
+            questions={questions}
+            onClose={() => setImportModalOpen(false)}
+            onSuccess={() => {}}
           />
         </>
       )}

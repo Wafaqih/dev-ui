@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
+import { MaintenanceProvider } from '@/src/components/MaintenanceGuard';
 import { ThemeProvider } from '@/src/contexts/ThemeContext';
 import { AccountPage } from '@/src/features/account/AccountPage';
 import { InviteAcceptPage } from '@/src/features/account/InviteAcceptPage';
@@ -13,11 +14,13 @@ import { FormFillPage } from '@/src/features/form-submission/FormFillPage';
 import { MyFormsPage } from '@/src/features/forms/MyFormsPage';
 import { SubmissionDetailPage } from '@/src/features/forms/SubmissionDetailPage';
 import { SubmittedFormsPage } from '@/src/features/forms/SubmittedFormsPage';
+import { TemplateBuilderPage } from '@/src/features/forms/TemplateBuilderPage';
 import { LiveSheetPage } from '@/src/features/live-sheet/LiveSheetPage';
 import { SharedLiveSheetPage } from '@/src/features/live-sheet/SharedLiveSheetPage';
 import { TakeItemEditorPage } from '@/src/features/take-item/TakeItemEditorPage';
 import { TakeItemPublicPage } from '@/src/features/take-item/TakeItemPublicPage';
 import { TakeItemsPage } from '@/src/features/take-item/TakeItemsPage';
+import { FinancePage } from '@/src/features/finance/FinancePage';
 import { RecapPage } from '@/src/features/recap/RecapPage';
 import { AppLayout } from '@/src/layouts/AppLayout';
 
@@ -33,7 +36,7 @@ function AppRoutes() {
           authStatus === 'loading' ? (
             <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3">
               <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
-              <p className="text-sm text-slate-600">Memuat Forbiz...</p>
+              <p className="text-sm text-slate-600">Memuat Forbuz...</p>
             </div>
           ) : (
             <Routes>
@@ -46,6 +49,14 @@ function AppRoutes() {
                     <Routes>
                       <Route path="/" element={<DashboardPage />} />
                       <Route path="/forms" element={<MyFormsPage />} />
+                      <Route
+                        path="/forms/templates/new"
+                        element={<TemplateBuilderPage />}
+                      />
+                      <Route
+                        path="/forms/templates/:templateId/edit"
+                        element={<TemplateBuilderPage />}
+                      />
                       <Route path="/forms/:formId/edit" element={<FormBuilderPage />} />
                       <Route path="/forms/:formId/preview" element={<FormPreviewPage />} />
                       <Route path="/forms/:formId/sheet" element={<LiveSheetPage />} />
@@ -60,6 +71,7 @@ function AppRoutes() {
                         element={<SubmissionDetailPage />}
                       />
                       <Route path="/recap" element={<RecapPage />} />
+                      <Route path="/finance" element={<FinancePage />} />
                       <Route path="/account" element={<AccountPage />} />
                       <Route
                         path="/u/:username"
@@ -87,9 +99,11 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <ThemeProvider>
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
+          <MaintenanceProvider>
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+          </MaintenanceProvider>
         </ThemeProvider>
       </AuthProvider>
     </ErrorBoundary>

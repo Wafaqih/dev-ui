@@ -117,11 +117,14 @@ export function TakeItemPublicPage() {
           (linkedFormId
             ? updatedTargets.find((t) => t.formId === linkedFormId)
             : undefined) ?? updatedTargets[0];
+        const feedbackMessage =
+          primary.action === 'created'
+            ? `Item "${item.label}" berhasil diambil · Target pengisian "${primary.formTitle}" dibuat (${primary.targetQuantity}).`
+            : primary.action === 'incremented'
+              ? `Item "${item.label}" berhasil diambil · Target pengisian "${primary.formTitle}" bertambah menjadi ${primary.targetQuantity}.`
+              : `Item "${item.label}" berhasil diambil · Target pengisian "${primary.formTitle}" disesuaikan menjadi ${primary.targetQuantity}.`;
         setTakeFeedback({
-          message:
-            primary.action === 'created'
-              ? `Item "${item.label}" berhasil diambil · Target pengisian "${primary.formTitle}" dibuat (${primary.targetQuantity}).`
-              : `Item "${item.label}" berhasil diambil · Target pengisian "${primary.formTitle}" bertambah menjadi ${primary.targetQuantity}.`,
+          message: feedbackMessage,
           formId: primary.formId,
         });
       }
@@ -156,11 +159,24 @@ export function TakeItemPublicPage() {
     setTakeFeedback(null);
     setBusyItemId(item.id);
     try {
-      await releaseTakeItem({
+      const updatedTargets = await releaseTakeItem({
         listId,
         itemId: item.id,
         userId: profile.uid,
       });
+      if (updatedTargets.length > 0) {
+        const primary =
+          (linkedFormId
+            ? updatedTargets.find((t) => t.formId === linkedFormId)
+            : undefined) ?? updatedTargets[0];
+        setTakeFeedback({
+          message:
+            primary.action === 'cancelled'
+              ? `Item "${item.label}" dilepas · Target pengisian "${primary.formTitle}" dibatalkan karena tidak ada item tersisa.`
+              : `Item "${item.label}" dilepas · Target pengisian "${primary.formTitle}" disesuaikan menjadi ${primary.targetQuantity}.`,
+          formId: primary.formId,
+        });
+      }
     } catch (error) {
       setActionError(
         error instanceof Error ? error.message : 'Gagal melepas item.',
@@ -195,8 +211,8 @@ export function TakeItemPublicPage() {
           className="flex items-center"
         >
           <img
-            src="/assets/logo/Forbiz-logo-new.png"
-            alt="Forbiz"
+            src="/assets/logo/Forbuz-logo-new.png"
+            alt="Forbuz"
             className="h-7 w-auto object-contain"
           />
         </Link>
@@ -220,7 +236,7 @@ export function TakeItemPublicPage() {
             <button
               type="button"
               onClick={() =>
-                openAuthPrompt('Masuk atau daftar untuk menggunakan akun Forbiz Anda.')
+                openAuthPrompt('Masuk atau daftar untuk menggunakan akun Forbuz Anda.')
               }
               className="text-sm font-medium text-brand-600 hover:text-brand-700 cursor-pointer whitespace-nowrap"
             >

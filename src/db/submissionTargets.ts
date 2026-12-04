@@ -1,12 +1,20 @@
 import crypto from 'node:crypto';
-import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
-import { AppHttpError, isAppHttpError, isSafeId } from './errors.ts';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+  AppHttpError,
+  isAppHttpError,
+  isSafeId,
+  isTransientDbError,
+  logDbError,
+} from './errors.ts';
 import { db } from './index.ts';
 import { createNotificationDb } from './notifications.ts';
 import {
   forms,
   submissionTargets,
   submissions,
+  takeItems,
+  users,
   type SubmissionTargetHistoryEntry,
 } from './schema.ts';
 import type {
@@ -127,6 +135,13 @@ export async function updateFormSubmissionTargetConfigDb(
       : '';
 
   try {
+    const outcomes: Array<{
+      target: typeof submissionTargets.$inferSelect;
+      newlyCompleted: boolean;
+      newlyOverdue: boolean;
+      formTitle: string;
+    }> = [];
+
     await db.transaction(async (tx) => {
       const rows = await tx
         .select()
@@ -197,10 +212,28 @@ export async function updateFormSubmissionTargetConfigDb(
             );
         }
       }
+
+      if (enabled && form.status === 'Published' && !form.isArchived && form.takeItemListId) {
+        const syncOutcomes = await syncAllTakeItemSubmissionTargetsForFormTx(
+          tx,
+          {
+            ...form,
+            submissionTargetEnabled: enabled,
+            submissionTargetDescription: description,
+            submissionTargetDeadlineEnabled: deadlineEnabled,
+            submissionTargetDeadlineMode: deadlineMode,
+            submissionTargetFixedDeadlineAt: fixedDeadlineAt,
+          },
+          now,
+        );
+        outcomes.push(...syncOutcomes);
+      }
     });
+
+    await Promise.all(outcomes.map((outcome) => notifySubmissionTargetOutcome(outcome)));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateFormSubmissionTargetConfigDb:', error);
+    logDbError('updateFormSubmissionTargetConfigDb', error);
     throw new Error('Gagal menyimpan pengaturan Submission Target.', { cause: error });
   }
 }
@@ -282,7 +315,7 @@ export async function syncOverdueSubmissionTargetsDb(filter?: {
       }),
     );
   } catch (error) {
-    console.error('Failed syncing overdue submission targets:', error);
+    logDbError('syncOverdueSubmissionTargetsDb', error);
   }
 }
 
@@ -442,6 +475,51 @@ export async function getMyFormSubmissionTargetStateDb(
   await syncOverdueSubmissionTargetsDb({ formId, userId });
 
   try {
+    const formRows = await db
+      .select()
+      .from(forms)
+      .where(eq(forms.id, formId))
+      .limit(1);
+    const form = formRows[0];
+
+    if (
+      form &&
+      form.status === 'Published' &&
+      !form.isArchived &&
+      form.submissionTargetEnabled &&
+      form.takeItemListId
+    ) {
+      const outcomes = await db.transaction(async (tx) => {
+        const lockedFormRows = await tx
+          .select()
+          .from(forms)
+          .where(eq(forms.id, formId))
+          .for('update');
+        const lockedForm = lockedFormRows[0];
+        if (
+          !lockedForm ||
+          lockedForm.status !== 'Published' ||
+          lockedForm.isArchived ||
+          !lockedForm.submissionTargetEnabled ||
+          !lockedForm.takeItemListId
+        ) {
+          return [];
+        }
+        const userRows = await tx
+          .select({ name: users.name })
+          .from(users)
+          .where(eq(users.uid, userId))
+          .limit(1);
+        const synced = await syncUserTakeItemSubmissionTargetTx(tx, {
+          form: lockedForm,
+          userId,
+          userName: userRows[0]?.name || 'Pengguna',
+        });
+        return synced.outcome ? [synced.outcome] : [];
+      });
+      await Promise.all(outcomes.map((outcome) => notifySubmissionTargetOutcome(outcome)));
+    }
+
     const rows = await db
       .select()
       .from(submissionTargets)
@@ -467,7 +545,7 @@ export async function getMyFormSubmissionTargetStateDb(
     };
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getMyFormSubmissionTargetStateDb:', error);
+    logDbError('getMyFormSubmissionTargetStateDb', error);
     throw new Error('Gagal memuat status target pengisian.', { cause: error });
   }
 }
@@ -538,6 +616,12 @@ export async function createSubmissionTargetDb(input: {
         throw new AppHttpError(
           400,
           'Fitur Submission Target tidak aktif pada formulir ini.',
+        );
+      }
+      if (form.takeItemListId) {
+        throw new AppHttpError(
+          400,
+          'Target pengisian pada formulir ini otomatis mengikuti jumlah item yang Anda ambil.',
         );
       }
 
@@ -633,31 +717,415 @@ export async function createSubmissionTargetDb(input: {
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in createSubmissionTargetDb:', error);
+    logDbError('createSubmissionTargetDb', error);
     throw new Error('Gagal membuat target pengisian.', { cause: error });
   }
 }
 
 export interface TakeItemTargetUpdateSummary {
   formId: string;
+  formOwnerId: string;
   formTitle: string;
   targetQuantity: number;
-  action: 'created' | 'incremented';
+  action: 'created' | 'incremented' | 'decremented' | 'cancelled';
 }
 
-export async function incrementOrCreateSubmissionTargetFromTakeItemTx(
+export type TargetProgressOutcome = {
+  target: typeof submissionTargets.$inferSelect;
+  newlyCompleted: boolean;
+  newlyOverdue: boolean;
+  formTitle: string;
+};
+
+function activeTakeItemCondition(listId: string, now: Date) {
+  return and(
+    eq(takeItems.listId, listId),
+    or(
+      eq(takeItems.status, 'claimed'),
+      and(
+        eq(takeItems.status, 'reserved'),
+        or(isNull(takeItems.takenUntil), gte(takeItems.takenUntil, now)),
+      ),
+    ),
+  );
+}
+
+export async function countUserTakenItemsInListTx(
+  tx: TransactionClient,
+  listId: string,
+  userId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  if (!isSafeId(listId) || !isSafeId(userId)) return 0;
+  const rows = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(takeItems)
+    .where(and(activeTakeItemCondition(listId, now), eq(takeItems.takenBy, userId)));
+  return Math.max(0, rows[0]?.count ?? 0);
+}
+
+export async function syncUserTakeItemSubmissionTargetTx(
+  tx: TransactionClient,
+  input: {
+    form: typeof forms.$inferSelect;
+    userId: string;
+    userName: string;
+    now?: Date;
+    note?: string;
+  },
+): Promise<{
+  summary: TakeItemTargetUpdateSummary | null;
+  outcome: TargetProgressOutcome | null;
+}> {
+  const { form, userId } = input;
+  if (
+    !form.submissionTargetEnabled ||
+    !form.takeItemListId ||
+    form.status !== 'Published' ||
+    form.isArchived ||
+    !isSafeId(userId)
+  ) {
+    return { summary: null, outcome: null };
+  }
+
+  const now = input.now ?? new Date();
+  const cleanUserName = (input.userName.trim() || 'Pengguna').slice(0, 80);
+  const takenCount = await countUserTakenItemsInListTx(
+    tx,
+    form.takeItemListId,
+    userId,
+    now,
+  );
+
+  const existingRows = await tx
+    .select()
+    .from(submissionTargets)
+    .where(
+      and(
+        eq(submissionTargets.formId, form.id),
+        eq(submissionTargets.userId, userId),
+      ),
+    )
+    .orderBy(desc(submissionTargets.createdAt))
+    .for('update');
+
+  const activeTarget = existingRows.find(
+    (r) => r.status === 'in_progress' || r.status === 'overdue',
+  );
+  const latestCompletedTarget = existingRows.find(
+    (r) => r.status === 'completed' || r.status === 'completed_late',
+  );
+
+  const deadlineAt = form.submissionTargetDeadlineEnabled
+    ? (form.submissionTargetFixedDeadlineAt ?? null)
+    : null;
+
+  if (activeTarget) {
+    const countRows = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(submissions)
+      .where(
+        and(
+          eq(submissions.submissionTargetId, activeTarget.id),
+          sql`${submissions.approvalStatus} <> 'rejected'`,
+        ),
+      );
+    const completedCount = Math.max(0, countRows[0]?.count ?? 0);
+
+    if (takenCount === 0 && completedCount === 0) {
+      const nextHistory = [
+        ...sanitizeHistory(activeTarget.history),
+        {
+          at: now.toISOString(),
+          action: 'cancelled' as const,
+          note:
+            input.note ??
+            'Dibatalkan otomatis karena seluruh item yang diambil telah dilepas.',
+        },
+      ];
+      await tx
+        .update(submissionTargets)
+        .set({
+          status: 'cancelled',
+          cancelledAt: now,
+          history: nextHistory.slice(-50),
+          updatedAt: now,
+        })
+        .where(eq(submissionTargets.id, activeTarget.id));
+
+      return {
+        summary: {
+          formId: form.id,
+          formOwnerId: form.ownerId,
+          formTitle: form.title,
+          targetQuantity: 0,
+          action: 'cancelled',
+        },
+        outcome: null,
+      };
+    }
+
+    const prevQty = Math.max(1, activeTarget.targetQuantity);
+    const desiredQty = Math.min(
+      SUBMISSION_TARGET_QUANTITY_MAX,
+      Math.max(1, completedCount, takenCount),
+    );
+    const prevDeadlineMs = activeTarget.deadlineAt?.getTime() ?? null;
+    const nextDeadlineMs = deadlineAt?.getTime() ?? null;
+    const qtyChanged = desiredQty !== prevQty;
+    const deadlineChanged = prevDeadlineMs !== nextDeadlineMs;
+
+    if (!qtyChanged && !deadlineChanged && activeTarget.completedQuantity === completedCount) {
+      return { summary: null, outcome: null };
+    }
+
+    const nextHistory = qtyChanged
+      ? [
+          ...sanitizeHistory(activeTarget.history),
+          {
+            at: now.toISOString(),
+            action: 'updated' as const,
+            targetQuantity: desiredQty,
+            deadlineAt: deadlineAt ? deadlineAt.toISOString() : null,
+            note:
+              input.note ??
+              `Disesuaikan otomatis mengikuti item yang diambil (${prevQty} → ${desiredQty}).`,
+          },
+        ]
+      : sanitizeHistory(activeTarget.history);
+
+    await tx
+      .update(submissionTargets)
+      .set({
+        targetQuantity: desiredQty,
+        deadlineAt,
+        history: nextHistory.slice(-50),
+        updatedAt: now,
+      })
+      .where(eq(submissionTargets.id, activeTarget.id));
+
+    const outcome = await reconcileSubmissionTargetProgressTx(tx, activeTarget.id, now);
+    return {
+      summary: qtyChanged
+        ? {
+            formId: form.id,
+            formOwnerId: form.ownerId,
+            formTitle: form.title,
+            targetQuantity: desiredQty,
+            action: desiredQty > prevQty ? 'incremented' : 'decremented',
+          }
+        : null,
+      outcome,
+    };
+  }
+
+  if (latestCompletedTarget) {
+    const countRows = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(submissions)
+      .where(
+        and(
+          eq(submissions.submissionTargetId, latestCompletedTarget.id),
+          sql`${submissions.approvalStatus} <> 'rejected'`,
+        ),
+      );
+    const completedCount = Math.max(0, countRows[0]?.count ?? 0);
+
+    if (takenCount > completedCount) {
+      const prevQty = Math.max(1, latestCompletedTarget.targetQuantity);
+      const desiredQty = Math.min(SUBMISSION_TARGET_QUANTITY_MAX, takenCount);
+      const nextHistory = [
+        ...sanitizeHistory(latestCompletedTarget.history),
+        {
+          at: now.toISOString(),
+          action: 'updated' as const,
+          targetQuantity: desiredQty,
+          deadlineAt: deadlineAt ? deadlineAt.toISOString() : null,
+          note:
+            input.note ??
+            `Target dilanjutkan dan disesuaikan mengikuti item yang diambil (${prevQty} → ${desiredQty}).`,
+        },
+      ];
+
+      await tx
+        .update(submissionTargets)
+        .set({
+          targetQuantity: desiredQty,
+          completedAt: null,
+          deadlineAt,
+          history: nextHistory.slice(-50),
+          updatedAt: now,
+        })
+        .where(eq(submissionTargets.id, latestCompletedTarget.id));
+
+      const outcome = await reconcileSubmissionTargetProgressTx(
+        tx,
+        latestCompletedTarget.id,
+        now,
+      );
+      return {
+        summary: {
+          formId: form.id,
+          formOwnerId: form.ownerId,
+          formTitle: form.title,
+          targetQuantity: desiredQty,
+          action: 'incremented',
+        },
+        outcome,
+      };
+    }
+
+    return { summary: null, outcome: null };
+  }
+
+  if (takenCount <= 0) {
+    return { summary: null, outcome: null };
+  }
+
+  const desiredQty = Math.min(SUBMISSION_TARGET_QUANTITY_MAX, takenCount);
+  const isInitiallyOverdue = Boolean(
+    deadlineAt && deadlineAt.getTime() < now.getTime(),
+  );
+  const history: SubmissionTargetHistoryEntry[] = [
+    {
+      at: now.toISOString(),
+      action: 'created',
+      targetQuantity: desiredQty,
+      deadlineAt: deadlineAt ? deadlineAt.toISOString() : null,
+      note:
+        input.note ??
+        `Dibuat otomatis sesuai ${desiredQty} item yang diambil.`,
+    },
+    ...(isInitiallyOverdue
+      ? [
+          {
+            at: now.toISOString(),
+            action: 'overdue' as const,
+            note: 'Target dibuat setelah deadline yang ditentukan pemilik formulir terlewati.',
+          },
+        ]
+      : []),
+  ];
+
+  await tx.insert(submissionTargets).values({
+    id: generateId(),
+    formId: form.id,
+    userId,
+    userName: cleanUserName,
+    targetQuantity: desiredQty,
+    completedQuantity: 0,
+    deadlineAt,
+    status: isInitiallyOverdue ? 'overdue' : 'in_progress',
+    wasEverOverdue: isInitiallyOverdue,
+    history,
+    completedAt: null,
+    cancelledAt: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  return {
+    summary: {
+      formId: form.id,
+      formOwnerId: form.ownerId,
+      formTitle: form.title,
+      targetQuantity: desiredQty,
+      action: 'created',
+    },
+    outcome: null,
+  };
+}
+
+export async function syncAllTakeItemSubmissionTargetsForFormTx(
+  tx: TransactionClient,
+  form: typeof forms.$inferSelect,
+  now: Date = new Date(),
+): Promise<TargetProgressOutcome[]> {
+  if (
+    !form.submissionTargetEnabled ||
+    !form.takeItemListId ||
+    form.status !== 'Published' ||
+    form.isArchived
+  ) {
+    return [];
+  }
+
+  const [takenRows, activeTargetRows] = await Promise.all([
+    tx
+      .select({
+        takenBy: takeItems.takenBy,
+        takenByName: takeItems.takenByName,
+      })
+      .from(takeItems)
+      .where(
+        and(
+          activeTakeItemCondition(form.takeItemListId, now),
+          isNotNull(takeItems.takenBy),
+        ),
+      ),
+    tx
+      .select({
+        userId: submissionTargets.userId,
+        userName: submissionTargets.userName,
+      })
+      .from(submissionTargets)
+      .where(
+        and(
+          eq(submissionTargets.formId, form.id),
+          inArray(submissionTargets.status, ['in_progress', 'overdue']),
+        ),
+      ),
+  ]);
+
+  const userMap = new Map<string, string>();
+  for (const row of activeTargetRows) {
+    if (isSafeId(row.userId)) {
+      userMap.set(row.userId, row.userName);
+    }
+  }
+  for (const row of takenRows) {
+    if (row.takenBy && isSafeId(row.takenBy)) {
+      const existingName = userMap.get(row.takenBy);
+      if (!existingName || existingName === 'Pengguna') {
+        userMap.set(row.takenBy, row.takenByName || existingName || 'Pengguna');
+      }
+    }
+  }
+
+  if (userMap.size === 0) return [];
+
+  const outcomes: TargetProgressOutcome[] = [];
+  for (const [userId, userName] of userMap.entries()) {
+    const synced = await syncUserTakeItemSubmissionTargetTx(tx, {
+      form,
+      userId,
+      userName,
+      now,
+      note: 'Disinkronkan otomatis dengan jumlah item yang diambil.',
+    });
+    if (synced.outcome) {
+      outcomes.push(synced.outcome);
+    }
+  }
+  return outcomes;
+}
+
+export async function syncTakeItemUserTargetsOnListChangeTx(
   tx: TransactionClient,
   input: {
     listId: string;
     itemLabel: string;
     userId: string;
-    userName: string;
-    preferredFormId?: string | null;
+    userName?: string | null;
+    changeType: 'take' | 'release' | 'owner_release' | 'delete';
     now?: Date;
   },
-): Promise<TakeItemTargetUpdateSummary[]> {
+): Promise<{
+  updatedTargets: TakeItemTargetUpdateSummary[];
+  outcomes: TargetProgressOutcome[];
+}> {
   if (!isSafeId(input.listId) || !isSafeId(input.userId)) {
-    return [];
+    return { updatedTargets: [], outcomes: [] };
   }
 
   const linkedForms = await tx
@@ -674,126 +1142,74 @@ export async function incrementOrCreateSubmissionTargetFromTakeItemTx(
     .for('update');
 
   if (linkedForms.length === 0) {
-    return [];
+    return { updatedTargets: [], outcomes: [] };
   }
 
-  const preferredId =
-    input.preferredFormId && isSafeId(input.preferredFormId)
-      ? input.preferredFormId
-      : null;
-  const preferredMatch = preferredId
-    ? linkedForms.find((f) => f.id === preferredId)
-    : undefined;
-  const targetForms = preferredMatch ? [preferredMatch] : linkedForms;
-
   const now = input.now ?? new Date();
-  const cleanUserName = (input.userName.trim() || 'Pengguna').slice(0, 80);
+  let resolvedName = (input.userName ?? '').trim().slice(0, 80);
+  if (!resolvedName) {
+    const userRows = await tx
+      .select({ name: users.name })
+      .from(users)
+      .where(eq(users.uid, input.userId))
+      .limit(1);
+    resolvedName = (userRows[0]?.name ?? '').trim().slice(0, 80) || 'Pengguna';
+  }
+
   const cleanLabel = (input.itemLabel.trim() || 'Item').slice(0, 120);
-  const results: TakeItemTargetUpdateSummary[] = [];
+  const note =
+    input.changeType === 'take'
+      ? `Disesuaikan otomatis dari Ambil Item: ${cleanLabel}.`
+      : input.changeType === 'release'
+        ? `Disesuaikan otomatis setelah melepas item: ${cleanLabel}.`
+        : input.changeType === 'owner_release'
+          ? `Disesuaikan otomatis setelah pemilik melepas item: ${cleanLabel}.`
+          : `Disesuaikan otomatis setelah item dihapus: ${cleanLabel}.`;
 
-  for (const form of targetForms) {
-    const activeRows = await tx
-      .select()
-      .from(submissionTargets)
-      .where(
-        and(
-          eq(submissionTargets.formId, form.id),
-          eq(submissionTargets.userId, input.userId),
-          inArray(submissionTargets.status, ['in_progress', 'overdue']),
-        ),
-      )
-      .orderBy(desc(submissionTargets.createdAt))
-      .limit(1)
-      .for('update');
+  const updatedTargets: TakeItemTargetUpdateSummary[] = [];
+  const outcomes: TargetProgressOutcome[] = [];
 
-    const existing = activeRows[0];
-    const deadlineAt = form.submissionTargetDeadlineEnabled
-      ? (form.submissionTargetFixedDeadlineAt ?? existing?.deadlineAt ?? null)
-      : null;
-
-    if (existing) {
-      const nextQty = Math.min(
-        SUBMISSION_TARGET_QUANTITY_MAX,
-        Math.max(1, existing.targetQuantity) + 1,
-      );
-      const nextHistory = [
-        ...sanitizeHistory(existing.history),
-        {
-          at: now.toISOString(),
-          action: 'updated' as const,
-          targetQuantity: nextQty,
-          deadlineAt: deadlineAt ? deadlineAt.toISOString() : null,
-          note: `Bertambah otomatis (+1) dari Ambil Item: ${cleanLabel}.`,
-        },
-      ];
-
-      await tx
-        .update(submissionTargets)
-        .set({
-          targetQuantity: nextQty,
-          deadlineAt,
-          history: nextHistory.slice(-50),
-          updatedAt: now,
-        })
-        .where(eq(submissionTargets.id, existing.id));
-
-      await reconcileSubmissionTargetProgressTx(tx, existing.id, now);
-      results.push({
-        formId: form.id,
-        formTitle: form.title,
-        targetQuantity: nextQty,
-        action: 'incremented',
-      });
-    } else {
-      const isInitiallyOverdue = Boolean(
-        deadlineAt && deadlineAt.getTime() < now.getTime(),
-      );
-      const history: SubmissionTargetHistoryEntry[] = [
-        {
-          at: now.toISOString(),
-          action: 'created',
-          targetQuantity: 1,
-          deadlineAt: deadlineAt ? deadlineAt.toISOString() : null,
-          note: `Dibuat otomatis dari Ambil Item: ${cleanLabel}.`,
-        },
-        ...(isInitiallyOverdue
-          ? [
-              {
-                at: now.toISOString(),
-                action: 'overdue' as const,
-                note: 'Target dibuat setelah deadline yang ditentukan pemilik formulir terlewati.',
-              },
-            ]
-          : []),
-      ];
-
-      await tx.insert(submissionTargets).values({
-        id: generateId(),
-        formId: form.id,
-        userId: input.userId,
-        userName: cleanUserName,
-        targetQuantity: 1,
-        completedQuantity: 0,
-        deadlineAt,
-        status: isInitiallyOverdue ? 'overdue' : 'in_progress',
-        wasEverOverdue: isInitiallyOverdue,
-        history,
-        completedAt: null,
-        cancelledAt: null,
-        createdAt: now,
-        updatedAt: now,
-      });
-
-      results.push({
-        formId: form.id,
-        formTitle: form.title,
-        targetQuantity: 1,
-        action: 'created',
-      });
+  for (const form of linkedForms) {
+    const synced = await syncUserTakeItemSubmissionTargetTx(tx, {
+      form,
+      userId: input.userId,
+      userName: resolvedName,
+      now,
+      note,
+    });
+    if (synced.summary) {
+      updatedTargets.push(synced.summary);
+    }
+    if (synced.outcome) {
+      outcomes.push(synced.outcome);
     }
   }
 
-  return results;
+  return { updatedTargets, outcomes };
+}
+
+export async function incrementOrCreateSubmissionTargetFromTakeItemTx(
+  tx: TransactionClient,
+  input: {
+    listId: string;
+    itemLabel: string;
+    userId: string;
+    userName: string;
+    preferredFormId?: string | null;
+    now?: Date;
+  },
+): Promise<{
+  updatedTargets: TakeItemTargetUpdateSummary[];
+  outcomes: TargetProgressOutcome[];
+}> {
+  return syncTakeItemUserTargetsOnListChangeTx(tx, {
+    listId: input.listId,
+    itemLabel: input.itemLabel,
+    userId: input.userId,
+    userName: input.userName,
+    changeType: 'take',
+    now: input.now,
+  });
 }
 
 export async function updateSubmissionTargetDb(input: {
@@ -841,6 +1257,12 @@ export async function updateSubmissionTargetDb(input: {
       const form = formRows[0];
       if (!form) {
         throw new AppHttpError(404, 'Formulir tidak ditemukan.');
+      }
+      if (form.takeItemListId) {
+        throw new AppHttpError(
+          400,
+          'Jumlah target pada formulir ini otomatis mengikuti jumlah item yang Anda ambil.',
+        );
       }
 
       const countRows = await tx
@@ -950,7 +1372,7 @@ export async function updateSubmissionTargetDb(input: {
     };
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateSubmissionTargetDb:', error);
+    logDbError('updateSubmissionTargetDb', error);
     throw new Error('Gagal memperbarui target pengisian.', { cause: error });
   }
 }
@@ -979,6 +1401,33 @@ export async function cancelSubmissionTargetDb(targetId: string, userId: string)
           400,
           'Target yang sudah selesai atau dibatalkan tidak dapat dibatalkan.',
         );
+      }
+
+      const formRows = await tx
+        .select({
+          ownerId: forms.ownerId,
+          takeItemListId: forms.takeItemListId,
+          submissionTargetEnabled: forms.submissionTargetEnabled,
+        })
+        .from(forms)
+        .where(eq(forms.id, target.formId))
+        .limit(1);
+
+      if (
+        formRows[0]?.submissionTargetEnabled &&
+        formRows[0]?.takeItemListId
+      ) {
+        const takenCount = await countUserTakenItemsInListTx(
+          tx,
+          formRows[0].takeItemListId,
+          userId,
+        );
+        if (takenCount > 0) {
+          throw new AppHttpError(
+            400,
+            'Lepas seluruh item yang Anda ambil terlebih dahulu untuk membatalkan target.',
+          );
+        }
       }
 
       const countRows = await tx
@@ -1021,11 +1470,12 @@ export async function cancelSubmissionTargetDb(targetId: string, userId: string)
       return {
         target: serializeSubmissionTarget(updatedRows[0] ?? target),
         formId: target.formId,
+        formOwnerId: formRows[0]?.ownerId ?? null,
       };
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in cancelSubmissionTargetDb:', error);
+    logDbError('cancelSubmissionTargetDb', error);
     throw new Error('Gagal membatalkan target pengisian.', { cause: error });
   }
 }
@@ -1071,7 +1521,10 @@ export async function listMySubmissionTargetsDb(userId: string) {
     );
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in listMySubmissionTargetsDb:', error);
+    if (isTransientDbError(error) || String(error).includes('Connection terminated') || String(error).includes('ECONNREFUSED') || String(error).includes('not running')) {
+      return [];
+    }
+    logDbError('listMySubmissionTargetsDb', error);
     throw new Error('Gagal memuat daftar target pengisian Anda.', { cause: error });
   }
 }
@@ -1101,6 +1554,25 @@ export async function listFormSubmissionTargetsDb(formId: string, ownerId: strin
   await syncOverdueSubmissionTargetsDb({ formId });
 
   try {
+    if (
+      form.status === 'Published' &&
+      !form.isArchived &&
+      form.submissionTargetEnabled &&
+      form.takeItemListId
+    ) {
+      const outcomes = await db.transaction(async (tx) => {
+        const lockedFormRows = await tx
+          .select()
+          .from(forms)
+          .where(eq(forms.id, formId))
+          .for('update');
+        const lockedForm = lockedFormRows[0];
+        if (!lockedForm) return [];
+        return syncAllTakeItemSubmissionTargetsForFormTx(tx, lockedForm);
+      });
+      await Promise.all(outcomes.map((outcome) => notifySubmissionTargetOutcome(outcome)));
+    }
+
     const rows = await db
       .select()
       .from(submissionTargets)
@@ -1122,7 +1594,7 @@ export async function listFormSubmissionTargetsDb(formId: string, ownerId: strin
     );
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in listFormSubmissionTargetsDb:', error);
+    logDbError('listFormSubmissionTargetsDb', error);
     throw new Error('Gagal memuat daftar target responden.', { cause: error });
   }
 }
@@ -1173,6 +1645,25 @@ export async function getSharedFormSubmissionTargetsDb(
     const form = formRows[0];
     if (!form) return [];
 
+    if (
+      form.status === 'Published' &&
+      !form.isArchived &&
+      form.submissionTargetEnabled &&
+      form.takeItemListId
+    ) {
+      const outcomes = await db.transaction(async (tx) => {
+        const lockedFormRows = await tx
+          .select()
+          .from(forms)
+          .where(eq(forms.id, formId))
+          .for('update');
+        const lockedForm = lockedFormRows[0];
+        if (!lockedForm) return [];
+        return syncAllTakeItemSubmissionTargetsForFormTx(tx, lockedForm);
+      });
+      await Promise.all(outcomes.map((outcome) => notifySubmissionTargetOutcome(outcome)));
+    }
+
     const rows = await db
       .select()
       .from(submissionTargets)
@@ -1194,7 +1685,7 @@ export async function getSharedFormSubmissionTargetsDb(
     );
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getSharedFormSubmissionTargetsDb:', error);
+    logDbError('getSharedFormSubmissionTargetsDb', error);
     throw new Error('Gagal memuat monitoring target responden.', { cause: error });
   }
 }

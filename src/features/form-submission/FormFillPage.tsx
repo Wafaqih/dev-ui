@@ -36,6 +36,7 @@ import {
   isFormQuotaFull,
   submitFormResponse,
   submitRevisionResponse,
+  subscribeMyFormSubmissionCount,
   validateFileAgainstSettings,
 } from '@/src/services/submissionService';
 import { formatApprovalActionLabel } from '@/src/utils/approvement';
@@ -115,6 +116,8 @@ export function FormFillPage() {
   const { formId } = useParams<{ formId: string }>();
   const [searchParams] = useSearchParams();
   const reviseSubmissionId = searchParams.get('revise');
+  const sharedByUid = searchParams.get('sharedBy');
+  const sharedConnId = searchParams.get('conn');
   const { profile, authStatus, openAuthPrompt } = useAuth();
 
   const [loading, setLoading] = useState(true);
@@ -155,6 +158,8 @@ export function FormFillPage() {
   const [revisionChecking, setRevisionChecking] = useState(false);
   const hydratedRevisionIdRef = useRef<string | null>(null);
   const [mySocialAccounts, setMySocialAccounts] = useState<SocialAccount[]>([]);
+  const [mySubmissionCount, setMySubmissionCount] = useState<number | null>(null);
+  const [mySubmissionCountLoaded, setMySubmissionCountLoaded] = useState(false);
 
   const [targetState, setTargetState] = useState<MyFormTargetState | null>(null);
   const [targetLoaded, setTargetLoaded] = useState(false);
@@ -167,6 +172,7 @@ export function FormFillPage() {
   const [targetWarningNotice, setTargetWarningNotice] = useState<string | null>(null);
   const autoPromptedTargetFormRef = useRef<string | null>(null);
   const autoPromptedAuthTargetFormRef = useRef<string | null>(null);
+  const autoSelectedTeamRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!formId) return;
@@ -308,6 +314,24 @@ export function FormFillPage() {
     });
     return () => unsub();
   }, [form?.id, form?.isArchived, form?.status, form?.submissionTargetEnabled, profileUid]);
+
+  useEffect(() => {
+    const hasPerUserLimit =
+      typeof form?.perUserResponseLimit === 'number' &&
+      form.perUserResponseLimit >= 1;
+    if (!form?.id || !profileUid || !hasPerUserLimit || form.status !== 'Published' || form.isArchived) {
+      setMySubmissionCount(null);
+      setMySubmissionCountLoaded(!hasPerUserLimit || !profileUid);
+      return;
+    }
+
+    setMySubmissionCountLoaded(false);
+    const unsub = subscribeMyFormSubmissionCount(form.id, profileUid, (count) => {
+      setMySubmissionCount(count);
+      setMySubmissionCountLoaded(true);
+    });
+    return () => unsub();
+  }, [form?.id, form?.isArchived, form?.perUserResponseLimit, form?.status, profileUid]);
 
   useEffect(() => {
     if (submittedId) return;
@@ -461,6 +485,34 @@ export function FormFillPage() {
     setSubmitError(null);
   }, [questions, revisionTarget]);
 
+  useEffect(() => {
+    if (!form?.id || questions.length === 0 || reviseSubmissionId || revisionTarget) return;
+    if (!sharedByUid && !sharedConnId) return;
+    const key = `${form.id}:${sharedByUid ?? ''}:${sharedConnId ?? ''}`;
+    if (autoSelectedTeamRef.current === key) return;
+    autoSelectedTeamRef.current = key;
+
+    setAnswers((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const q of questions) {
+        if (q.type !== 'choice_team') continue;
+        if (typeof next[q.id] === 'string' && String(next[q.id]).trim().length > 0) continue;
+        const teams = q.teamChoiceSettings?.teams ?? [];
+        const matched = teams.find(
+          (t) =>
+            (sharedByUid && t.memberId === sharedByUid) ||
+            (sharedConnId && t.connectionId === sharedConnId),
+        );
+        if (matched) {
+          next[q.id] = matched.connectionId;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [form?.id, questions, reviseSubmissionId, revisionTarget, sharedByUid, sharedConnId]);
+
   const clearFieldError = (questionId: string) => {
     setFieldErrors((prev) => {
       if (!prev[questionId]) return prev;
@@ -534,6 +586,7 @@ export function FormFillPage() {
     setSubmittedWasRevision(false);
     setRevisionTarget(null);
     hydratedRevisionIdRef.current = null;
+    autoSelectedTeamRef.current = null;
   };
 
   const openQuickSocialRegister = (question: FormQuestion) => {
@@ -677,6 +730,14 @@ export function FormFillPage() {
   ).length;
 
   const quotaFull = form ? isFormQuotaFull(form) : false;
+  const perUserQuotaFull = Boolean(
+    form &&
+      profile &&
+      typeof form.perUserResponseLimit === 'number' &&
+      form.perUserResponseLimit >= 1 &&
+      mySubmissionCount !== null &&
+      mySubmissionCount >= form.perUserResponseLimit,
+  );
   const scheduleState = form ? getFormScheduleState(form, nowMs) : 'open';
   const activeTarget = targetState?.activeTarget ?? null;
   const latestCompletedTarget = targetState?.latestCompletedTarget ?? null;
@@ -687,7 +748,8 @@ export function FormFillPage() {
       !form.isArchived &&
       !revisionTarget &&
       scheduleState === 'open' &&
-      !quotaFull,
+      !quotaFull &&
+      !perUserQuotaFull,
   );
 
   useEffect(() => {
@@ -702,7 +764,7 @@ export function FormFillPage() {
     if (autoPromptedAuthTargetFormRef.current === form.id) return;
     autoPromptedAuthTargetFormRef.current = form.id;
     openAuthPrompt(
-      'Masuk ke Forbiz untuk menetapkan target pengisian sebelum mengisi formulir ini.',
+      'Masuk ke Forbuz untuk menetapkan target pengisian sebelum mengisi formulir ini.',
     );
   }, [authStatus, form?.id, isTargetGateApplicable, openAuthPrompt, submittedId]);
 
@@ -959,6 +1021,7 @@ export function FormFillPage() {
           pendingFiles,
         });
         setSubmittedWasRevision(false);
+        setMySubmissionCount((prev) => (prev ?? 0) + 1);
         setSubmittedId(result.submissionId);
       }
     } catch (error) {
@@ -991,6 +1054,12 @@ export function FormFillPage() {
         setSubmitError('Kuota pengisian formulir sudah penuh.');
         return;
       }
+      if (perUserQuotaFull) {
+        setSubmitError(
+          `Anda telah mencapai batas maksimal pengisian (${form.perUserResponseLimit} kali) untuk formulir ini.`,
+        );
+        return;
+      }
 
       const currentScheduleState = getFormScheduleState(form, Date.now());
       if (currentScheduleState === 'before_open') {
@@ -1010,12 +1079,16 @@ export function FormFillPage() {
     setSubmitError(null);
 
     if (form.submissionTargetEnabled && !revisionTarget && profile && !activeTarget) {
-      openCreateTargetModal();
-      setSubmitError(
-        form.takeItemListId
-          ? 'Ambil item pada daftar item terlebih dahulu atau tetapkan target pengisian manual sebelum mengirim formulir.'
-          : 'Tetapkan target pengisian terlebih dahulu sebelum mengirim formulir.',
-      );
+      if (form.takeItemListId) {
+        setSubmitError(
+          'Ambil item pada daftar item terlebih dahulu sebelum mengirim formulir.',
+        );
+      } else {
+        openCreateTargetModal();
+        setSubmitError(
+          'Tetapkan target pengisian terlebih dahulu sebelum mengirim formulir.',
+        );
+      }
       return;
     }
 
@@ -1062,8 +1135,8 @@ export function FormFillPage() {
           className="flex items-center"
         >
           <img
-            src="/assets/logo/Forbiz-logo-new.png"
-            alt="Forbiz"
+            src="/assets/logo/Forbuz-logo-new.png"
+            alt="Forbuz"
             className="h-7 w-auto object-contain"
           />
         </Link>
@@ -1078,7 +1151,7 @@ export function FormFillPage() {
           <button
             type="button"
             onClick={() =>
-              openAuthPrompt('Masuk atau daftar untuk menggunakan akun Forbiz Anda.')
+              openAuthPrompt('Masuk atau daftar untuk menggunakan akun Forbuz Anda.')
             }
             className="text-sm font-medium text-brand-600 hover:text-brand-700 transition-colors cursor-pointer whitespace-nowrap"
           >
@@ -1090,6 +1163,12 @@ export function FormFillPage() {
       <main className="max-w-2xl mx-auto px-4 py-8 sm:py-10">
         {loading ||
         (form?.submissionTargetEnabled && authStatus === 'loading') ||
+        (Boolean(profileUid) &&
+          typeof form?.perUserResponseLimit === 'number' &&
+          form.perUserResponseLimit >= 1 &&
+          !mySubmissionCountLoaded &&
+          !submittedId &&
+          !revisionTarget) ||
         (revisionChecking &&
           (form?.status === 'Closed' || Boolean(reviseSubmissionId))) ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3">
@@ -1218,6 +1297,28 @@ export function FormFillPage() {
               pengisian.
             </p>
           </div>
+        ) : perUserQuotaFull && !submittedId && !revisionTarget ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
+            <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center mx-auto mb-3">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h1 className="text-lg font-semibold text-slate-900">
+              Batas Pengisian Anda Tercapai
+            </h1>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Anda telah mengisi <strong>{form.title}</strong> sebanyak{' '}
+              <span className="font-mono tabular-nums font-medium text-slate-900">
+                {mySubmissionCount}/{form.perUserResponseLimit}
+              </span>{' '}
+              kali (batas maksimal per responden).
+            </p>
+            <Link
+              to="/"
+              className="inline-block mt-6 px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg"
+            >
+              Kembali ke Dashboard
+            </Link>
+          </div>
         ) : isTargetGateApplicable && !profile && !submittedId ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
             <div className="w-10 h-10 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center mx-auto">
@@ -1230,7 +1331,7 @@ export function FormFillPage() {
               <p className="mt-1.5 text-sm text-slate-600">
                 {form.takeItemListId ? (
                   <>
-                    Formulir <strong>{form.title}</strong> terhubung dengan daftar item dan target pengisian. Masuk ke akun terdaftar untuk mengambil item atau mencatat target Anda.
+                    Formulir <strong>{form.title}</strong> terhubung dengan daftar item dan target pengisian. Masuk ke akun terdaftar untuk mengambil item dan mengisi formulir.
                   </>
                 ) : (
                   <>
@@ -1250,8 +1351,8 @@ export function FormFillPage() {
                 onClick={() =>
                   openAuthPrompt(
                     form.takeItemListId
-                      ? 'Masuk ke Forbiz untuk mengambil item, mencatat target pengisian, dan mengisi formulir ini.'
-                      : 'Masuk ke Forbiz untuk menetapkan target pengisian sebelum mengisi formulir ini.',
+                      ? 'Masuk ke Forbuz untuk mengambil item, mencatat target pengisian, dan mengisi formulir ini.'
+                      : 'Masuk ke Forbuz untuk menetapkan target pengisian sebelum mengisi formulir ini.',
                   )
                 }
                 className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg cursor-pointer"
@@ -1322,7 +1423,7 @@ export function FormFillPage() {
               >
                 Lihat Jawaban Saya
               </Link>
-              {!submittedWasRevision && (
+              {!submittedWasRevision && !quotaFull && !perUserQuotaFull && (
                 <button
                   type="button"
                   onClick={handleResetForNewSubmission}
@@ -1332,6 +1433,11 @@ export function FormFillPage() {
                 </button>
               )}
             </div>
+            {!submittedWasRevision && perUserQuotaFull && (
+              <p className="text-xs text-slate-500">
+                Anda telah mencapai batas maksimal pengisian ({mySubmissionCount}/{form.perUserResponseLimit}) untuk formulir ini.
+              </p>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -1385,6 +1491,17 @@ export function FormFillPage() {
                         </span>
                       </>
                     )}
+                  {typeof form.perUserResponseLimit === 'number' &&
+                    form.perUserResponseLimit >= 1 && (
+                      <>
+                        {' · '}
+                        <span className="font-mono tabular-nums">
+                          {profile && mySubmissionCount !== null
+                            ? `Pengisian Anda ${mySubmissionCount}/${form.perUserResponseLimit}`
+                            : `Maks. ${form.perUserResponseLimit}x/responden`}
+                        </span>
+                      </>
+                    )}
                 </span>
               </div>
             </div>
@@ -1426,13 +1543,15 @@ export function FormFillPage() {
                           <Target className="w-4 h-4 text-brand-600 shrink-0" />
                           <span>Target Pengisian</span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => openEditTargetModal(activeTarget)}
-                          className="text-xs font-medium text-brand-600 hover:text-brand-700 cursor-pointer whitespace-nowrap"
-                        >
-                          Edit Target
-                        </button>
+                        {!form.takeItemListId && (
+                          <button
+                            type="button"
+                            onClick={() => openEditTargetModal(activeTarget)}
+                            className="text-xs font-medium text-brand-600 hover:text-brand-700 cursor-pointer whitespace-nowrap"
+                          >
+                            Edit Target
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1513,7 +1632,7 @@ export function FormFillPage() {
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
-                        {form.takeItemListId && (
+                        {form.takeItemListId ? (
                           <Link
                             to={`/take/${form.takeItemListId}?returnTo=${encodeURIComponent(`/f/${form.id}`)}`}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors whitespace-nowrap"
@@ -1521,18 +1640,15 @@ export function FormFillPage() {
                             <Layers className="w-3.5 h-3.5" />
                             Ambil Item Lagi
                           </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={openCreateTargetModal}
+                            className="inline-flex items-center justify-center px-3.5 py-2 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            Buat Target Baru
+                          </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={openCreateTargetModal}
-                          className={`inline-flex items-center justify-center px-3.5 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                            form.takeItemListId
-                              ? 'text-slate-700 bg-white border border-slate-200 hover:bg-slate-50'
-                              : 'text-white bg-brand-600 hover:bg-brand-700'
-                          }`}
-                        >
-                          {form.takeItemListId ? 'Atur Manual' : 'Buat Target Baru'}
-                        </button>
                       </div>
                     </div>
                   );
@@ -1550,7 +1666,7 @@ export function FormFillPage() {
                       <p className="text-xs text-slate-500 whitespace-pre-line">
                         {form.submissionTargetDescription ||
                           (form.takeItemListId
-                            ? 'Klik Ambil pada daftar item terhubung untuk membuat dan menambah target pengisian Anda secara otomatis (+1 per item), atau atur manual.'
+                            ? 'Ambil item pada daftar item terhubung untuk membuat dan menyesuaikan target pengisian Anda secara otomatis.'
                             : 'Tetapkan target jumlah pengisian terlebih dahulu sebelum mengirim formulir.')}
                       </p>
                       {form.submissionTargetDeadlineEnabled &&
@@ -1561,7 +1677,7 @@ export function FormFillPage() {
                         )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
-                      {form.takeItemListId && (
+                      {form.takeItemListId ? (
                         <Link
                           to={`/take/${form.takeItemListId}?returnTo=${encodeURIComponent(`/f/${form.id}`)}`}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors whitespace-nowrap"
@@ -1569,18 +1685,15 @@ export function FormFillPage() {
                           <Layers className="w-3.5 h-3.5" />
                           Ambil Item
                         </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={openCreateTargetModal}
+                          className="inline-flex items-center justify-center px-3.5 py-2 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          Tetapkan Target
+                        </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={openCreateTargetModal}
-                        className={`inline-flex items-center justify-center px-3.5 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                          form.takeItemListId
-                            ? 'text-slate-700 bg-white border border-slate-200 hover:bg-slate-50'
-                            : 'text-white bg-brand-600 hover:bg-brand-700'
-                        }`}
-                      >
-                        {form.takeItemListId ? 'Atur Manual' : 'Tetapkan Target'}
-                      </button>
                     </div>
                   </div>
                 )}
@@ -2436,17 +2549,19 @@ export function FormFillPage() {
                 )}
               </div>
 
-              {form.submissionTargetDeadlineEnabled && (
+              {(form.submissionTargetDeadlineEnabled ||
+                activeTarget?.deadlineAt ||
+                form.submissionTargetFixedDeadlineAt) && (
                 <div className="flex items-center justify-between gap-3 py-2 px-3 bg-slate-50 border border-slate-200 rounded-lg text-xs">
                   <span className="font-medium text-slate-700">
-                    Deadline (ditentukan pemilik)
+                    Deadline
                   </span>
                   <span className="font-mono tabular-nums font-semibold text-slate-900">
                     {activeTarget?.deadlineAt || form.submissionTargetFixedDeadlineAt
                       ? formatIndonesianDateTime(
                           activeTarget?.deadlineAt ?? form.submissionTargetFixedDeadlineAt,
                         )
-                      : 'Belum ditentukan pemilik'}
+                      : 'Belum ditentukan'}
                   </span>
                 </div>
               )}

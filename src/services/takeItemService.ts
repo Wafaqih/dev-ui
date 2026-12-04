@@ -88,6 +88,10 @@ export function subscribeTakeItemList(
     },
     onData,
     (error) => {
+      if (error instanceof ApiError && error.status === 401) {
+        if (shareToken && onPermissionDenied) onPermissionDenied();
+        return;
+      }
       if (
         (isPermissionDeniedError(error) ||
           (error instanceof ApiError && error.status === 404 && Boolean(shareToken))) &&
@@ -126,6 +130,10 @@ export function subscribeTakeItems(
     },
     onData,
     (error) => {
+      if (error instanceof ApiError && error.status === 401) {
+        if (shareToken && onPermissionDenied) onPermissionDenied();
+        return;
+      }
       if (
         (isPermissionDeniedError(error) ||
           (error instanceof ApiError && error.status === 404 && Boolean(shareToken))) &&
@@ -240,24 +248,42 @@ export async function deleteTakeItem(
   listId: string,
   itemId: string,
 ): Promise<void> {
-  await apiFetch<{ ok: true }>(
+  const res = await apiFetch<{
+    ok: true;
+    updatedTargets?: TakeItemTargetUpdateSummary[];
+  }>(
     `/api/take-items/${encodeURIComponent(listId)}/items/${encodeURIComponent(itemId)}`,
     { method: 'DELETE' },
   );
 
-  notifyTopic(`take-item:${listId}:items`, 'take-item:items');
+  const updatedTargets = res.updatedTargets ?? [];
+  const targetTopics = updatedTargets.flatMap((t) => [
+    `my-submission-target:${t.formId}`,
+    `submission-targets:form:${t.formId}`,
+  ]);
+
+  notifyTopic(`take-item:${listId}:items`, 'take-item:items', ...targetTopics);
 }
 
 export async function ownerReleaseTakeItem(
   listId: string,
   itemId: string,
 ): Promise<void> {
-  await apiFetch<{ ok: true }>(
+  const res = await apiFetch<{
+    ok: true;
+    updatedTargets?: TakeItemTargetUpdateSummary[];
+  }>(
     `/api/take-items/${encodeURIComponent(listId)}/items/${encodeURIComponent(itemId)}/owner-release`,
     { method: 'POST' },
   );
 
-  notifyTopic(`take-item:${listId}:items`, 'take-item:items');
+  const updatedTargets = res.updatedTargets ?? [];
+  const targetTopics = updatedTargets.flatMap((t) => [
+    `my-submission-target:${t.formId}`,
+    `submission-targets:form:${t.formId}`,
+  ]);
+
+  notifyTopic(`take-item:${listId}:items`, 'take-item:items', ...targetTopics);
 }
 
 export function isTakeItemAvailableAt(item: TakeItem, nowMs: number): boolean {
@@ -282,7 +308,7 @@ export interface TakeItemTargetUpdateSummary {
   formId: string;
   formTitle: string;
   targetQuantity: number;
-  action: 'created' | 'incremented';
+  action: 'created' | 'incremented' | 'decremented' | 'cancelled';
 }
 
 export async function takeItemFromList(input: {
@@ -326,11 +352,24 @@ export async function releaseTakeItem(input: {
   listId: string;
   itemId: string;
   userId: string;
-}): Promise<void> {
-  await apiFetch<{ ok: true }>(
+}): Promise<TakeItemTargetUpdateSummary[]> {
+  const res = await apiFetch<{
+    ok: true;
+    updatedTargets?: TakeItemTargetUpdateSummary[];
+  }>(
     `/api/take-items/${encodeURIComponent(input.listId)}/items/${encodeURIComponent(input.itemId)}/release`,
     { method: 'POST' },
   );
 
-  notifyTopic(`take-item:${input.listId}:items`, 'take-item:items');
+  const updatedTargets = res.updatedTargets ?? [];
+  const targetTopics = updatedTargets.flatMap((t) => [
+    `my-submission-target:${t.formId}`,
+    `submission-targets:form:${t.formId}`,
+  ]);
+  if (updatedTargets.length > 0) {
+    targetTopics.push(`submission-targets:mine:${input.userId}`);
+  }
+
+  notifyTopic(`take-item:${input.listId}:items`, 'take-item:items', ...targetTopics);
+  return updatedTargets;
 }

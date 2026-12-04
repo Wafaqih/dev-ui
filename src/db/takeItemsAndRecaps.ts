@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import {
   AppHttpError,
   isAppHttpError,
@@ -7,6 +7,7 @@ import {
   isSafeId,
   isSafeToken,
   isTransientDbError,
+  logDbError,
 } from './errors.ts';
 import {
   enrichBatchGroupWithStatuses,
@@ -24,8 +25,14 @@ import {
 } from './notifications.ts';
 import {
   incrementOrCreateSubmissionTargetFromTakeItemTx,
+  notifySubmissionTargetOutcome,
+  syncTakeItemUserTargetsOnListChangeTx,
   type TakeItemTargetUpdateSummary,
+  type TargetProgressOutcome,
 } from './submissionTargets.ts';
+import {
+  ensurePersonalPaymentsTableDb,
+} from './personalPayments.ts';
 import {
   batchGroups,
   earningsLedger,
@@ -33,6 +40,7 @@ import {
   forms,
   liveSheetShares,
   liveSheetViewers,
+  personalPayments,
   recaps,
   recapShares,
   submissions,
@@ -125,7 +133,7 @@ export async function listUserTakeItemListsDb(ownerId: string) {
       .orderBy(desc(takeItemLists.updatedAt));
     return rows.map(serializeTakeItemList);
   } catch (error) {
-    console.error('Database query failed in listUserTakeItemListsDb:', error);
+    logDbError('listUserTakeItemListsDb', error);
     throw new Error('Gagal memuat daftar item.', { cause: error });
   }
 }
@@ -140,7 +148,7 @@ export async function getTakeItemListByIdDb(listId: string) {
       .limit(1);
     return rows[0] ? serializeTakeItemList(rows[0]) : null;
   } catch (error) {
-    console.error('Database query failed in getTakeItemListByIdDb:', error);
+    logDbError('getTakeItemListByIdDb', error);
     throw new Error('Gagal memuat detail daftar item.', { cause: error });
   }
 }
@@ -155,7 +163,7 @@ export async function listTakeItemsDb(listId: string) {
       .orderBy(asc(takeItems.order));
     return rows.map(serializeTakeItem);
   } catch (error) {
-    console.error('Database query failed in listTakeItemsDb:', error);
+    logDbError('listTakeItemsDb', error);
     throw new Error('Gagal memuat item.', { cause: error });
   }
 }
@@ -186,7 +194,7 @@ export async function createTakeItemListDb(
     });
     return id;
   } catch (error) {
-    console.error('Database query failed in createTakeItemListDb:', error);
+    logDbError('createTakeItemListDb', error);
     throw new Error('Gagal membuat daftar item.', { cause: error });
   }
 }
@@ -220,7 +228,7 @@ export async function updateTakeItemListDb(
       .where(eq(takeItemLists.id, listId));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateTakeItemListDb:', error);
+    logDbError('updateTakeItemListDb', error);
     throw new Error('Gagal memperbarui daftar item.', { cause: error });
   }
 }
@@ -256,7 +264,7 @@ export async function deleteTakeItemListWithItemsDb(listId: string, ownerId: str
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in deleteTakeItemListWithItemsDb:', error);
+    logDbError('deleteTakeItemListWithItemsDb', error);
     throw new Error('Gagal menghapus daftar item.', { cause: error });
   }
 }
@@ -302,7 +310,7 @@ export async function addTakeItemsDb(
     }
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in addTakeItemsDb:', error);
+    logDbError('addTakeItemsDb', error);
     throw new Error('Gagal menambahkan item.', { cause: error });
   }
 }
@@ -328,7 +336,7 @@ export async function updateTakeItemLabelDb(
       .where(and(eq(takeItems.id, itemId), eq(takeItems.listId, listId)));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateTakeItemLabelDb:', error);
+    logDbError('updateTakeItemLabelDb', error);
     throw new Error('Gagal memperbarui nama item.', { cause: error });
   }
 }
@@ -337,18 +345,71 @@ export async function deleteTakeItemDb(
   listId: string,
   ownerId: string,
   itemId: string,
-) {
+): Promise<{
+  affectedUserId: string | null;
+  updatedTargets: TakeItemTargetUpdateSummary[];
+}> {
   if (!isSafeId(itemId)) {
     throw new AppHttpError(400, 'ID item tidak valid.');
   }
   try {
     await assertTakeItemListOwner(listId, ownerId);
-    await db
-      .delete(takeItems)
-      .where(and(eq(takeItems.id, itemId), eq(takeItems.listId, listId)));
+
+    const txResult = await db.transaction(async (tx) => {
+      const existingRows = await tx
+        .select()
+        .from(takeItems)
+        .where(and(eq(takeItems.id, itemId), eq(takeItems.listId, listId)))
+        .for('update');
+      const existingItem = existingRows[0];
+      if (!existingItem) {
+        return {
+          affectedUserId: null,
+          updatedTargets: [] as TakeItemTargetUpdateSummary[],
+          outcomes: [] as TargetProgressOutcome[],
+        };
+      }
+
+      await tx
+        .delete(takeItems)
+        .where(and(eq(takeItems.id, itemId), eq(takeItems.listId, listId)));
+
+      if (
+        existingItem.takenBy &&
+        (existingItem.status === 'reserved' || existingItem.status === 'claimed')
+      ) {
+        const synced = await syncTakeItemUserTargetsOnListChangeTx(tx, {
+          listId,
+          itemLabel: existingItem.label,
+          userId: existingItem.takenBy,
+          userName: existingItem.takenByName,
+          changeType: 'delete',
+        });
+        return {
+          affectedUserId: existingItem.takenBy,
+          updatedTargets: synced.updatedTargets,
+          outcomes: synced.outcomes,
+        };
+      }
+
+      return {
+        affectedUserId: null,
+        updatedTargets: [] as TakeItemTargetUpdateSummary[],
+        outcomes: [] as TargetProgressOutcome[],
+      };
+    });
+
+    await Promise.all(
+      txResult.outcomes.map((outcome) => notifySubmissionTargetOutcome(outcome)),
+    );
+
+    return {
+      affectedUserId: txResult.affectedUserId,
+      updatedTargets: txResult.updatedTargets,
+    };
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in deleteTakeItemDb:', error);
+    logDbError('deleteTakeItemDb', error);
     throw new Error('Gagal menghapus item.', { cause: error });
   }
 }
@@ -357,30 +418,74 @@ export async function ownerReleaseTakeItemDb(
   listId: string,
   ownerId: string,
   itemId: string,
-) {
+): Promise<{
+  releasedUserId: string | null;
+  updatedTargets: TakeItemTargetUpdateSummary[];
+}> {
   if (!isSafeId(itemId)) {
     throw new AppHttpError(400, 'ID item tidak valid.');
   }
   try {
     const list = await assertTakeItemListOwner(listId, ownerId);
-    const existingRows = await db
-      .select()
-      .from(takeItems)
-      .where(and(eq(takeItems.id, itemId), eq(takeItems.listId, listId)))
-      .limit(1);
 
-    const existingItem = existingRows[0];
-    await db
-      .update(takeItems)
-      .set({
-        status: 'available',
-        takenBy: null,
-        takenByName: null,
-        takenUntil: null,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(takeItems.id, itemId), eq(takeItems.listId, listId)));
+    const txResult = await db.transaction(async (tx) => {
+      const existingRows = await tx
+        .select()
+        .from(takeItems)
+        .where(and(eq(takeItems.id, itemId), eq(takeItems.listId, listId)))
+        .for('update');
+      const existingItem = existingRows[0];
+      if (!existingItem) {
+        return {
+          existingItem: null,
+          updatedTargets: [] as TakeItemTargetUpdateSummary[],
+          outcomes: [] as TargetProgressOutcome[],
+        };
+      }
 
+      const now = new Date();
+      await tx
+        .update(takeItems)
+        .set({
+          status: 'available',
+          takenBy: null,
+          takenByName: null,
+          takenUntil: null,
+          updatedAt: now,
+        })
+        .where(and(eq(takeItems.id, itemId), eq(takeItems.listId, listId)));
+
+      if (
+        existingItem.takenBy &&
+        (existingItem.status === 'reserved' || existingItem.status === 'claimed')
+      ) {
+        const synced = await syncTakeItemUserTargetsOnListChangeTx(tx, {
+          listId,
+          itemLabel: existingItem.label,
+          userId: existingItem.takenBy,
+          userName: existingItem.takenByName,
+          changeType: 'owner_release',
+          now,
+        });
+        return {
+          existingItem,
+          updatedTargets: synced.updatedTargets,
+          outcomes: synced.outcomes,
+        };
+      }
+
+      return {
+        existingItem,
+        updatedTargets: [] as TakeItemTargetUpdateSummary[],
+        outcomes: [] as TargetProgressOutcome[],
+      };
+    });
+
+    await Promise.all(
+      txResult.outcomes.map((outcome) => notifySubmissionTargetOutcome(outcome)),
+    );
+
+    const existingItem = txResult.existingItem;
     if (
       existingItem &&
       existingItem.takenBy &&
@@ -395,9 +500,14 @@ export async function ownerReleaseTakeItemDb(
         link: `/take/${listId}`,
       });
     }
+
+    return {
+      releasedUserId: existingItem?.takenBy ?? null,
+      updatedTargets: txResult.updatedTargets,
+    };
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in ownerReleaseTakeItemDb:', error);
+    logDbError('ownerReleaseTakeItemDb', error);
     throw new Error('Gagal melepas item.', { cause: error });
   }
 }
@@ -484,14 +594,15 @@ export async function takeItemFromListDb(input: {
         })
         .where(and(eq(takeItems.id, input.itemId), eq(takeItems.listId, input.listId)));
 
-      const updatedTargets = await incrementOrCreateSubmissionTargetFromTakeItemTx(tx, {
-        listId: input.listId,
-        itemLabel: itemData.label,
-        userId: input.userId,
-        userName: cleanUserName,
-        preferredFormId: input.formId,
-        now,
-      });
+      const { updatedTargets, outcomes } =
+        await incrementOrCreateSubmissionTargetFromTakeItemTx(tx, {
+          listId: input.listId,
+          itemLabel: itemData.label,
+          userId: input.userId,
+          userName: cleanUserName,
+          preferredFormId: input.formId,
+          now,
+        });
 
       const allListItems = await tx
         .select({
@@ -520,8 +631,15 @@ export async function takeItemFromListDb(input: {
         listTitle: listData.title,
         allTaken: allListItems.length > 0 && !hasAvailable,
         updatedTargets,
+        outcomes,
       };
     });
+
+    if (takeMeta?.outcomes?.length) {
+      await Promise.all(
+        takeMeta.outcomes.map((outcome) => notifySubmissionTargetOutcome(outcome)),
+      );
+    }
 
     if (takeMeta && takeMeta.allTaken && takeMeta.ownerId !== input.userId) {
       await createNotificationDb({
@@ -538,7 +656,7 @@ export async function takeItemFromListDb(input: {
     };
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in takeItemFromListDb:', error);
+    logDbError('takeItemFromListDb', error);
     throw new Error('Item tidak dapat diambil. Silakan coba lagi.', { cause: error });
   }
 }
@@ -547,13 +665,13 @@ export async function releaseTakeItemDb(input: {
   listId: string;
   itemId: string;
   userId: string;
-}) {
+}): Promise<{ updatedTargets: TakeItemTargetUpdateSummary[] }> {
   if (!isSafeId(input.listId) || !isSafeId(input.itemId)) {
-    return;
+    return { updatedTargets: [] };
   }
 
   try {
-    await db.transaction(async (tx) => {
+    const txResult = await db.transaction(async (tx) => {
       const itemRows = await tx
         .select()
         .from(takeItems)
@@ -561,9 +679,15 @@ export async function releaseTakeItemDb(input: {
         .for('update');
 
       const data = itemRows[0];
-      if (!data) return;
+      if (!data) {
+        return {
+          updatedTargets: [] as TakeItemTargetUpdateSummary[],
+          outcomes: [] as TargetProgressOutcome[],
+        };
+      }
 
       if (data.status === 'reserved' && data.takenBy === input.userId) {
+        const now = new Date();
         await tx
           .update(takeItems)
           .set({
@@ -571,13 +695,35 @@ export async function releaseTakeItemDb(input: {
             takenBy: null,
             takenByName: null,
             takenUntil: null,
-            updatedAt: new Date(),
+            updatedAt: now,
           })
           .where(and(eq(takeItems.id, input.itemId), eq(takeItems.listId, input.listId)));
+
+        return syncTakeItemUserTargetsOnListChangeTx(tx, {
+          listId: input.listId,
+          itemLabel: data.label,
+          userId: input.userId,
+          userName: data.takenByName,
+          changeType: 'release',
+          now,
+        });
       }
+
+      return {
+        updatedTargets: [] as TakeItemTargetUpdateSummary[],
+        outcomes: [] as TargetProgressOutcome[],
+      };
     });
+
+    await Promise.all(
+      txResult.outcomes.map((outcome) => notifySubmissionTargetOutcome(outcome)),
+    );
+
+    return {
+      updatedTargets: txResult.updatedTargets,
+    };
   } catch (error) {
-    console.error('Database query failed in releaseTakeItemDb:', error);
+    logDbError('releaseTakeItemDb', error);
     throw new Error('Gagal melepas item.', { cause: error });
   }
 }
@@ -670,7 +816,7 @@ export async function getLiveSheetSecretDb(formId: string, ownerId: string) {
     return serializeLiveSheetSecret(row);
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getLiveSheetSecretDb:', error);
+    logDbError('getLiveSheetSecretDb', error);
     throw new Error('Gagal memuat konfigurasi bagikan Live Sheet.', { cause: error });
   }
 }
@@ -764,7 +910,7 @@ export async function enableLiveSheetShareDb(input: {
         : publicToken;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in enableLiveSheetShareDb:', error);
+    logDbError('enableLiveSheetShareDb', error);
     throw new Error('Gagal mengaktifkan tautan Live Sheet.', { cause: error });
   }
 }
@@ -800,7 +946,7 @@ export async function updateLiveSheetShareAccessModeDb(input: {
     }
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateLiveSheetShareAccessModeDb:', error);
+    logDbError('updateLiveSheetShareAccessModeDb', error);
     throw new Error('Gagal mengubah mode akses Live Sheet.', { cause: error });
   }
 }
@@ -830,7 +976,7 @@ export async function disableLiveSheetShareDb(
         ),
       );
   } catch (error) {
-    console.error('Database query failed in disableLiveSheetShareDb:', error);
+    logDbError('disableLiveSheetShareDb', error);
     throw new Error('Gagal menonaktifkan tautan Live Sheet.', { cause: error });
   }
 }
@@ -910,7 +1056,7 @@ export async function regenerateLiveSheetShareDb(input: {
     return newToken;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in regenerateLiveSheetShareDb:', error);
+    logDbError('regenerateLiveSheetShareDb', error);
     throw new Error('Gagal membuat ulang tautan Live Sheet.', { cause: error });
   }
 }
@@ -968,7 +1114,7 @@ export async function getSharedLiveSheetByTokenDb(shareToken: string) {
       share: serializeLiveSheetShare(found.share, shareToken),
     };
   } catch (error) {
-    console.error('Database query failed in getSharedLiveSheetByTokenDb:', error);
+    logDbError('getSharedLiveSheetByTokenDb', error);
     throw new Error('Gagal memeriksa tautan Live Sheet.', { cause: error });
   }
 }
@@ -1007,7 +1153,7 @@ export async function registerLiveSheetViewerDb(shareToken: string, uid: string)
       share: serializeLiveSheetShare(found.share, shareToken),
     };
   } catch (error) {
-    console.error('Database query failed in registerLiveSheetViewerDb:', error);
+    logDbError('registerLiveSheetViewerDb', error);
     throw new Error('Gagal mendaftarkan akses penonton Live Sheet.', { cause: error });
   }
 }
@@ -1055,7 +1201,7 @@ export async function getSharedBatchGroupDb(shareToken: string, viewerUid?: stri
     return group ? await enrichBatchGroupWithStatuses(group) : null;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getSharedBatchGroupDb:', error);
+    logDbError('getSharedBatchGroupDb', error);
     throw new Error('Gagal memuat grup sheet Live Sheet.', { cause: error });
   }
 }
@@ -1077,7 +1223,7 @@ export async function getSharedFormDb(
     return rows[0] ? serializeFormSummary(rows[0]) : null;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getSharedFormDb:', error);
+    logDbError('getSharedFormDb', error);
     throw new Error('Gagal memuat formulir Live Sheet.', { cause: error });
   }
 }
@@ -1121,7 +1267,7 @@ export async function getSharedFormQuestionsDb(
     return filteredRows.map(serializeFormQuestion);
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getSharedFormQuestionsDb:', error);
+    logDbError('getSharedFormQuestionsDb', error);
     throw new Error('Gagal memuat pertanyaan Live Sheet.', { cause: error });
   }
 }
@@ -1237,7 +1383,7 @@ export async function getSharedFormSubmissionsDb(
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getSharedFormSubmissionsDb:', error);
+    logDbError('getSharedFormSubmissionsDb', error);
     throw new Error('Gagal memuat respons Live Sheet.', { cause: error });
   }
 }
@@ -1308,7 +1454,7 @@ export async function getSharedTakeItemListDb(
     return rows[0] ? serializeTakeItemList(rows[0]) : null;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getSharedTakeItemListDb:', error);
+    logDbError('getSharedTakeItemListDb', error);
     throw new Error('Gagal memuat status item.', { cause: error });
   }
 }
@@ -1328,7 +1474,7 @@ export async function getSharedTakeItemsDb(
     return rows.map(serializeTakeItem);
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getSharedTakeItemsDb:', error);
+    logDbError('getSharedTakeItemsDb', error);
     throw new Error('Gagal memuat daftar item.', { cause: error });
   }
 }
@@ -1336,6 +1482,42 @@ export async function getSharedTakeItemsDb(
 // ============================================================================
 // Recaps & Recap Shares
 // ============================================================================
+
+let recapCompletionColumnsEnsured = false;
+
+export async function ensureRecapCompletionColumnsDb(): Promise<void> {
+  if (recapCompletionColumnsEnsured) return;
+  try {
+    await db.execute(
+      sql`ALTER TABLE recaps ADD COLUMN IF NOT EXISTS is_completed boolean NOT NULL DEFAULT false`,
+    );
+    await db.execute(
+      sql`ALTER TABLE recaps ADD COLUMN IF NOT EXISTS completed_at timestamptz`,
+    );
+    await db.execute(
+      sql`ALTER TABLE recaps ADD COLUMN IF NOT EXISTS in_finance boolean NOT NULL DEFAULT false`,
+    );
+    await db.execute(
+      sql`ALTER TABLE recaps ADD COLUMN IF NOT EXISTS in_finance_at timestamptz`,
+    );
+    await db.execute(
+      sql`ALTER TABLE recap_shares ADD COLUMN IF NOT EXISTS is_completed boolean NOT NULL DEFAULT false`,
+    );
+    await db.execute(
+      sql`ALTER TABLE recap_shares ADD COLUMN IF NOT EXISTS completed_at timestamptz`,
+    );
+    await db.execute(
+      sql`ALTER TABLE recap_shares ADD COLUMN IF NOT EXISTS in_finance boolean NOT NULL DEFAULT false`,
+    );
+    await db.execute(
+      sql`ALTER TABLE recap_shares ADD COLUMN IF NOT EXISTS in_finance_at timestamptz`,
+    );
+    recapCompletionColumnsEnsured = true;
+  } catch (err) {
+    if (isTransientDbError(err)) return;
+    recapCompletionColumnsEnsured = true;
+  }
+}
 
 const VALID_PAYMENT_STATUSES = new Set<RecapPaymentStatus>([
   'unpaid',
@@ -1709,6 +1891,10 @@ function serializeRecap(row: typeof recaps.$inferSelect) {
           paymentStatuses: row.paymentStatuses as Record<string, RecapPaymentStatusEntry>,
         }
       : {}),
+    isCompleted: Boolean(row.isCompleted),
+    completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+    inFinance: Boolean(row.inFinance),
+    inFinanceAt: row.inFinanceAt ? row.inFinanceAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -1737,6 +1923,10 @@ function serializeRecapShare(row: typeof recapShares.$inferSelect) {
           paymentStatuses: row.paymentStatuses as Record<string, RecapPaymentStatusEntry>,
         }
       : {}),
+    isCompleted: Boolean(row.isCompleted),
+    completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+    inFinance: Boolean(row.inFinance),
+    inFinanceAt: row.inFinanceAt ? row.inFinanceAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -2236,7 +2426,7 @@ export async function getUserEarningsSummaryDb(userId: string): Promise<{
   totalEarnings: number;
   items: Array<{
     id: string;
-    role: 'owner' | 'partner';
+    role: 'owner' | 'partner' | 'personal';
     sourceId: string;
     sourceTitle: string;
     ownerName?: string;
@@ -2246,6 +2436,8 @@ export async function getUserEarningsSummaryDb(userId: string): Promise<{
   }>;
 }> {
   try {
+    await ensureRecapCompletionColumnsDb();
+    await ensurePersonalPaymentsTableDb();
     const [existingLedger, activeRecaps, activeShares] = await Promise.all([
       db.select().from(earningsLedger).where(eq(earningsLedger.userId, userId)),
       db.select().from(recaps).where(eq(recaps.ownerId, userId)),
@@ -2261,6 +2453,24 @@ export async function getUserEarningsSummaryDb(userId: string): Promise<{
     const shareOwnerMap = new Map(
       activeShares.map((sh) => [`partner:${sh.shareId}`, sh.ownerName]),
     );
+
+    const personalSourceIds = Array.from(
+      new Set(
+        existingLedger
+          .filter((entry) => entry.role === 'personal')
+          .map((entry) => entry.sourceId),
+      ),
+    );
+    const personalOwnerMap = new Map<string, string>();
+    if (personalSourceIds.length > 0) {
+      const ppRows = await db
+        .select({ id: personalPayments.id, ownerName: personalPayments.ownerName })
+        .from(personalPayments)
+        .where(inArray(personalPayments.id, personalSourceIds));
+      for (const pp of ppRows) {
+        if (pp.ownerName) personalOwnerMap.set(pp.id, pp.ownerName);
+      }
+    }
 
     for (const r of activeRecaps) {
       const ledgerId = `owner:${r.id}`;
@@ -2339,11 +2549,21 @@ export async function getUserEarningsSummaryDb(userId: string): Promise<{
     const items = entries.map((entry) => {
       const amount = Number(entry.amount) || 0;
       totalEarnings += amount;
+      const role: 'owner' | 'partner' | 'personal' =
+        entry.role === 'partner'
+          ? 'partner'
+          : entry.role === 'personal'
+            ? 'personal'
+            : 'owner';
       const ownerName =
-        entry.role === 'partner' ? shareOwnerMap.get(entry.id) : undefined;
+        role === 'partner'
+          ? shareOwnerMap.get(entry.id)
+          : role === 'personal'
+            ? personalOwnerMap.get(entry.sourceId)
+            : undefined;
       return {
         id: entry.id,
-        role: (entry.role === 'partner' ? 'partner' : 'owner') as 'owner' | 'partner',
+        role,
         sourceId: entry.sourceId,
         sourceTitle: entry.sourceTitle || 'Rekapitulasi',
         ...(ownerName ? { ownerName } : {}),
@@ -2355,14 +2575,10 @@ export async function getUserEarningsSummaryDb(userId: string): Promise<{
 
     return { totalEarnings, items };
   } catch (error) {
-    if (isTransientDbError(error)) {
-      console.warn(
-        'Transient DB error in getUserEarningsSummaryDb:',
-        (error as Error)?.message || error,
-      );
-    } else {
-      console.error('Database query failed in getUserEarningsSummaryDb:', error);
+    if (isTransientDbError(error) || String(error).includes('Connection terminated') || String(error).includes('ECONNREFUSED') || String(error).includes('not running')) {
+      return { totalEarnings: 0, items: [] };
     }
+    logDbError('getUserEarningsSummaryDb', error);
     throw new Error('Gagal memuat ringkasan pendapatan.', { cause: error });
   }
 }
@@ -2415,6 +2631,7 @@ function filterSubmissionsForPartnerServer(
 
 export async function listUserRecapsDb(ownerId: string) {
   try {
+    await ensureRecapCompletionColumnsDb();
     const rows = await db
       .select()
       .from(recaps)
@@ -2422,11 +2639,7 @@ export async function listUserRecapsDb(ownerId: string) {
       .orderBy(desc(recaps.createdAt));
     return rows.map(serializeRecap);
   } catch (error) {
-    if (isTransientDbError(error)) {
-      console.warn('Transient DB error in listUserRecapsDb:', (error as Error)?.message || error);
-    } else {
-      console.error('Database query failed in listUserRecapsDb:', error);
-    }
+    logDbError('listUserRecapsDb', error);
     throw new Error('Gagal memuat daftar rekap.', { cause: error });
   }
 }
@@ -2475,6 +2688,7 @@ export async function createRecapDb(input: {
       : 'all';
 
   try {
+    await ensureRecapCompletionColumnsDb();
     const ownedForms = await db
       .select()
       .from(forms)
@@ -2660,7 +2874,7 @@ export async function createRecapDb(input: {
     return id;
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in createRecapDb:', error);
+    logDbError('createRecapDb', error);
     throw new Error('Gagal membuat rekapitulasi.', { cause: error });
   }
 }
@@ -2668,6 +2882,7 @@ export async function createRecapDb(input: {
 export async function getRecapByIdDb(recapId: string, viewerUid: string) {
   if (!isSafeId(recapId)) return null;
   try {
+    await ensureRecapCompletionColumnsDb();
     const rows = await db
       .select()
       .from(recaps)
@@ -2743,6 +2958,10 @@ export async function getRecapByIdDb(recapId: string, viewerUid: string) {
 
     return {
       ...serialized,
+      isCompleted: Boolean(share.isCompleted),
+      completedAt: share.completedAt ? share.completedAt.toISOString() : null,
+      inFinance: Boolean(share.inFinance),
+      inFinanceAt: share.inFinanceAt ? share.inFinanceAt.toISOString() : null,
       feeConfig: partnerFeeConfig ?? undefined,
       paymentStatuses:
         (share.paymentStatuses as Record<string, RecapPaymentStatusEntry> | null) ??
@@ -2756,7 +2975,7 @@ export async function getRecapByIdDb(recapId: string, viewerUid: string) {
     };
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in getRecapByIdDb:', error);
+    logDbError('getRecapByIdDb', error);
     throw new Error('Gagal memuat detail rekap.', { cause: error });
   }
 }
@@ -2766,6 +2985,7 @@ export async function deleteRecapRecordDb(recapId: string, ownerId: string) {
     throw new AppHttpError(400, 'ID rekap tidak valid.');
   }
   try {
+    await ensureRecapCompletionColumnsDb();
     await db.transaction(async (tx) => {
       const rows = await tx
         .select()
@@ -2797,7 +3017,7 @@ export async function deleteRecapRecordDb(recapId: string, ownerId: string) {
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in deleteRecapRecordDb:', error);
+    logDbError('deleteRecapRecordDb', error);
     throw new Error('Gagal menghapus rekap.', { cause: error });
   }
 }
@@ -2840,7 +3060,7 @@ export async function updateRecapTitleDb(
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateRecapTitleDb:', error);
+    logDbError('updateRecapTitleDb', error);
     throw new Error('Gagal memperbarui judul rekap.', { cause: error });
   }
 }
@@ -2968,6 +3188,7 @@ export async function updateRecapFeeConfigDb(
   }
   const cleanIncoming = sanitizeFeeConfig(feeConfig);
   try {
+    await ensureRecapCompletionColumnsDb();
     const now = new Date();
     const existingRows = await db
       .select()
@@ -3046,7 +3267,7 @@ export async function updateRecapFeeConfigDb(
     }
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateRecapFeeConfigDb:', error);
+    logDbError('updateRecapFeeConfigDb', error);
     throw new Error('Gagal memperbarui konfigurasi fee rekap.', { cause: error });
   }
 }
@@ -3115,15 +3336,81 @@ export async function updateRecapPaymentStatusesDb(
             category: 'recap',
             title: 'Status pembayaran rekap diperbarui',
             message: `${ownerDisplay} memperbarui status pembayaran pada rekap "${existing.title}".`,
-            link: '/recap',
+            link: '/finance',
           })),
         );
       }
     }
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateRecapPaymentStatusesDb:', error);
+    logDbError('updateRecapPaymentStatusesDb', error);
     throw new Error('Gagal memperbarui status pembayaran rekap.', { cause: error });
+  }
+}
+
+export async function updateRecapCompletionDb(
+  recapId: string,
+  ownerId: string,
+  completed: boolean,
+) {
+  if (!isSafeId(recapId)) {
+    throw new AppHttpError(400, 'ID rekap tidak valid.');
+  }
+  const isCompleted = Boolean(completed);
+  try {
+    await ensureRecapCompletionColumnsDb();
+    const now = new Date();
+    const updated = await db
+      .update(recaps)
+      .set({
+        isCompleted,
+        completedAt: isCompleted ? now : null,
+        updatedAt: now,
+      })
+      .where(and(eq(recaps.id, recapId), eq(recaps.ownerId, ownerId)))
+      .returning();
+
+    if (!updated[0]) {
+      throw new AppHttpError(404, 'Rekap tidak ditemukan.');
+    }
+    return serializeRecap(updated[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateRecapCompletionDb', error);
+    throw new Error('Gagal memperbarui status selesai rekap.', { cause: error });
+  }
+}
+
+export async function updateRecapInFinanceDb(
+  recapId: string,
+  ownerId: string,
+  inFinance: boolean,
+) {
+  if (!isSafeId(recapId)) {
+    throw new AppHttpError(400, 'ID rekap tidak valid.');
+  }
+  const flag = Boolean(inFinance);
+  try {
+    await ensureRecapCompletionColumnsDb();
+    const now = new Date();
+    const updated = await db
+      .update(recaps)
+      .set({
+        inFinance: flag,
+        inFinanceAt: flag ? now : null,
+        updatedAt: now,
+      })
+      .where(and(eq(recaps.id, recapId), eq(recaps.ownerId, ownerId)))
+      .returning();
+
+    if (!updated[0]) {
+      throw new AppHttpError(404, 'Rekap tidak ditemukan.');
+    }
+    return serializeRecap(updated[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateRecapInFinanceDb', error);
+    throw new Error('Gagal memperbarui status rekap di Keuangan.', { cause: error });
   }
 }
 
@@ -3231,7 +3518,7 @@ export async function updateRecapShareFeeConfigDb(
     await upsertPartnerEarningsLedger(updated[0]);
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateRecapShareFeeConfigDb:', error);
+    logDbError('updateRecapShareFeeConfigDb', error);
     throw new Error('Gagal memperbarui fee pada rekap bagikan.', { cause: error });
   }
 }
@@ -3287,15 +3574,177 @@ export async function updateRecapSharePaymentStatusesDb(
     }
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in updateRecapSharePaymentStatusesDb:', error);
+    logDbError('updateRecapSharePaymentStatusesDb', error);
     throw new Error('Gagal memperbarui status pembayaran rekap bagikan.', {
       cause: error,
     });
   }
 }
 
+export async function updateRecapShareCompletionDb(
+  shareId: string,
+  actorUid: string,
+  completed: boolean,
+) {
+  if (!isSafeConnectionId(shareId)) {
+    throw new AppHttpError(400, 'ID bagikan rekap tidak valid.');
+  }
+  const isCompleted = Boolean(completed);
+  try {
+    await ensureRecapCompletionColumnsDb();
+    const now = new Date();
+    const rows = await db
+      .select()
+      .from(recapShares)
+      .where(eq(recapShares.shareId, shareId))
+      .limit(1);
+
+    const share = rows[0];
+    if (!share) {
+      throw new AppHttpError(404, 'Bagikan rekap tidak ditemukan.');
+    }
+    if (share.partnerId !== actorUid) {
+      throw new AppHttpError(403, 'Anda tidak memiliki izin mengubah status selesai rekap ini.');
+    }
+    if (share.status !== 'accepted') {
+      throw new AppHttpError(400, 'Undangan rekap harus diterima terlebih dahulu.');
+    }
+
+    const updated = await db
+      .update(recapShares)
+      .set({
+        isCompleted,
+        completedAt: isCompleted ? now : null,
+        updatedAt: now,
+      })
+      .where(and(eq(recapShares.shareId, shareId), eq(recapShares.partnerId, actorUid)))
+      .returning();
+
+    if (!updated[0]) {
+      throw new AppHttpError(404, 'Bagikan rekap tidak ditemukan.');
+    }
+    return serializeRecapShare(updated[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateRecapShareCompletionDb', error);
+    throw new Error('Gagal memperbarui status selesai rekap bagikan.', {
+      cause: error,
+    });
+  }
+}
+
+export async function updateRecapShareInFinanceDb(
+  shareId: string,
+  actorUid: string,
+  inFinance: boolean,
+) {
+  if (!isSafeConnectionId(shareId)) {
+    throw new AppHttpError(400, 'ID bagikan rekap tidak valid.');
+  }
+  const flag = Boolean(inFinance);
+  try {
+    await ensureRecapCompletionColumnsDb();
+    const now = new Date();
+    const rows = await db
+      .select()
+      .from(recapShares)
+      .where(eq(recapShares.shareId, shareId))
+      .limit(1);
+
+    const share = rows[0];
+    if (!share) {
+      throw new AppHttpError(404, 'Bagikan rekap tidak ditemukan.');
+    }
+    if (share.partnerId !== actorUid) {
+      throw new AppHttpError(403, 'Anda tidak memiliki izin mengatur rekap ini.');
+    }
+    if (share.status !== 'accepted') {
+      throw new AppHttpError(400, 'Undangan rekap harus diterima terlebih dahulu.');
+    }
+
+    const updated = await db
+      .update(recapShares)
+      .set({
+        inFinance: flag,
+        inFinanceAt: flag ? now : null,
+        updatedAt: now,
+      })
+      .where(and(eq(recapShares.shareId, shareId), eq(recapShares.partnerId, actorUid)))
+      .returning();
+
+    if (!updated[0]) {
+      throw new AppHttpError(404, 'Bagikan rekap tidak ditemukan.');
+    }
+    return serializeRecapShare(updated[0]);
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateRecapShareInFinanceDb', error);
+    throw new Error('Gagal memperbarui status rekap bagikan di Keuangan.', {
+      cause: error,
+    });
+  }
+}
+
+export async function pullRecapsIntoFinanceDb(
+  userId: string,
+  rawRecapIds: unknown,
+  rawShareIds: unknown,
+) {
+  const recapIds = Array.isArray(rawRecapIds)
+    ? Array.from(new Set(rawRecapIds.filter(isSafeId))).slice(0, 100)
+    : [];
+  const shareIds = Array.isArray(rawShareIds)
+    ? Array.from(new Set(rawShareIds.filter(isSafeConnectionId))).slice(0, 100)
+    : [];
+
+  if (recapIds.length === 0 && shareIds.length === 0) {
+    throw new AppHttpError(400, 'Pilih minimal satu rekap untuk ditarik ke Keuangan.');
+  }
+
+  try {
+    await ensureRecapCompletionColumnsDb();
+    const now = new Date();
+    let updatedRecapsCount = 0;
+    let updatedSharesCount = 0;
+
+    if (recapIds.length > 0) {
+      const updatedRecaps = await db
+        .update(recaps)
+        .set({ inFinance: true, inFinanceAt: now, updatedAt: now })
+        .where(and(eq(recaps.ownerId, userId), inArray(recaps.id, recapIds)))
+        .returning({ id: recaps.id });
+      updatedRecapsCount = updatedRecaps.length;
+    }
+
+    if (shareIds.length > 0) {
+      const updatedShares = await db
+        .update(recapShares)
+        .set({ inFinance: true, inFinanceAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(recapShares.partnerId, userId),
+            eq(recapShares.status, 'accepted'),
+            inArray(recapShares.shareId, shareIds),
+          ),
+        )
+        .returning({ shareId: recapShares.shareId });
+      updatedSharesCount = updatedShares.length;
+    }
+
+    return {
+      updatedRecapsCount,
+      updatedSharesCount,
+    };
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('pullRecapsIntoFinanceDb', error);
+    throw new Error('Gagal menarik rekapitulasi ke Keuangan.', { cause: error });
+  }
+}
+
 export async function listOwnedRecapSharesDb(ownerId: string) {
   try {
+    await ensureRecapCompletionColumnsDb();
     const rows = await db
       .select()
       .from(recapShares)
@@ -3306,17 +3755,14 @@ export async function listOwnedRecapSharesDb(ownerId: string) {
       return rest;
     });
   } catch (error) {
-    if (isTransientDbError(error)) {
-      console.warn('Transient DB error in listOwnedRecapSharesDb:', (error as Error)?.message || error);
-    } else {
-      console.error('Database query failed in listOwnedRecapSharesDb:', error);
-    }
+    logDbError('listOwnedRecapSharesDb', error);
     throw new Error('Gagal memuat daftar bagikan rekap.', { cause: error });
   }
 }
 
 export async function listIncomingRecapSharesDb(partnerId: string) {
   try {
+    await ensureRecapCompletionColumnsDb();
     const rows = await db
       .select()
       .from(recapShares)
@@ -3324,17 +3770,14 @@ export async function listIncomingRecapSharesDb(partnerId: string) {
       .orderBy(desc(recapShares.updatedAt));
     return rows.map(serializeRecapShare);
   } catch (error) {
-    if (isTransientDbError(error)) {
-      console.warn('Transient DB error in listIncomingRecapSharesDb:', (error as Error)?.message || error);
-    } else {
-      console.error('Database query failed in listIncomingRecapSharesDb:', error);
-    }
+    logDbError('listIncomingRecapSharesDb', error);
     throw new Error('Gagal memuat rekap masuk.', { cause: error });
   }
 }
 
 export async function getPendingRecapShareCountDb(partnerId: string) {
   try {
+    await ensureRecapCompletionColumnsDb();
     const rows = await db
       .select()
       .from(recapShares)
@@ -3343,11 +3786,7 @@ export async function getPendingRecapShareCountDb(partnerId: string) {
       );
     return rows.length;
   } catch (error) {
-    if (isTransientDbError(error)) {
-      console.warn('Transient DB error in getPendingRecapShareCountDb:', (error as Error)?.message || error);
-    } else {
-      console.error('Database query failed in getPendingRecapShareCountDb:', error);
-    }
+    logDbError('getPendingRecapShareCountDb', error);
     throw new Error('Gagal memuat jumlah undangan rekap.', { cause: error });
   }
 }
@@ -3484,6 +3923,10 @@ export async function shareRecapToPartnersDb(input: {
               totalSubmissions: partnerSubs.length,
               feeConfig: partnerInitialFeeConfig,
               paymentStatuses: null,
+              isCompleted: false,
+              completedAt: null,
+              inFinance: false,
+              inFinanceAt: null,
               updatedAt: now,
             })
             .where(eq(recapShares.shareId, shareId));
@@ -3528,7 +3971,7 @@ export async function shareRecapToPartnersDb(input: {
     }
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in shareRecapToPartnersDb:', error);
+    logDbError('shareRecapToPartnersDb', error);
     throw new Error('Gagal membagikan rekap ke partner.', { cause: error });
   }
 }
@@ -3575,7 +4018,7 @@ export async function respondToRecapShareDb(
     });
   } catch (error) {
     if (isAppHttpError(error)) throw error;
-    console.error('Database query failed in respondToRecapShareDb:', error);
+    logDbError('respondToRecapShareDb', error);
     throw new Error('Gagal merespons undangan rekap.', { cause: error });
   }
 }
@@ -3599,7 +4042,7 @@ export async function revokeRecapShareDb(shareId: string, ownerId: string) {
         .where(and(eq(recapShares.shareId, shareId), eq(recapShares.ownerId, ownerId)));
     });
   } catch (error) {
-    console.error('Database query failed in revokeRecapShareDb:', error);
+    logDbError('revokeRecapShareDb', error);
     throw new Error('Gagal mencabut bagikan rekap.', { cause: error });
   }
 }
@@ -3639,9 +4082,20 @@ export async function authorizeRealtimeTopicsDb(
     };
 
     try {
+      if (topic === 'system:maintenance') {
+        addReg('system:maintenance');
+        continue;
+      }
+
       if (topic === 'take-items:mine' || topic.startsWith('take-items:mine:')) {
         if (!viewerUid) continue;
         addReg(`take-items:mine:${viewerUid}`);
+        continue;
+      }
+
+      if (topic === 'form-templates:mine' || topic.startsWith('form-templates:mine:')) {
+        if (!viewerUid) continue;
+        addReg(`form-templates:mine:${viewerUid}`);
         continue;
       }
 
@@ -3654,6 +4108,15 @@ export async function authorizeRealtimeTopicsDb(
       if (topic === 'submissions:mine' || topic.startsWith('submissions:mine:')) {
         if (!viewerUid) continue;
         addReg(`submissions:mine:${viewerUid}`);
+        continue;
+      }
+
+      if (
+        topic === 'dashboard:performance' ||
+        topic.startsWith('dashboard:performance:')
+      ) {
+        if (!viewerUid) continue;
+        addReg(`dashboard:performance:${viewerUid}`);
         continue;
       }
 

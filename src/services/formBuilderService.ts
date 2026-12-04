@@ -4,11 +4,15 @@ import type {
   ChoiceSettings,
   FormQuestion,
   FormSummary,
+  FormTemplateQuestionSnapshot,
+  FormTemplateSettingsSnapshot,
+  FormTemplateSummary,
   QuestionType,
   TeamChoiceSettings,
   UploadSettings,
   ReadOnlyTextSettings,
   ContentBlockSettings,
+  SharedFormRecord,
 } from '@/src/types/form';
 import type { SocialMediaQuestionSettings } from '@/src/types/socialMedia';
 import { hydrateTimestamps, type Unsubscribe } from '@/src/types/timestamp';
@@ -74,6 +78,10 @@ export function subscribeForm(
     },
     onData,
     (error) => {
+      if (error instanceof ApiError && error.status === 401) {
+        if (shareToken && onPermissionDenied) onPermissionDenied();
+        return;
+      }
       if (
         (isPermissionDeniedError(error) ||
           (error instanceof ApiError && error.status === 404 && Boolean(shareToken))) &&
@@ -111,6 +119,10 @@ export function subscribeFormQuestions(
     },
     onData,
     (error) => {
+      if (error instanceof ApiError && error.status === 401) {
+        if (shareToken && onPermissionDenied) onPermissionDenied();
+        return;
+      }
       if (
         (isPermissionDeniedError(error) ||
           (error instanceof ApiError && error.status === 404 && Boolean(shareToken))) &&
@@ -169,6 +181,29 @@ export async function updateFormResponseLimit(
     {
       method: 'PATCH',
       body: { responseLimit: sanitized },
+    },
+  );
+
+  notifyTopic(`form:${formId}`, 'forms:mine');
+}
+
+export async function updateFormPerUserResponseLimit(
+  formId: string,
+  perUserResponseLimit: number | null,
+): Promise<void> {
+  const sanitized =
+    perUserResponseLimit === null
+      ? null
+      : Math.min(
+          FORM_RESPONSE_LIMIT_MAX,
+          Math.max(1, Math.round(perUserResponseLimit)),
+        );
+
+  await apiFetch<{ ok: true }>(
+    `/api/forms/${encodeURIComponent(formId)}/response-limit`,
+    {
+      method: 'PATCH',
+      body: { perUserResponseLimit: sanitized },
     },
   );
 
@@ -273,6 +308,7 @@ export function subscribeFormPrivateFee(
     },
     onData,
     (error) => {
+      if (error instanceof ApiError && error.status === 401) return;
       if (isPermissionDeniedError(error) && onPermissionDenied) {
         onPermissionDenied();
         return;
@@ -364,6 +400,10 @@ export function subscribeBatchGroup(
     },
     onData,
     (error) => {
+      if (error instanceof ApiError && error.status === 401) {
+        if (shareToken && onPermissionDenied) onPermissionDenied();
+        return;
+      }
       if (isPermissionDeniedError(error) && onPermissionDenied) {
         onPermissionDenied();
         return;
@@ -550,3 +590,252 @@ export async function reorderFormQuestions(
 
   notifyTopic(`form:${formId}:questions`);
 }
+
+export function subscribeUserFormTemplates(
+  ownerId: string,
+  onData: (templates: FormTemplateSummary[]) => void,
+): Unsubscribe {
+  return createRealtimeSubscription(
+    `form-templates:mine:${ownerId}`,
+    async () => {
+      const res = await apiFetch<{ templates: FormTemplateSummary[] }>(
+        '/api/form-templates/mine',
+      );
+      return hydrateTimestamps(res.templates ?? []);
+    },
+    onData,
+    (error) => {
+      if (error instanceof ApiError && error.status === 401) return;
+      console.error('Failed loading form templates:', error);
+    },
+  );
+}
+
+export async function getFormTemplate(
+  templateId: string,
+): Promise<FormTemplateSummary> {
+  const res = await apiFetch<{ template: FormTemplateSummary }>(
+    `/api/form-templates/${encodeURIComponent(templateId)}`,
+  );
+  return hydrateTimestamps(res.template);
+}
+
+export async function createCustomFormTemplate(
+  ownerId: string,
+  ownerName: string,
+  input: {
+    name: string;
+    description: string;
+    questions: FormTemplateQuestionSnapshot[];
+    settings?: FormTemplateSettingsSnapshot;
+  },
+): Promise<FormTemplateSummary> {
+  const cleanName = (input.name.trim() || 'Template Formulir').slice(
+    0,
+    FORM_TITLE_MAX_LENGTH,
+  );
+  const cleanDescription = input.description.slice(0, FORM_DESC_MAX_LENGTH);
+
+  const res = await apiFetch<{ template: FormTemplateSummary }>(
+    '/api/form-templates',
+    {
+      method: 'POST',
+      body: {
+        ownerName: (ownerName.trim() || 'Pengguna').slice(0, 80),
+        name: cleanName,
+        description: cleanDescription,
+        questions: input.questions,
+        ...(input.settings !== undefined ? { settings: input.settings } : {}),
+      },
+    },
+  );
+
+  notifyTopic('form-templates:mine', `form-templates:mine:${ownerId}`);
+  return hydrateTimestamps(res.template);
+}
+
+export async function saveFormAsTemplate(
+  formId: string,
+  ownerId: string,
+  ownerName: string,
+  input: { name: string; description: string },
+): Promise<FormTemplateSummary> {
+  const cleanName = (input.name.trim() || 'Template Formulir').slice(
+    0,
+    FORM_TITLE_MAX_LENGTH,
+  );
+  const cleanDescription = input.description.slice(0, FORM_DESC_MAX_LENGTH);
+
+  const res = await apiFetch<{ template: FormTemplateSummary }>(
+    `/api/forms/${encodeURIComponent(formId)}/template`,
+    {
+      method: 'POST',
+      body: {
+        ownerName: (ownerName.trim() || 'Pengguna').slice(0, 80),
+        name: cleanName,
+        description: cleanDescription,
+      },
+    },
+  );
+
+  notifyTopic('form-templates:mine', `form-templates:mine:${ownerId}`);
+  return hydrateTimestamps(res.template);
+}
+
+export async function updateFormTemplate(
+  templateId: string,
+  ownerId: string,
+  input: {
+    name: string;
+    description: string;
+    questions?: FormTemplateQuestionSnapshot[];
+    settings?: FormTemplateSettingsSnapshot;
+  },
+): Promise<FormTemplateSummary> {
+  const cleanName = (input.name.trim() || 'Template Formulir').slice(
+    0,
+    FORM_TITLE_MAX_LENGTH,
+  );
+  const cleanDescription = input.description.slice(0, FORM_DESC_MAX_LENGTH);
+
+  const res = await apiFetch<{ template: FormTemplateSummary }>(
+    `/api/form-templates/${encodeURIComponent(templateId)}`,
+    {
+      method: 'PATCH',
+      body: {
+        name: cleanName,
+        description: cleanDescription,
+        ...(input.questions !== undefined ? { questions: input.questions } : {}),
+        ...(input.settings !== undefined ? { settings: input.settings } : {}),
+      },
+    },
+  );
+
+  notifyTopic('form-templates:mine', `form-templates:mine:${ownerId}`);
+  return hydrateTimestamps(res.template);
+}
+
+export async function deleteFormTemplate(
+  templateId: string,
+  ownerId: string,
+): Promise<void> {
+  await apiFetch<{ ok: true }>(
+    `/api/form-templates/${encodeURIComponent(templateId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
+
+  notifyTopic('form-templates:mine', `form-templates:mine:${ownerId}`);
+}
+
+export async function createFormFromTemplate(
+  templateId: string,
+  ownerId: string,
+  ownerName: string,
+  initialResponseLimit: number | null = null,
+): Promise<string> {
+  const sanitizedLimit =
+    typeof initialResponseLimit === 'number' && initialResponseLimit >= 1
+      ? Math.min(FORM_RESPONSE_LIMIT_MAX, Math.round(initialResponseLimit))
+      : null;
+
+  const res = await apiFetch<{ id: string }>(
+    `/api/form-templates/${encodeURIComponent(templateId)}/use`,
+    {
+      method: 'POST',
+      body: {
+        ownerName: (ownerName.trim() || 'Pengguna').slice(0, 80),
+        initialResponseLimit: sanitizedLimit,
+      },
+    },
+  );
+
+  notifyTopic(
+    'forms:mine',
+    `forms:mine:${ownerId}`,
+    'form-templates:mine',
+    `form-templates:mine:${ownerId}`,
+    'dashboard:performance',
+    `dashboard:performance:${ownerId}`,
+  );
+  return res.id;
+}
+
+export async function createFormFromSystemPreset(
+  presetKey: string,
+  ownerId: string,
+  ownerName: string,
+): Promise<string> {
+  const res = await apiFetch<{ id: string }>(
+    `/api/form-templates/presets/${encodeURIComponent(presetKey)}/use`,
+    {
+      method: 'POST',
+      body: {
+        ownerName: (ownerName.trim() || 'Pengguna').slice(0, 80),
+      },
+    },
+  );
+
+  notifyTopic(
+    'forms:mine',
+    `forms:mine:${ownerId}`,
+    'dashboard:performance',
+    `dashboard:performance:${ownerId}`,
+  );
+  return res.id;
+}
+
+export async function distributeForm(
+  formId: string,
+  ownerName: string,
+  recipients: Array<{ recipientId: string; recipientName: string; connectionId?: string | null }>,
+): Promise<void> {
+  await apiFetch<{ ok: true }>(`/api/forms/${encodeURIComponent(formId)}/distribute`, {
+    method: 'POST',
+    body: { ownerName, recipients },
+  });
+  notifyTopic(`form:${formId}:distributions`, 'forms:shared');
+}
+
+export function subscribeSharedFormsToMe(
+  userId: string,
+  onData: (forms: SharedFormRecord[]) => void,
+): Unsubscribe {
+  return createPollingSubscription(
+    [`forms:shared:${userId}`, 'forms:shared'],
+    async () => {
+      const res = await apiFetch<{ forms: SharedFormRecord[] }>('/api/forms/shared-to-me');
+      return hydrateTimestamps(res.forms ?? []);
+    },
+    onData,
+    undefined,
+    8000,
+  );
+}
+
+export function subscribeFormDistributions(
+  formId: string,
+  onData: (distributions: SharedFormRecord[]) => void,
+): Unsubscribe {
+  return createPollingSubscription(
+    [`form:${formId}:distributions`],
+    async () => {
+      const res = await apiFetch<{ distributions: SharedFormRecord[] }>(
+        `/api/forms/${encodeURIComponent(formId)}/distributions`,
+      );
+      return hydrateTimestamps(res.distributions ?? []);
+    },
+    onData,
+    undefined,
+    8000,
+  );
+}
+
+export async function deleteFormDistribution(distributionId: string): Promise<void> {
+  await apiFetch<{ ok: true }>(`/api/form-distributions/${encodeURIComponent(distributionId)}`, {
+    method: 'DELETE',
+  });
+  notifyTopic('forms:shared');
+}
+

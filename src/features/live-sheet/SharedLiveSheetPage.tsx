@@ -460,7 +460,7 @@ export function SharedLiveSheetPage() {
       setReviewError(
         error instanceof Error
           ? error.message
-          : 'Gagal memperbarui status Approvement.',
+          : 'Gagal memperbarui status Review & Approval.',
       );
     } finally {
       setReviewSaving(false);
@@ -478,8 +478,8 @@ export function SharedLiveSheetPage() {
           className="flex items-center"
         >
           <img
-            src="/assets/logo/Forbiz-logo-new.png"
-            alt="Forbiz"
+            src="/assets/logo/Forbuz-logo-new.png"
+            alt="Forbuz"
             className="h-7 w-auto object-contain"
           />
         </Link>
@@ -514,12 +514,12 @@ export function SharedLiveSheetPage() {
               to="/"
               className="inline-block mt-6 px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg"
             >
-              {isLoggedIn ? 'Kembali ke Dashboard' : 'Masuk ke Forbiz'}
+              {isLoggedIn ? 'Kembali ke Dashboard' : 'Masuk ke Forbuz'}
             </Link>
           </div>
         ) : partnerNeedsAuth ? (
           <div className="max-w-md mx-auto py-4">
-            <AuthFormCard reason="Masuk ke Forbiz untuk mengakses Live Sheet Partner." />
+            <AuthFormCard reason="Masuk ke Forbuz untuk mengakses Live Sheet Partner." />
           </div>
         ) : (
           <div className="space-y-6">
@@ -713,7 +713,7 @@ export function SharedLiveSheetPage() {
                           onChange={(e) =>
                             setApprovalFilter(e.target.value as 'all' | ApprovalStatus)
                           }
-                          aria-label="Filter status approvement"
+                          aria-label="Filter status review & approval"
                           className="px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 cursor-pointer"
                         >
                           <option value="all">Semua Status</option>
@@ -799,7 +799,7 @@ export function SharedLiveSheetPage() {
                             ))}
                             {hasApprovementColumn && (
                               <th className="py-3 px-4 whitespace-nowrap">
-                                Status Approvement
+                                Status Review &amp; Approval
                               </th>
                             )}
                             <th className="py-3 px-4 text-right whitespace-nowrap">

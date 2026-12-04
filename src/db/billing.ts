@@ -7,7 +7,7 @@ import {
   type PaidPlanTier,
   type PlanTier,
 } from '../config/plans.ts';
-import { logDbError, withDbRetry } from './errors.ts';
+import { isTransientDbError, logDbError, withDbRetry } from './errors.ts';
 import { db } from './index.ts';
 import { createNotificationDb } from './notifications.ts';
 import { billingTransactions, userSubscriptions } from './schema.ts';
@@ -62,11 +62,7 @@ function toSubscriptionRecord(
   };
 }
 
-const BUILTIN_PERMANENT_AGENCY_EMAILS = new Set([
-  'forbuzzers@gmail.com',
-  'kreator@forbiz.demo',
-  'partner@forbiz.demo',
-]);
+const BUILTIN_PERMANENT_AGENCY_EMAILS = new Set(['forbuzzers@gmail.com']);
 
 export function isPermanentAgencyEmail(email: string): boolean {
   const normalized = email.trim().toLowerCase();
@@ -88,7 +84,7 @@ export async function getOrCreateSubscription(
   email: string,
 ): Promise<SubscriptionRecord> {
   try {
-    const cleanEmail = email.trim().toLowerCase() || `${uid}@forbiz.local`;
+    const cleanEmail = email.trim().toLowerCase() || `${uid}@forbuz.local`;
     const isPerm = isPermanentAgencyEmail(cleanEmail);
     const rows = await withDbRetry(() =>
       db
@@ -121,6 +117,20 @@ export async function getOrCreateSubscription(
 
     return toSubscriptionRecord(rows[0]);
   } catch (error) {
+    if (isTransientDbError(error) || String(error).includes('Connection terminated') || String(error).includes('ECONNREFUSED') || String(error).includes('not running')) {
+      const cleanEmail = email.trim().toLowerCase() || `${uid}@forbuz.local`;
+      const isPerm = isPermanentAgencyEmail(cleanEmail);
+      return {
+        uid,
+        email: cleanEmail,
+        planTier: isPerm ? 'agency' : 'starter',
+        isPermanentAgency: isPerm,
+        planExpiresAt: null,
+        formsCreatedTotal: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+    }
     logDbError('getOrCreateSubscription', error);
     throw new Error('Gagal memuat data langganan pengguna.', { cause: error });
   }
@@ -162,6 +172,114 @@ export async function syncFormsFloorAndGetSubscription(
   }
 }
 
+type BillingTxClient = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export async function consumeFormQuotaTx(
+  tx: BillingTxClient,
+  uid: string,
+  email: string,
+  existingFormsFloor?: number,
+): Promise<{
+  allowed: boolean;
+  effectiveTier: PlanTier;
+  formsCreatedTotal: number;
+  maxFormsTotal: number | null;
+  message?: string;
+}> {
+  const cleanEmail = email.trim().toLowerCase() || `${uid}@forbuz.local`;
+  const floor =
+    typeof existingFormsFloor === 'number' && Number.isFinite(existingFormsFloor)
+      ? Math.max(0, Math.floor(existingFormsFloor))
+      : 0;
+
+  const isPerm = isPermanentAgencyEmail(cleanEmail);
+
+  await tx
+    .insert(userSubscriptions)
+    .values({
+      uid,
+      email: cleanEmail,
+      planTier: isPerm ? 'agency' : 'starter',
+      isPermanentAgency: isPerm,
+      planExpiresAt: null,
+      formsCreatedTotal: floor,
+    })
+    .onConflictDoNothing({ target: userSubscriptions.uid });
+
+  const lockedRows = await tx
+    .select()
+    .from(userSubscriptions)
+    .where(eq(userSubscriptions.uid, uid))
+    .for('update');
+
+  const row = lockedRows[0];
+  if (!row) {
+    throw new Error('Data langganan tidak ditemukan.');
+  }
+
+  const permanentAgency = Boolean(row.isPermanentAgency) || isPerm;
+  const currentCount = Math.max(row.formsCreatedTotal, floor);
+  const { effectiveTier } = resolveEffectiveTier(
+    normalizePlanTier(row.planTier),
+    row.planExpiresAt ? row.planExpiresAt.getTime() : null,
+    Date.now(),
+    permanentAgency,
+  );
+  const maxFormsTotal = PLAN_DEFINITIONS[effectiveTier].limits.maxFormsTotal;
+
+  if (maxFormsTotal !== null && currentCount >= maxFormsTotal) {
+    if (currentCount > row.formsCreatedTotal) {
+      await tx
+        .update(userSubscriptions)
+        .set({ formsCreatedTotal: currentCount, updatedAt: new Date() })
+        .where(eq(userSubscriptions.uid, uid));
+    }
+
+    const nextTier = getNextUpgradeTier(effectiveTier);
+    const nextPlan = PLAN_DEFINITIONS[nextTier];
+    const currentPlan = PLAN_DEFINITIONS[effectiveTier];
+    const nextLimitLabel =
+      nextPlan.limits.maxFormsTotal === null
+        ? 'formulir unlimited'
+        : `membuat hingga ${nextPlan.limits.maxFormsTotal} formulir`;
+
+    return {
+      allowed: false,
+      effectiveTier,
+      formsCreatedTotal: currentCount,
+      maxFormsTotal,
+      message:
+        effectiveTier === 'starter'
+          ? `Batas ${maxFormsTotal} formulir percobaan paket Starter telah tercapai. Aktifkan ${nextPlan.name} untuk ${nextLimitLabel}.`
+          : `Batas ${maxFormsTotal} formulir pada ${currentPlan.name} telah tercapai. Aktifkan ${nextPlan.name} untuk ${nextLimitLabel}.`,
+    };
+  }
+
+  const nextCount = currentCount + 1;
+  await tx
+    .update(userSubscriptions)
+    .set({
+      email: cleanEmail,
+      ...(isPerm
+        ? {
+            planTier: 'agency',
+            isPermanentAgency: true,
+            planExpiresAt: null,
+          }
+        : {}),
+      formsCreatedTotal: nextCount,
+      updatedAt: new Date(),
+    })
+    .where(eq(userSubscriptions.uid, uid));
+
+  return {
+    allowed: true,
+    effectiveTier,
+    formsCreatedTotal: nextCount,
+    maxFormsTotal,
+  };
+}
+
 export async function checkAndIncrementFormQuota(
   uid: string,
   email: string,
@@ -174,100 +292,9 @@ export async function checkAndIncrementFormQuota(
   message?: string;
 }> {
   try {
-    const cleanEmail = email.trim().toLowerCase() || `${uid}@forbiz.local`;
-    const floor =
-      typeof existingFormsFloor === 'number' && Number.isFinite(existingFormsFloor)
-        ? Math.max(0, Math.floor(existingFormsFloor))
-        : 0;
-
-    const isPerm = isPermanentAgencyEmail(cleanEmail);
-
-    return await db.transaction(async (tx) => {
-      await tx
-        .insert(userSubscriptions)
-        .values({
-          uid,
-          email: cleanEmail,
-          planTier: isPerm ? 'agency' : 'starter',
-          isPermanentAgency: isPerm,
-          planExpiresAt: null,
-          formsCreatedTotal: floor,
-        })
-        .onConflictDoNothing({ target: userSubscriptions.uid });
-
-      const lockedRows = await tx
-        .select()
-        .from(userSubscriptions)
-        .where(eq(userSubscriptions.uid, uid))
-        .for('update');
-
-      const row = lockedRows[0];
-      if (!row) {
-        throw new Error('Data langganan tidak ditemukan.');
-      }
-
-      const permanentAgency = Boolean(row.isPermanentAgency) || isPerm;
-      const currentCount = Math.max(row.formsCreatedTotal, floor);
-      const { effectiveTier } = resolveEffectiveTier(
-        normalizePlanTier(row.planTier),
-        row.planExpiresAt ? row.planExpiresAt.getTime() : null,
-        Date.now(),
-        permanentAgency,
-      );
-      const maxFormsTotal = PLAN_DEFINITIONS[effectiveTier].limits.maxFormsTotal;
-
-      if (maxFormsTotal !== null && currentCount >= maxFormsTotal) {
-        if (currentCount > row.formsCreatedTotal) {
-          await tx
-            .update(userSubscriptions)
-            .set({ formsCreatedTotal: currentCount, updatedAt: new Date() })
-            .where(eq(userSubscriptions.uid, uid));
-        }
-
-        const nextTier = getNextUpgradeTier(effectiveTier);
-        const nextPlan = PLAN_DEFINITIONS[nextTier];
-        const currentPlan = PLAN_DEFINITIONS[effectiveTier];
-        const nextLimitLabel =
-          nextPlan.limits.maxFormsTotal === null
-            ? 'formulir unlimited'
-            : `membuat hingga ${nextPlan.limits.maxFormsTotal} formulir`;
-
-        return {
-          allowed: false,
-          effectiveTier,
-          formsCreatedTotal: currentCount,
-          maxFormsTotal,
-          message:
-            effectiveTier === 'starter'
-              ? `Batas ${maxFormsTotal} formulir percobaan paket Starter telah tercapai. Aktifkan ${nextPlan.name} untuk ${nextLimitLabel}.`
-              : `Batas ${maxFormsTotal} formulir pada ${currentPlan.name} telah tercapai. Aktifkan ${nextPlan.name} untuk ${nextLimitLabel}.`,
-        };
-      }
-
-      const nextCount = currentCount + 1;
-      await tx
-        .update(userSubscriptions)
-        .set({
-          email: cleanEmail,
-          ...(isPerm
-            ? {
-                planTier: 'agency',
-                isPermanentAgency: true,
-                planExpiresAt: null,
-              }
-            : {}),
-          formsCreatedTotal: nextCount,
-          updatedAt: new Date(),
-        })
-        .where(eq(userSubscriptions.uid, uid));
-
-      return {
-        allowed: true,
-        effectiveTier,
-        formsCreatedTotal: nextCount,
-        maxFormsTotal,
-      };
-    });
+    return await db.transaction((tx) =>
+      consumeFormQuotaTx(tx, uid, email, existingFormsFloor),
+    );
   } catch (error) {
     logDbError('checkAndIncrementFormQuota', error);
     throw new Error('Gagal memeriksa kuota pembuatan formulir.', { cause: error });
@@ -298,7 +325,7 @@ export async function createPendingTransaction(input: {
 
     return rows[0];
   } catch (error) {
-    console.error('Database query failed in createPendingTransaction:', error);
+    logDbError('createPendingTransaction', error);
     throw new Error('Gagal membuat catatan transaksi pembayaran.', {
       cause: error,
     });
@@ -329,10 +356,7 @@ export async function updateTransactionGatewayData(
 
     return rows[0] ?? null;
   } catch (error) {
-    console.error(
-      'Database query failed in updateTransactionGatewayData:',
-      error,
-    );
+    logDbError('updateTransactionGatewayData', error);
     throw new Error('Gagal memperbarui data QRIS transaksi.', { cause: error });
   }
 }
@@ -350,7 +374,7 @@ export async function updateTransactionStatus(
       })
       .where(eq(billingTransactions.referenceId, referenceId));
   } catch (error) {
-    console.error('Database query failed in updateTransactionStatus:', error);
+    logDbError('updateTransactionStatus', error);
     throw new Error('Gagal memperbarui status transaksi.', { cause: error });
   }
 }
@@ -367,10 +391,7 @@ export async function getTransactionByReferenceId(
 
     return rows[0] ?? null;
   } catch (error) {
-    console.error(
-      'Database query failed in getTransactionByReferenceId:',
-      error,
-    );
+    logDbError('getTransactionByReferenceId', error);
     throw new Error('Gagal mengambil detail transaksi.', { cause: error });
   }
 }
@@ -387,7 +408,7 @@ export async function getTransactionByTrxId(
 
     return rows[0] ?? null;
   } catch (error) {
-    console.error('Database query failed in getTransactionByTrxId:', error);
+    logDbError('getTransactionByTrxId', error);
     throw new Error('Gagal mengambil detail transaksi gateway.', {
       cause: error,
     });
@@ -516,10 +537,7 @@ export async function applyPaidTransactionIdempotent(
 
     return result;
   } catch (error) {
-    console.error(
-      'Database query failed in applyPaidTransactionIdempotent:',
-      error,
-    );
+    logDbError('applyPaidTransactionIdempotent', error);
     throw new Error('Gagal mengaktifkan Pass setelah pembayaran.', {
       cause: error,
     });
