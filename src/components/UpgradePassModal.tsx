@@ -707,92 +707,122 @@ export function UpgradePassModal({
               </div>
 
               {/* Referral & Credit Bar (referral applies only to Pass; credit applies to Pass & Ketengan) */}
-              {((checkoutTab === 'pass' && canUseReferralDiscount) ||
-                availableCreditIdr > 0 ||
-                reservedCreditIdr > 0) && (
-                <div className="fb-finance-surface border border-slate-200/80 rounded-2xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-                  {checkoutTab === 'pass' && canUseReferralDiscount && (
-                    <div className="flex-1 space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={referralInput}
-                          onChange={(e) => {
-                            setReferralInput(e.target.value.toUpperCase());
-                            if (referralErrorMsg) setReferralErrorMsg(null);
+              <div className="fb-finance-surface border border-slate-200/80 rounded-2xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+                {checkoutTab === 'pass' && canUseReferralDiscount && (
+                  <div className="flex-1 space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={referralInput}
+                        onChange={(e) => {
+                          setReferralInput(e.target.value.toUpperCase());
+                          if (referralErrorMsg) setReferralErrorMsg(null);
+                        }}
+                        placeholder="Kode referral (diskon 10%)"
+                        maxLength={24}
+                        disabled={Boolean(appliedReferralCode) || validatingReferral}
+                        className="flex-1 sm:flex-none sm:w-56 min-h-10 px-3.5 py-2 text-xs sm:text-[13px] font-mono uppercase text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-600 disabled:bg-slate-100"
+                      />
+                      {appliedReferralCode ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAppliedReferralCode(null);
+                            setReferralStatusMsg(null);
+                            setReferralInput('');
                           }}
-                          placeholder="Kode referral (diskon 10%)"
-                          maxLength={24}
-                          disabled={Boolean(appliedReferralCode) || validatingReferral}
-                          className="flex-1 sm:flex-none sm:w-56 min-h-10 px-3.5 py-2 text-xs sm:text-[13px] font-mono uppercase text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-600 disabled:bg-slate-100"
-                        />
-                        {appliedReferralCode ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAppliedReferralCode(null);
-                              setReferralStatusMsg(null);
-                              setReferralInput('');
-                            }}
-                            className="min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            Ganti
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={!referralInput.trim() || validatingReferral}
-                            onClick={() => void handleValidateReferral()}
-                            className="min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            {validatingReferral ? 'Memeriksa...' : 'Terapkan'}
-                          </button>
-                        )}
-                      </div>
-                      {referralStatusMsg && (
-                        <p className="text-xs font-medium text-emerald-700">
-                          {referralStatusMsg}
-                        </p>
-                      )}
-                      {referralErrorMsg && (
-                        <p className="text-xs text-red-600">{referralErrorMsg}</p>
-                      )}
-                    </div>
-                  )}
-
-                  {(availableCreditIdr > 0 || reservedCreditIdr > 0) && (
-                    <div className="text-xs sm:text-[13px] text-slate-700 space-y-1">
-                      {availableCreditIdr > 0 ? (
-                        <>
-                          <label className="inline-flex items-center gap-2.5 cursor-pointer font-medium min-h-9">
-                            <input
-                              type="checkbox"
-                              checked={useCredit}
-                              onChange={(e) => setUseCredit(e.target.checked)}
-                              className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 shrink-0"
-                            />
-                            <span>
-                              Gunakan kredit saldo{' '}
-                              <strong className="font-mono tabular-nums text-slate-900">
-                                {formatIdrCurrency(availableCreditIdr)}
-                              </strong>
-                            </span>
-                          </label>
-                          <p className="text-[11px] sm:text-xs text-slate-500 pl-6.5 leading-snug">
-                            {useCredit && availableCreditIdr < MIN_QRIS_PAYABLE_IDR
-                              ? 'Saldo di bawah Rp5.000 memotong tagihan di atas Rp5.000 (sisa bayar QRIS min. Rp5.000).'
-                              : 'Bisa bayar penuh Rp0 jika saldo cukup, atau memotong tagihan (sisa QRIS min. Rp5.000).'}
-                          </p>
-                        </>
+                          className="min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          Ganti
+                        </button>
                       ) : (
-                        <p className="text-slate-500">
-                          Kredit {formatIdrCurrency(reservedCreditIdr)} sedang tertahan di tagihan QRIS pending.
-                        </p>
+                        <button
+                          type="button"
+                          disabled={!referralInput.trim() || validatingReferral}
+                          onClick={() => void handleValidateReferral()}
+                          className="min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          {validatingReferral ? 'Memeriksa...' : 'Terapkan'}
+                        </button>
                       )}
                     </div>
+                    {referralStatusMsg && (
+                      <p className="text-xs font-medium text-emerald-700">
+                        {referralStatusMsg}
+                      </p>
+                    )}
+                    {referralErrorMsg && (
+                      <p className="text-xs text-red-600">{referralErrorMsg}</p>
+                    )}
+                  </div>
+                )}
+
+                <div
+                  className={`text-xs sm:text-[13px] text-slate-700 ${
+                    checkoutTab === 'pass' && canUseReferralDiscount
+                      ? 'space-y-1'
+                      : 'w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2'
+                  }`}
+                >
+                  {availableCreditIdr > 0 ? (
+                    <>
+                      <label className="inline-flex items-center gap-2.5 cursor-pointer font-medium min-h-9">
+                        <input
+                          type="checkbox"
+                          checked={useCredit}
+                          onChange={(e) => setUseCredit(e.target.checked)}
+                          className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 shrink-0"
+                        />
+                        <span>
+                          Gunakan kredit saldo{' '}
+                          <strong className="font-mono tabular-nums text-slate-900">
+                            {formatIdrCurrency(availableCreditIdr)}
+                          </strong>
+                        </span>
+                      </label>
+                      <p
+                        className={`text-xs text-slate-500 leading-snug ${
+                          checkoutTab === 'pass' && canUseReferralDiscount ? 'pl-6.5' : ''
+                        }`}
+                      >
+                        {useCredit && availableCreditIdr < MIN_QRIS_PAYABLE_IDR
+                          ? 'Saldo di bawah Rp5.000 memotong tagihan di atas Rp5.000 (sisa bayar QRIS min. Rp5.000).'
+                          : 'Bisa bayar penuh Rp0 jika saldo cukup, atau memotong tagihan (sisa QRIS min. Rp5.000).'}
+                      </p>
+                    </>
+                  ) : reservedCreditIdr > 0 ? (
+                    <>
+                      <div className="inline-flex items-center gap-2 font-medium">
+                        <Wallet className="w-4 h-4 text-slate-500 shrink-0" />
+                        <span>
+                          Kredit saldo{' '}
+                          <strong className="font-mono tabular-nums text-slate-900">
+                            {formatIdrCurrency(0)}
+                          </strong>
+                        </span>
+                      </div>
+                      <p className="text-xs text-amber-700 leading-snug">
+                        {formatIdrCurrency(reservedCreditIdr)} sedang tertahan di tagihan QRIS pending.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="inline-flex items-center gap-2 font-medium">
+                        <Wallet className="w-4 h-4 text-slate-500 shrink-0" />
+                        <span>
+                          Kredit saldo{' '}
+                          <strong className="font-mono tabular-nums text-slate-900">
+                            {formatIdrCurrency(0)}
+                          </strong>
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-snug">
+                        Kredit dari referral dapat dipakai memotong atau melunasi Paket &amp; Ketengan.
+                      </p>
+                    </>
                   )}
                 </div>
-              )}
+              </div>
 
               {checkoutTab === 'pass' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">

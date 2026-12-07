@@ -80,6 +80,8 @@ export function AppLayout({ children }: AppLayoutProps) {
       ? entitlement.effectiveTier
       : getNextUpgradeTier(entitlement.effectiveTier);
   const recommendedPlan = PLAN_DEFINITIONS[recommendedTier];
+  const availableCreditIdr = Math.max(0, entitlement.availableCreditIdr ?? 0);
+  const reservedCreditIdr = Math.max(0, entitlement.reservedCreditIdr ?? 0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingRecapCount, setPendingRecapCount] = useState(0);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -290,6 +292,25 @@ export function AppLayout({ children }: AppLayoutProps) {
                     : `Kuota formulir ${entitlement.formsCreatedTotal}/${entitlement.limits.maxFormsTotal} · Mulai ${formatIdrCurrency(getPlanDurationPrice(recommendedTier, 30, Boolean(entitlement.isFirstTimeBuyer)))}/30 hr`
                   : `Mulai ${formatIdrCurrency(getPlanDurationPrice(recommendedTier, 30, Boolean(entitlement.isFirstTimeBuyer)))} untuk 30 hari.`}
             </p>
+            {!entitlement.isPermanent && (
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-blue-200/70 text-xs">
+                <span className="text-slate-600">Kredit Saldo</span>
+                <span className="text-right font-mono tabular-nums">
+                  <span
+                    className={`font-bold ${
+                      availableCreditIdr > 0 ? 'text-brand-700' : 'text-slate-900'
+                    }`}
+                  >
+                    {formatIdrCurrency(availableCreditIdr)}
+                  </span>
+                  {reservedCreditIdr > 0 && (
+                    <span className="block text-[11px] font-normal text-amber-700">
+                      {formatIdrCurrency(reservedCreditIdr)} pending
+                    </span>
+                  )}
+                </span>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setUpgradeModalOpen(true)}

@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   User,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { AccountRoleBadge } from '@/src/components/AccountRoleBadge';
 import { useMaintenance } from '@/src/components/MaintenanceGuard';
@@ -733,6 +734,8 @@ export function AccountPage() {
       : null;
 
   const nowMs = Date.now();
+  const availableCreditIdr = Math.max(0, entitlement.availableCreditIdr ?? 0);
+  const reservedCreditIdr = Math.max(0, entitlement.reservedCreditIdr ?? 0);
   const activePendingTx =
     entitlement.transactions.find(
       (tx) =>
@@ -2015,6 +2018,55 @@ export function AccountPage() {
                       Maks. {entitlement.limits.maxResponsesPerForm.toLocaleString('id-ID')} respons/form · Upload {entitlement.limits.maxUploadSizeMB} MB
                     </p>
                   </div>
+
+                  {!entitlement.isPermanent && (
+                    <div
+                      className={`flex items-center justify-between gap-3 pt-2.5 border-t text-xs sm:text-[13px] ${
+                        isBusinessTier
+                          ? 'border-white/15'
+                          : isProTier
+                            ? 'border-brand-200/70'
+                            : isPlusTier
+                              ? 'border-emerald-200/70'
+                              : 'border-slate-200/70'
+                      }`}
+                    >
+                      <span
+                        className={`inline-flex items-center gap-1.5 font-medium ${
+                          isBusinessTier ? 'text-white/80' : 'text-slate-600'
+                        }`}
+                      >
+                        <Wallet className="w-3.5 h-3.5 shrink-0" />
+                        <span>Kredit Saldo</span>
+                      </span>
+                      <span className="text-right font-mono tabular-nums">
+                        <span
+                          className={`font-bold ${
+                            isBusinessTier
+                              ? availableCreditIdr > 0
+                                ? 'text-amber-300'
+                                : 'text-white'
+                              : availableCreditIdr > 0
+                                ? isPlusTier
+                                  ? 'text-emerald-700'
+                                  : 'text-brand-700'
+                                : 'text-slate-900'
+                          }`}
+                        >
+                          {formatIdrCurrency(availableCreditIdr)}
+                        </span>
+                        {reservedCreditIdr > 0 && (
+                          <span
+                            className={`block text-[11px] font-normal ${
+                              isBusinessTier ? 'text-amber-200/85' : 'text-amber-700'
+                            }`}
+                          >
+                            {formatIdrCurrency(reservedCreditIdr)} pending
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {!entitlement.isPermanent && (
