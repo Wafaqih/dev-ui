@@ -10,6 +10,7 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import type { PdfWatermarkConfig } from '../config/plans.ts';
 
 // ============================================================================
 // Billing & Subscriptions (Existing - Preserved Verbatim)
@@ -22,6 +23,19 @@ export const userSubscriptions = pgTable('user_subscriptions', {
   isPermanentAgency: boolean('is_permanent_agency').notNull().default(false),
   planExpiresAt: timestamp('plan_expires_at', { withTimezone: true }),
   formsCreatedTotal: integer('forms_created_total').notNull().default(0),
+  referralCode: text('referral_code').unique(),
+  referredByUid: text('referred_by_uid'),
+  creditBalanceIdr: integer('credit_balance_idr').notNull().default(0),
+  extraFormsQuota: integer('extra_forms_quota').notNull().default(0),
+  extraRecapsQuota: integer('extra_recaps_quota').notNull().default(0),
+  extraTakeItemListsQuota: integer('extra_take_item_lists_quota').notNull().default(0),
+  extraMembersQuota: integer('extra_members_quota').notNull().default(0),
+  extraPartnersQuota: integer('extra_partners_quota').notNull().default(0),
+  vaultAddonExpiresAt: timestamp('vault_addon_expires_at', { withTimezone: true }),
+  multipageAddonExpiresAt: timestamp('multipage_addon_expires_at', { withTimezone: true }),
+  cleanPdfAddonExpiresAt: timestamp('clean_pdf_addon_expires_at', { withTimezone: true }),
+  componentAddonsExpiresAt: jsonb('component_addons_expires_at').$type<Record<string, number>>(),
+  pdfWatermarkConfig: jsonb('pdf_watermark_config').$type<PdfWatermarkConfig | null>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
@@ -32,9 +46,20 @@ export const billingTransactions = pgTable('billing_transactions', {
   uid: text('uid')
     .notNull()
     .references(() => userSubscriptions.uid),
+  itemKind: text('item_kind').notNull().default('pass'),
+  paygItemId: text('payg_item_id'),
   planTier: text('plan_tier').notNull(),
   durationDays: integer('duration_days').notNull().default(30),
+  baseAmount: integer('base_amount'),
   amount: integer('amount').notNull(),
+  referralCodeUsed: text('referral_code_used'),
+  referrerUid: text('referrer_uid'),
+  referralDiscountIdr: integer('referral_discount_idr').notNull().default(0),
+  creditUsedIdr: integer('credit_used_idr').notNull().default(0),
+  referralRewardCreditedAt: timestamp('referral_reward_credited_at', {
+    withTimezone: true,
+  }),
+  creditDeductedAt: timestamp('credit_deducted_at', { withTimezone: true }),
   channelCode: text('channel_code').notNull().default('qris'),
   trxId: text('trx_id'),
   status: text('status').notNull().default('pending'),

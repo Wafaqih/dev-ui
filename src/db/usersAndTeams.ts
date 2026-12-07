@@ -21,7 +21,7 @@ import {
   users,
   userSubscriptions,
 } from './schema.ts';
-import { isPermanentAgencyEmail } from './billing.ts';
+import { isPermanentAgencyEmail, resolveEffectiveLimits } from './billing.ts';
 import {
   hashAccountPassword,
   verifyAccountPassword,
@@ -1993,7 +1993,7 @@ async function resolveInviterLimitsDb(
   return {
     userRow: userRow[0] ?? null,
     effectiveTier,
-    limits: PLAN_DEFINITIONS[effectiveTier].limits,
+    limits: resolveEffectiveLimits(effectiveTier, subRow[0] ?? {}, Date.now()),
   };
 }
 
@@ -2077,7 +2077,7 @@ export async function createTeamInviteDb(input: {
     if (input.relationType === 'partner' && limits.maxPartners === 0) {
       throw new AppHttpError(
         403,
-        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass untuk mengundang partner.',
+        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass atau tambah Slot Partner lewat Ketengan.',
       );
     }
     if (input.relationType === 'member' && limits.maxMembers === 0) {
@@ -2294,7 +2294,7 @@ export async function activateTeamInviteLinkDb(input: {
     if (input.relationType === 'partner' && limits.maxPartners === 0) {
       throw new AppHttpError(
         403,
-        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass untuk mengundang partner.',
+        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass atau tambah Slot Partner lewat Ketengan.',
       );
     }
     if (input.relationType === 'member' && limits.maxMembers === 0) {
@@ -2478,7 +2478,7 @@ export async function regenerateTeamInviteLinkDb(input: {
     if (input.relationType === 'partner' && limits.maxPartners === 0) {
       throw new AppHttpError(
         403,
-        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass untuk mengundang partner.',
+        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass atau tambah Slot Partner lewat Ketengan.',
       );
     }
     if (input.relationType === 'member' && limits.maxMembers === 0) {
@@ -2665,11 +2665,11 @@ export async function promoteConnectionToPartnerDb(
           Boolean(subRows[0]?.isPermanentAgency),
         ).effectiveTier;
 
-    const limits = PLAN_DEFINITIONS[effectiveTier].limits;
+    const limits = resolveEffectiveLimits(effectiveTier, subRows[0] ?? {}, Date.now());
     if (limits.maxPartners === 0) {
       throw new AppHttpError(
         403,
-        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass untuk menjadikan partner.',
+        'Paket Starter tidak dapat mengundang partner. Aktifkan PIC Pass atau tambah Slot Partner lewat Ketengan.',
       );
     }
     const partnerCount = activeConns.filter((c) => c.relationType === 'partner').length;

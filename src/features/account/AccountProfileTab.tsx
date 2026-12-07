@@ -13,6 +13,8 @@ import {
   Send,
   Users,
 } from 'lucide-react';
+import { CustomWatermarkEditor } from '@/src/components/CustomWatermarkEditor';
+import type { UserEntitlement } from '@/src/services/billingService';
 import type { UserProfile, VisibilityScope } from '@/src/types/user';
 import { buildShareUrl } from '@/src/utils/shareUrl';
 import {
@@ -73,6 +75,9 @@ interface AccountProfileTabProps {
     scope: VisibilityScope,
   ) => Promise<void>;
   onMakeAllPrivate: () => Promise<void>;
+  entitlement: UserEntitlement;
+  onEntitlementUpdated: (next: UserEntitlement) => void;
+  onOpenCustomWatermarkUpgrade: () => void;
 }
 
 export function AccountProfileTab({
@@ -108,6 +113,9 @@ export function AccountProfileTab({
   visibilityFeedback,
   onChangeVisibility,
   onMakeAllPrivate,
+  entitlement,
+  onEntitlementUpdated,
+  onOpenCustomWatermarkUpgrade,
 }: AccountProfileTabProps) {
   const waUrl = profile.whatsapp ? buildWhatsappUrl(profile.whatsapp) : '';
   const tgUrl = profile.telegram ? buildTelegramUrl(profile.telegram) : '';
@@ -769,6 +777,25 @@ export function AccountProfileTab({
             </span>
           </div>
         </div>
+      </section>
+
+      {/* Watermark & Logo PDF */}
+      <section className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">
+            Watermark &amp; Logo PDF
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Tambahkan logo dan teks watermark Anda sendiri pada hasil ekspor PDF rekap dan pembayaran.
+          </p>
+        </div>
+
+        <CustomWatermarkEditor
+          allowCustomPdfWatermark={entitlement.limits.allowCustomPdfWatermark}
+          config={entitlement.pdfWatermarkConfig}
+          onSaved={onEntitlementUpdated}
+          onRequestUpgrade={onOpenCustomWatermarkUpgrade}
+        />
       </section>
     </div>
   );

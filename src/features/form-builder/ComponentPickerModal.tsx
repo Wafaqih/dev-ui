@@ -17,6 +17,7 @@ import {
   Link2,
   ListChecks,
   Loader2,
+  Lock,
   MessageCircle,
   Minus,
   Paperclip,
@@ -261,6 +262,7 @@ interface ComponentCategoryDockProps {
   activeCategory: ComponentCategory | null;
   disabled?: boolean;
   busy: boolean;
+  lockedTypes?: Set<string>;
   sectionAriaLabel: string;
   toolbarAriaLabel: string;
   onChangeCategory: (category: ComponentCategory | null) => void;
@@ -296,6 +298,7 @@ interface CategoryOptionsMenuProps {
   categoryConfig: ComponentCategoryConfig;
   addingType: QuestionType | null;
   isActionLocked: boolean;
+  lockedTypes?: Set<string>;
   prefersReducedMotion: boolean;
   onSelectComponent: (type: QuestionType) => void;
 }
@@ -304,6 +307,7 @@ function CategoryOptionsMenu({
   categoryConfig,
   addingType,
   isActionLocked,
+  lockedTypes,
   prefersReducedMotion,
   onSelectComponent,
 }: CategoryOptionsMenuProps) {
@@ -385,6 +389,9 @@ function CategoryOptionsMenu({
           const Icon = item.icon;
           const isAvailable = item.available && Boolean(item.type);
           const isAddingThis = isAvailable && addingType === item.type;
+          const isPremiumLocked = Boolean(
+            isAvailable && item.type && lockedTypes?.has(item.type),
+          );
 
           return (
             <motion.button
@@ -392,7 +399,13 @@ function CategoryOptionsMenu({
               type="button"
               role="menuitem"
               disabled={!isAvailable || isActionLocked}
-              title={!isAvailable ? item.description : undefined}
+              title={
+                !isAvailable
+                  ? item.description
+                  : isPremiumLocked
+                    ? 'Fitur premium · bisa dicoba & dipratinjau, perlu Pass atau Ketengan untuk terbit'
+                    : undefined
+              }
               initial={
                 prefersReducedMotion ? false : { opacity: 0, y: 8, scale: 0.96 }
               }
@@ -431,6 +444,16 @@ function CategoryOptionsMenu({
                 />
               )}
               <span>{item.label}</span>
+              {isPremiumLocked && (
+                <Lock
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    isAddingThis
+                      ? 'text-white/90'
+                      : 'text-amber-600 dark:text-amber-400'
+                  }`}
+                  aria-label="Fitur premium"
+                />
+              )}
               {!isAvailable && (
                 <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">
                   · Segera
@@ -448,6 +471,7 @@ export function ComponentCategoryDock({
   activeCategory,
   disabled = false,
   busy,
+  lockedTypes,
   sectionAriaLabel,
   toolbarAriaLabel,
   onChangeCategory,
@@ -550,6 +574,7 @@ export function ComponentCategoryDock({
                 categoryConfig={categoryConfig}
                 addingType={addingType}
                 isActionLocked={isActionLocked}
+                lockedTypes={lockedTypes}
                 prefersReducedMotion={prefersReducedMotion}
                 onSelectComponent={(type) => void handleSelectComponent(type)}
               />

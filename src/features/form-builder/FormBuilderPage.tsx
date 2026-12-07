@@ -30,8 +30,15 @@ import { FormVaultSettingsModal } from '@/src/components/SensitiveVaultModals';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import {
   getNextUpgradeTier,
+  isComponentUnlockedByLimits,
+  isPremiumComponentType,
   PLAN_DEFINITIONS,
+  PREMIUM_COMPONENT_LABELS,
+  PREMIUM_COMPONENT_TO_KETENGAN_ID,
+  PREMIUM_COMPONENT_TYPES,
   type PaidPlanTier,
+  type PaygItemId,
+  type PremiumComponentType,
 } from '@/src/config/plans';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
@@ -175,6 +182,10 @@ export function FormBuilderPage() {
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [upgradeInitialTier, setUpgradeInitialTier] =
     useState<PaidPlanTier>('creator');
+  const [upgradeInitialTab, setUpgradeInitialTab] = useState<'pass' | 'payg'>('pass');
+  const [upgradeInitialPaygItem, setUpgradeInitialPaygItem] = useState<
+    PaygItemId | undefined
+  >(undefined);
   const [copiedLink, setCopiedLink] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [briefOpen, setBriefOpen] = useState(false);
@@ -397,6 +408,24 @@ export function FormBuilderPage() {
       } catch (error) {
         dirtyQuestionIdsRef.current.delete(updated.id);
         setSaveState('idle');
+        if (
+          error instanceof ApiError &&
+          (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+        ) {
+          const isVault =
+            updated.type === 'upload_file' && updated.uploadSettings?.isSensitive;
+          const compPaygId = isVault
+            ? 'feature_vault_30d'
+            : isPremiumComponentType(updated.type)
+              ? PREMIUM_COMPONENT_TO_KETENGAN_ID[updated.type]
+              : undefined;
+          setUpgradeInitialTier(isVault ? 'creator' : 'pic');
+          setUpgradeInitialTab('payg');
+          setUpgradeInitialPaygItem(compPaygId);
+          setUpgradeReason(error.message);
+          setUpgradeModalOpen(true);
+          return;
+        }
         setActionError(
           error instanceof Error
             ? error.message
@@ -409,6 +438,49 @@ export function FormBuilderPage() {
   const handleAddQuestion = useCallback(
     async (type: QuestionType): Promise<boolean> => {
       if (!formId || isClosed || addQuestionLockRef.current) return false;
+
+      if (
+        formRef.current?.status === 'Published' &&
+        !isComponentUnlockedByLimits(type, entitlement.limits)
+      ) {
+        const compLabel = isPremiumComponentType(type)
+          ? PREMIUM_COMPONENT_LABELS[type]
+          : type;
+        setUpgradeInitialTier('pic');
+        setUpgradeInitialTab('payg');
+        setUpgradeInitialPaygItem(
+          isPremiumComponentType(type)
+            ? PREMIUM_COMPONENT_TO_KETENGAN_ID[type]
+            : undefined,
+        );
+        setUpgradeReason(
+          `Formulir berstatus Published. Untuk menambahkan komponen ${compLabel}, aktifkan Pass atau beli Ketengan komponen tersebut.`,
+        );
+        setUpgradeModalOpen(true);
+        return false;
+      }
+
+      if (
+        type === 'page_break' &&
+        entitlement.limits.maxPageBreaksPerForm !== null &&
+        entitlement.limits.maxPageBreaksPerForm > 0
+      ) {
+        const currentBreaks = questionsRef.current.filter(
+          (q) => q.type === 'page_break',
+        ).length;
+        if (currentBreaks >= entitlement.limits.maxPageBreaksPerForm) {
+          const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
+          setUpgradeInitialTier(nextTier);
+          setUpgradeInitialTab('payg');
+          setUpgradeInitialPaygItem('feature_multipage_30d');
+          setUpgradeReason(
+            `Batas ${entitlement.limits.maxPageBreaksPerForm} Halaman Baru per formulir telah tercapai. Upgrade Pass atau aktifkan Ketengan Halaman Baru.`,
+          );
+          setUpgradeModalOpen(true);
+          return false;
+        }
+      }
+
       addQuestionLockRef.current = true;
       setActionBusy(true);
       setSaveState('saving');
@@ -433,6 +505,27 @@ export function FormBuilderPage() {
         return true;
       } catch (error) {
         setSaveState('idle');
+        if (
+          error instanceof ApiError &&
+          (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+        ) {
+          setUpgradeInitialTier(
+            isPremiumComponentType(type)
+              ? entitlement.effectiveTier === 'starter'
+                ? 'pic'
+                : getNextUpgradeTier(entitlement.effectiveTier)
+              : getNextUpgradeTier(entitlement.effectiveTier),
+          );
+          setUpgradeInitialTab('payg');
+          setUpgradeInitialPaygItem(
+            isPremiumComponentType(type)
+              ? PREMIUM_COMPONENT_TO_KETENGAN_ID[type]
+              : undefined,
+          );
+          setUpgradeReason(error.message);
+          setUpgradeModalOpen(true);
+          return false;
+        }
         setActionError(
           error instanceof Error
             ? error.message
@@ -444,7 +537,12 @@ export function FormBuilderPage() {
         setActionBusy(false);
       }
     },
-    [entitlement.limits.maxUploadSizeMB, formId, isClosed],
+    [
+      entitlement.effectiveTier,
+      entitlement.limits,
+      formId,
+      isClosed,
+    ],
   );
 
   const handleDuplicateQuestion = async (question: FormQuestion, index: number) => {
@@ -457,6 +555,31 @@ export function FormBuilderPage() {
       setSaveState('saved');
     } catch (error) {
       setSaveState('idle');
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        const isVault =
+          question.type === 'upload_file' && question.uploadSettings?.isSensitive;
+        setUpgradeInitialTier(
+          isVault
+            ? 'creator'
+            : isPremiumComponentType(question.type)
+              ? 'pic'
+              : getNextUpgradeTier(entitlement.effectiveTier),
+        );
+        setUpgradeInitialTab('payg');
+        setUpgradeInitialPaygItem(
+          isVault
+            ? 'feature_vault_30d'
+            : isPremiumComponentType(question.type)
+              ? PREMIUM_COMPONENT_TO_KETENGAN_ID[question.type]
+              : undefined,
+        );
+        setUpgradeReason(error.message);
+        setUpgradeModalOpen(true);
+        return;
+      }
       setActionError(
         error instanceof Error
           ? error.message
@@ -568,8 +691,10 @@ export function FormBuilderPage() {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
       setActiveSettingModal(null);
       setUpgradeInitialTier(nextTier);
+      setUpgradeInitialTab('payg');
+      setUpgradeInitialPaygItem('extra_take_items_3');
       setUpgradeReason(
-        `Paket Anda mendukung maksimal ${maxLists} daftar item. Aktifkan ${PLAN_DEFINITIONS[nextTier].name} untuk menambah daftar item.`,
+        `Paket Anda mendukung maksimal ${maxLists} daftar item. Tambah +3 Daftar Item lewat Ketengan atau aktifkan ${PLAN_DEFINITIONS[nextTier].name}.`,
       );
       setUpgradeModalOpen(true);
       return;
@@ -613,8 +738,10 @@ export function FormBuilderPage() {
     if (maxLists !== null && takeItemLists.length >= maxLists) {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
       setUpgradeInitialTier(nextTier);
+      setUpgradeInitialTab('payg');
+      setUpgradeInitialPaygItem('extra_take_items_3');
       setUpgradeReason(
-        `Paket Anda mendukung maksimal ${maxLists} daftar item. Aktifkan ${PLAN_DEFINITIONS[nextTier].name} untuk menambah daftar item.`,
+        `Paket Anda mendukung maksimal ${maxLists} daftar item. Tambah +3 Daftar Item lewat Ketengan atau aktifkan ${PLAN_DEFINITIONS[nextTier].name}.`,
       );
       setUpgradeModalOpen(true);
       return null;
@@ -970,15 +1097,60 @@ export function FormBuilderPage() {
     }
   }, [formId, isClosed, maxAllowedResponses]);
 
+  const openUpgradeForPublishLock = (
+    lockedList: PremiumComponentType[],
+    customReason?: string,
+  ) => {
+    const names = lockedList.map((t) => PREMIUM_COMPONENT_LABELS[t]).join(', ');
+    setUpgradeInitialTier('pic');
+    if (lockedList.length === 1) {
+      setUpgradeInitialTab('payg');
+      setUpgradeInitialPaygItem(PREMIUM_COMPONENT_TO_KETENGAN_ID[lockedList[0]]);
+    } else {
+      setUpgradeInitialTab('pass');
+      setUpgradeInitialPaygItem(undefined);
+    }
+    setUpgradeReason(
+      customReason ??
+        `Formulir mengandung komponen premium (${names}). Aktifkan Pass mana saja untuk membuka semua fitur, atau beli Ketengan komponen terkait sebelum mempublikasikan.`,
+    );
+    setUpgradeModalOpen(true);
+  };
+
   const handlePublish = async () => {
     if (!formId || isClosed) return;
     setActionError(null);
     setActionBusy(true);
     try {
       await flushPendingSaves();
+      const lockedInForm = Array.from(
+        new Set(
+          questionsRef.current
+            .map((q) => q.type)
+            .filter(
+              (t): t is PremiumComponentType =>
+                isPremiumComponentType(t) &&
+                !isComponentUnlockedByLimits(t, entitlement.limits),
+            ),
+        ),
+      );
+      if (lockedInForm.length > 0) {
+        openUpgradeForPublishLock(lockedInForm);
+        return;
+      }
       const hasSensitive = questionsRef.current.some(
         (q) => q.type === 'upload_file' && Boolean(q.uploadSettings?.isSensitive),
       );
+      if (hasSensitive && !entitlement.limits.allowSensitiveVault) {
+        setUpgradeInitialTier('creator');
+        setUpgradeInitialTab('payg');
+        setUpgradeInitialPaygItem('feature_vault_30d');
+        setUpgradeReason(
+          'Formulir memakai fitur Brankas Sensitif. Aktifkan Kreator Pass atau Ketengan Brankas Sensitif sebelum mempublikasikan.',
+        );
+        setUpgradeModalOpen(true);
+        return;
+      }
       if (hasSensitive && !formRef.current?.hasSensitiveVaultPassword) {
         setActionError(
           'Atur Password Brankas Sensitif Content terlebih dahulu sebelum mempublikasikan formulir.',
@@ -989,6 +1161,32 @@ export function FormBuilderPage() {
       await publishForm(formId);
     } catch (error) {
       setSaveState('idle');
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        const lockedInForm = Array.from(
+          new Set(
+            questionsRef.current
+              .map((q) => q.type)
+              .filter(
+                (t): t is PremiumComponentType =>
+                  isPremiumComponentType(t) &&
+                  !isComponentUnlockedByLimits(t, entitlement.limits),
+              ),
+          ),
+        );
+        if (lockedInForm.length > 0) {
+          openUpgradeForPublishLock(lockedInForm, error.message);
+        } else {
+          setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
+          setUpgradeInitialTab('pass');
+          setUpgradeInitialPaygItem(undefined);
+          setUpgradeReason(error.message);
+          setUpgradeModalOpen(true);
+        }
+        return;
+      }
       setActionError(
         error instanceof Error
           ? error.message
@@ -1056,6 +1254,24 @@ export function FormBuilderPage() {
     try {
       await publishForm(formId);
     } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        const lockedInForm = Array.from(
+          new Set(
+            questionsRef.current
+              .map((q) => q.type)
+              .filter(
+                (t): t is PremiumComponentType =>
+                  isPremiumComponentType(t) &&
+                  !isComponentUnlockedByLimits(t, entitlement.limits),
+              ),
+          ),
+        );
+        openUpgradeForPublishLock(lockedInForm, error.message);
+        return;
+      }
       setActionError(
         error instanceof Error ? error.message : 'Gagal membuka kembali formulir.',
       );
@@ -1851,7 +2067,22 @@ export function FormBuilderPage() {
                   return (
                     <button
                       type="button"
-                      onClick={() => setActiveSettingModal('vault')}
+                      onClick={() => {
+                        if (
+                          !hasVaultPassword &&
+                          !entitlement.limits.allowSensitiveVault
+                        ) {
+                          setUpgradeInitialTier('creator');
+                          setUpgradeInitialTab('payg');
+                          setUpgradeInitialPaygItem('feature_vault_30d');
+                          setUpgradeReason(
+                            'Fitur Brankas Sensitif tersedia mulai Kreator Pass atau Ketengan Brankas Sensitif (30 hari).',
+                          );
+                          setUpgradeModalOpen(true);
+                          return;
+                        }
+                        setActiveSettingModal('vault');
+                      }}
                       aria-label="Brankas Sensitif Content"
                       title={
                         needsVaultSetup
@@ -2053,6 +2284,31 @@ export function FormBuilderPage() {
 
       {/* Questions List */}
       <section className="space-y-4">
+        {!isArchived &&
+          form.status !== 'Published' &&
+          (() => {
+            const lockedInForm = Array.from(
+              new Set(
+                questions
+                  .map((q) => q.type)
+                  .filter(
+                    (t): t is PremiumComponentType =>
+                      isPremiumComponentType(t) &&
+                      !isComponentUnlockedByLimits(t, entitlement.limits),
+                  ),
+              ),
+            );
+            if (lockedInForm.length === 0) return null;
+            return (
+              <div className="px-4 py-3 rounded-2xl bg-amber-50/90 border border-amber-200 text-xs sm:text-sm text-amber-900 leading-relaxed">
+                Mode pratinjau fitur premium:{' '}
+                <strong className="font-semibold">
+                  {lockedInForm.map((t) => PREMIUM_COMPONENT_LABELS[t]).join(', ')}
+                </strong>{' '}
+                dapat dicoba dan dilihat di Preview. Untuk menerbitkan formulir, aktifkan Pass atau Ketengan saat klik Publikasikan.
+              </div>
+            );
+          })()}
         {questions.some((q) => q.type === 'page_break') && (() => {
           const breakQuestions = questions.filter((q) => q.type === 'page_break');
           const stageCount = breakQuestions.filter(
@@ -2096,6 +2352,16 @@ export function FormBuilderPage() {
               partnerTeams={partnerTeams}
               maxUploadSizeMB={entitlement.limits.maxUploadSizeMB}
               hasVaultPassword={Boolean(form.hasSensitiveVaultPassword)}
+              allowSensitiveVault={entitlement.limits.allowSensitiveVault}
+              onRequireVaultUpgrade={() => {
+                setUpgradeInitialTier('creator');
+                setUpgradeInitialTab('payg');
+                setUpgradeInitialPaygItem('feature_vault_30d');
+                setUpgradeReason(
+                  'Fitur Brankas Sensitif tersedia mulai Kreator Pass atau Ketengan Brankas Sensitif (30 hari).',
+                );
+                setUpgradeModalOpen(true);
+              }}
               onOpenVaultSettings={() => setActiveSettingModal('vault')}
               takeItemLists={takeItemLists}
               onCreateTakeItemList={handleCreateStageTakeItem}
@@ -2119,6 +2385,13 @@ export function FormBuilderPage() {
             activeCategory={activeComponentModal}
             disabled={isClosed}
             busy={actionBusy}
+            lockedTypes={
+              new Set(
+                PREMIUM_COMPONENT_TYPES.filter(
+                  (t) => !isComponentUnlockedByLimits(t, entitlement.limits),
+                ),
+              )
+            }
             sectionAriaLabel="Tambah komponen formulir"
             toolbarAriaLabel="Kategori komponen formulir"
             onChangeCategory={setActiveComponentModal}
@@ -2721,9 +2994,13 @@ export function FormBuilderPage() {
         open={upgradeModalOpen}
         reason={upgradeReason}
         initialTier={upgradeInitialTier}
+        initialTab={upgradeInitialTab}
+        initialPaygItem={upgradeInitialPaygItem}
         onClose={() => {
           setUpgradeModalOpen(false);
           setUpgradeReason(null);
+          setUpgradeInitialTab('pass');
+          setUpgradeInitialPaygItem(undefined);
         }}
       />
     </>

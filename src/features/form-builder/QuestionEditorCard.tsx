@@ -64,6 +64,8 @@ interface QuestionEditorCardProps {
   partnerTeams?: TeamConnection[];
   maxUploadSizeMB?: number;
   hasVaultPassword?: boolean;
+  allowSensitiveVault?: boolean;
+  onRequireVaultUpgrade?: () => void;
   onOpenVaultSettings?: () => void;
   takeItemLists?: TakeItemList[];
   onCreateTakeItemList?: (
@@ -201,6 +203,8 @@ export function QuestionEditorCard({
   partnerTeams = [],
   maxUploadSizeMB = 25,
   hasVaultPassword = false,
+  allowSensitiveVault = true,
+  onRequireVaultUpgrade,
   onOpenVaultSettings,
   takeItemLists,
   onCreateTakeItemList,
@@ -1926,7 +1930,11 @@ export function QuestionEditorCard({
                   type="checkbox"
                   disabled={disabled}
                   checked={isSensitive}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    if (e.target.checked && !allowSensitiveVault && !isSensitive) {
+                      onRequireVaultUpgrade?.();
+                      return;
+                    }
                     onChange({
                       ...question,
                       uploadSettings: {
@@ -1936,8 +1944,8 @@ export function QuestionEditorCard({
                         allowMultiple: allowMultipleFiles,
                         maxFiles,
                       },
-                    })
-                  }
+                    });
+                  }}
                   className="mt-0.5 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
                 />
                 <div className="space-y-0.5">

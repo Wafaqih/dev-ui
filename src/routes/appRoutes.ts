@@ -1384,7 +1384,11 @@ export function createAppRoutes(): Router {
     async (req: AuthRequest, res: Response) => {
       try {
         const formId = String(req.params.formId || '');
-        const batchGroupId = await publishFormDb(formId, req.user!.uid);
+        const batchGroupId = await publishFormDb(
+          formId,
+          req.user!.uid,
+          req.user!.email ?? '',
+        );
         const topics = [
           `form:${formId}`,
           `forms:mine:${req.user!.uid}`,

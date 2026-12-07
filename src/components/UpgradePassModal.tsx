@@ -14,21 +14,31 @@ import {
 } from 'lucide-react';
 import { TierBadgeIcon } from '@/src/components/TierBadgeIcon';
 import {
+  computeCreditUsageIdr,
+  computeReferralDiscountIdr,
   formatIdrCurrency,
   getNextUpgradeTier,
   getPlanDurationBaselinePrice,
   getPlanDurationPrice,
   isValidPassDurationDays,
+  isValidPaygItemId,
   PASS_DURATION_OPTIONS,
+  PASS_DURATION_PRICES_IDR,
+  PAYG_ITEM_LIST,
+  PAYG_ITEMS,
   PLAN_DEFINITIONS,
   PLAN_TIER_RANK,
   type PaidPlanTier,
   type PassDurationDays,
+  type PaygItemDefinition,
+  type PaygItemId,
 } from '@/src/config/plans';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import {
   checkTransactionStatus,
+  createPaygQrisCheckout,
   createQrisCheckout,
+  validateReferralCode,
   type BillingTransaction,
 } from '@/src/services/billingService';
 import { useModalFocusTrap } from '@/src/utils/useModalFocusTrap';
@@ -37,6 +47,8 @@ interface UpgradePassModalProps {
   open: boolean;
   reason?: string | null;
   initialTier?: PaidPlanTier;
+  initialTab?: 'pass' | 'payg';
+  initialPaygItem?: PaygItemId;
   initialTransaction?: BillingTransaction | null;
   onClose: () => void;
 }
@@ -64,6 +76,8 @@ export function UpgradePassModal({
   open,
   reason,
   initialTier,
+  initialTab = 'pass',
+  initialPaygItem,
   initialTransaction = null,
   onClose,
 }: UpgradePassModalProps) {
@@ -82,10 +96,20 @@ export function UpgradePassModal({
   useModalFocusTrap(open, dialogRef, onClose);
 
   const [step, setStep] = useState<'select' | 'qris' | 'paid'>('select');
+  const [checkoutTab, setCheckoutTab] = useState<'pass' | 'payg'>(initialTab);
   const [selectedTier, setSelectedTier] = useState<PaidPlanTier>(
     initialTier ?? getNextUpgradeTier(entitlement.effectiveTier),
   );
+  const [selectedPaygItem, setSelectedPaygItem] = useState<PaygItemId | null>(
+    initialPaygItem ?? null,
+  );
   const [selectedDuration, setSelectedDuration] = useState<PassDurationDays>(30);
+  const [referralInput, setReferralInput] = useState('');
+  const [appliedReferralCode, setAppliedReferralCode] = useState<string | null>(null);
+  const [referralStatusMsg, setReferralStatusMsg] = useState<string | null>(null);
+  const [referralErrorMsg, setReferralErrorMsg] = useState<string | null>(null);
+  const [validatingReferral, setValidatingReferral] = useState(false);
+  const [useCredit, setUseCredit] = useState(false);
   const [creatingTx, setCreatingTx] = useState(false);
   const [checkingTx, setCheckingTx] = useState(false);
   const [transaction, setTransaction] = useState<BillingTransaction | null>(null);
@@ -106,24 +130,48 @@ export function UpgradePassModal({
 
     if (canResumeInitial) {
       setStep('qris');
-      setSelectedTier(toPaidPlanTier(initialTransaction.planTier, defaultTier));
-      setSelectedDuration(
-        isValidPassDurationDays(initialTransaction.durationDays)
-          ? initialTransaction.durationDays
-          : 30,
-      );
+      if (
+        initialTransaction.itemKind === 'payg' &&
+        isValidPaygItemId(initialTransaction.paygItemId)
+      ) {
+        setCheckoutTab('payg');
+        setSelectedPaygItem(initialTransaction.paygItemId);
+      } else {
+        setCheckoutTab('pass');
+        setSelectedTier(toPaidPlanTier(initialTransaction.planTier, defaultTier));
+        setSelectedDuration(
+          isValidPassDurationDays(initialTransaction.durationDays)
+            ? initialTransaction.durationDays
+            : 30,
+        );
+      }
       setTransaction(initialTransaction);
     } else {
       setStep('select');
+      setCheckoutTab(initialTab);
       setSelectedTier(defaultTier);
+      setSelectedPaygItem(initialPaygItem ?? null);
       setSelectedDuration(30);
       setTransaction(null);
     }
+    setReferralInput('');
+    setAppliedReferralCode(null);
+    setReferralStatusMsg(null);
+    setReferralErrorMsg(null);
+    setValidatingReferral(false);
+    setUseCredit(false);
     setQrDataUrl(null);
     setErrorMsg(null);
     setCreatingTx(false);
     setCheckingTx(false);
-  }, [entitlement.effectiveTier, initialTier, initialTransaction, open]);
+  }, [
+    entitlement.effectiveTier,
+    initialPaygItem,
+    initialTab,
+    initialTier,
+    initialTransaction,
+    open,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -225,22 +273,51 @@ export function UpgradePassModal({
 
   if (!open) return null;
 
+  const isFirstTimeBuyer = Boolean(entitlement.isFirstTimeBuyer);
+  const canUseReferralDiscount = Boolean(entitlement.canUseReferralDiscount);
+  const availableCreditIdr = Math.max(0, entitlement.availableCreditIdr ?? 0);
+  const reservedCreditIdr = Math.max(0, entitlement.reservedCreditIdr ?? 0);
+
+  const computeFinalPricing = (
+    baseAmount: number,
+    kind: 'pass' | 'payg' = 'pass',
+  ) => {
+    const referralDiscount =
+      kind === 'pass' && appliedReferralCode
+        ? computeReferralDiscountIdr(baseAmount)
+        : 0;
+    const afterReferral = Math.max(0, baseAmount - referralDiscount);
+    const creditUsed = useCredit
+      ? computeCreditUsageIdr(afterReferral, availableCreditIdr)
+      : 0;
+    const finalAmount = Math.max(0, afterReferral - creditUsed);
+    return { referralDiscount, creditUsed, finalAmount };
+  };
+
   const activePendingTx =
-    entitlement.transactions.find(
-      (tx) =>
-        tx.status === 'pending' &&
-        (Boolean(tx.qrString) || Boolean(tx.payUrl)) &&
-        (!tx.expiresAtMs || tx.expiresAtMs > nowMs) &&
-        (!entitlement.isActivePass ||
-          PLAN_TIER_RANK[toPaidPlanTier(tx.planTier, 'pic')] >=
-            PLAN_TIER_RANK[entitlement.effectiveTier]),
-    ) ?? null;
+    entitlement.transactions.find((tx) => {
+      if (tx.status !== 'pending') return false;
+      if (!tx.qrString && !tx.payUrl) return false;
+      if (tx.expiresAtMs && tx.expiresAtMs <= nowMs) return false;
+      if (tx.itemKind === 'payg') return true;
+      return (
+        !entitlement.isActivePass ||
+        PLAN_TIER_RANK[toPaidPlanTier(tx.planTier, 'pic')] >=
+          PLAN_TIER_RANK[entitlement.effectiveTier]
+      );
+    }) ?? null;
 
   const handleResumePending = (pendingTx: BillingTransaction) => {
     setErrorMsg(null);
-    setSelectedTier(toPaidPlanTier(pendingTx.planTier, selectedTier));
-    if (isValidPassDurationDays(pendingTx.durationDays)) {
-      setSelectedDuration(pendingTx.durationDays);
+    if (pendingTx.itemKind === 'payg' && isValidPaygItemId(pendingTx.paygItemId)) {
+      setCheckoutTab('payg');
+      setSelectedPaygItem(pendingTx.paygItemId);
+    } else {
+      setCheckoutTab('pass');
+      setSelectedTier(toPaidPlanTier(pendingTx.planTier, selectedTier));
+      if (isValidPassDurationDays(pendingTx.durationDays)) {
+        setSelectedDuration(pendingTx.durationDays);
+      }
     }
     setTransaction(pendingTx);
     setStep('qris');
@@ -259,16 +336,79 @@ export function UpgradePassModal({
     }
   };
 
+  const handleValidateReferral = async () => {
+    const clean = referralInput.trim().toUpperCase();
+    if (!clean || validatingReferral) return;
+    setReferralErrorMsg(null);
+    setReferralStatusMsg(null);
+    setValidatingReferral(true);
+    try {
+      const res = await validateReferralCode(clean);
+      if (res.valid && res.code) {
+        setAppliedReferralCode(res.code);
+        setReferralInput(res.code);
+        setReferralStatusMsg(
+          `Kode ${res.code} aktif — diskon ${res.discountPercent}% diterapkan.`,
+        );
+      } else {
+        setAppliedReferralCode(null);
+        setReferralErrorMsg(res.reason || 'Kode referral tidak dapat digunakan.');
+      }
+    } catch (error) {
+      setAppliedReferralCode(null);
+      setReferralErrorMsg(
+        error instanceof Error
+          ? error.message
+          : 'Gagal memeriksa kode referral.',
+      );
+    } finally {
+      setValidatingReferral(false);
+    }
+  };
+
   const handleStartCheckout = async (
     tier: PaidPlanTier,
     duration: PassDurationDays = selectedDuration,
   ) => {
     if (creatingTx || !isAccountSecured) return;
+    setCheckoutTab('pass');
     setSelectedTier(tier);
     setErrorMsg(null);
     setCreatingTx(true);
     try {
-      const tx = await createQrisCheckout(tier, profile?.name, duration);
+      const tx = await createQrisCheckout(tier, profile?.name, duration, {
+        referralCode: appliedReferralCode ?? undefined,
+        useCredit,
+      });
+      setTransaction(tx);
+      if (tx.status === 'paid') {
+        await refreshEntitlement();
+        setStep('paid');
+      } else {
+        setStep('qris');
+        void refreshEntitlement();
+      }
+    } catch (error) {
+      setErrorMsg(
+        error instanceof Error
+          ? error.message
+          : 'Gagal memulai pembayaran QRIS.',
+      );
+    } finally {
+      setCreatingTx(false);
+    }
+  };
+
+  const handleStartPaygCheckout = async (paygItemId: PaygItemId) => {
+    if (creatingTx || !isAccountSecured) return;
+    setCheckoutTab('payg');
+    setSelectedPaygItem(paygItemId);
+    setErrorMsg(null);
+    setCreatingTx(true);
+    try {
+      const tx = await createPaygQrisCheckout(paygItemId, profile?.name, {
+        useCredit,
+      });
       setTransaction(tx);
       if (tx.status === 'paid') {
         await refreshEntitlement();
@@ -292,6 +432,11 @@ export function UpgradePassModal({
     await refreshEntitlement();
     onClose();
   };
+
+  const activePaygTransactionDef =
+    transaction?.itemKind === 'payg' && isValidPaygItemId(transaction.paygItemId)
+      ? PAYG_ITEMS[transaction.paygItemId]
+      : null;
 
   return (
     <div
@@ -322,14 +467,20 @@ export function UpgradePassModal({
               {step === 'qris'
                 ? 'Pembayaran QRIS'
                 : step === 'paid'
-                  ? 'Pass Aktif'
-                  : entitlement.isActivePass
-                    ? 'Perpanjang atau Upgrade Pass'
-                    : 'Aktifkan Pass'}
+                  ? activePaygTransactionDef
+                    ? 'Ketengan Aktif'
+                    : 'Pass Aktif'
+                  : checkoutTab === 'payg'
+                    ? 'Ketengan'
+                    : entitlement.isActivePass
+                      ? 'Perpanjang atau Upgrade Pass'
+                      : 'Aktifkan Pass'}
             </h2>
             {step === 'select' && (
               <p className="text-xs text-slate-500 mt-0.5">
-                Sekali bayar tanpa langganan otomatis. Pilih durasi 30, 90, atau 180 hari.
+                {checkoutTab === 'payg'
+                  ? 'Beli kuota atau fitur satuan sesuai kebutuhan, tanpa perlu paket Pass.'
+                  : 'Sekali bayar tanpa auto-debit. Pilih durasi 30, 90, atau 180 hari.'}
               </p>
             )}
           </div>
@@ -391,7 +542,7 @@ export function UpgradePassModal({
                     <div>
                       <p className="font-semibold">Amankan akun sebelum berlangganan</p>
                       <p className="mt-0.5 text-xs text-amber-800">
-                        Buat password atau kaitkan akun Google terlebih dahulu agar masa aktif Pass Anda tidak hilang saat berganti perangkat.
+                        Buat password atau kaitkan akun Google terlebih dahulu agar paket Anda tetap aman saat berganti perangkat.
                       </p>
                     </div>
                   </div>
@@ -423,9 +574,10 @@ export function UpgradePassModal({
                 <div className="p-3.5 rounded-xl bg-brand-50/70 border border-brand-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0 text-xs text-slate-700 space-y-0.5">
                     <p className="font-semibold text-slate-900">
-                      Pembayaran QRIS{' '}
-                      {PLAN_DEFINITIONS[toPaidPlanTier(activePendingTx.planTier, 'pic')].name}{' '}
-                      ({activePendingTx.durationDays} hari) menunggu penyelesaian
+                      {activePendingTx.itemKind === 'payg' &&
+                      isValidPaygItemId(activePendingTx.paygItemId)
+                        ? `Pembayaran QRIS ${PAYG_ITEMS[activePendingTx.paygItemId].name} menunggu penyelesaian`
+                        : `Pembayaran QRIS ${PLAN_DEFINITIONS[toPaidPlanTier(activePendingTx.planTier, 'pic')].name} (${activePendingTx.durationDays} hari) menunggu penyelesaian`}
                     </p>
                     <p className="text-slate-600 font-mono tabular-nums">
                       {formatIdrCurrency(activePendingTx.amount)}
@@ -445,151 +597,415 @@ export function UpgradePassModal({
                 </div>
               )}
 
+              {/* Mode Switcher + Pass Duration */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div
-                  role="group"
-                  aria-label="Pilih durasi Pass"
-                  className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80"
+                  role="tablist"
+                  aria-label="Pilih tipe pembelian"
+                  className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80"
                 >
-                  {PASS_DURATION_OPTIONS.map((opt) => {
-                    const active = selectedDuration === opt.days;
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={checkoutTab === 'pass'}
+                    onClick={() => setCheckoutTab('pass')}
+                    className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                      checkoutTab === 'pass'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Paket Pass
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={checkoutTab === 'payg'}
+                    onClick={() => setCheckoutTab('payg')}
+                    className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                      checkoutTab === 'payg'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Ketengan
+                  </button>
+                </div>
+
+                {checkoutTab === 'pass' && (
+                  <div
+                    role="group"
+                    aria-label="Pilih durasi Pass"
+                    className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80"
+                  >
+                    {PASS_DURATION_OPTIONS.map((opt) => {
+                      const active = selectedDuration === opt.days;
+                      return (
+                        <button
+                          key={opt.days}
+                          type="button"
+                          onClick={() => setSelectedDuration(opt.days)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                            active
+                              ? 'bg-white text-slate-900 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {opt.discountLabel && (
+                            <span className={active ? 'text-emerald-700' : 'text-emerald-600'}>
+                              · {opt.discountLabel}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Referral & Credit Bar (referral applies only to Pass; credit applies to Pass & Ketengan) */}
+              {((checkoutTab === 'pass' && canUseReferralDiscount) ||
+                availableCreditIdr > 0 ||
+                reservedCreditIdr > 0) && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  {checkoutTab === 'pass' && canUseReferralDiscount && (
+                    <div className="flex-1 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={referralInput}
+                          onChange={(e) => {
+                            setReferralInput(e.target.value.toUpperCase());
+                            if (referralErrorMsg) setReferralErrorMsg(null);
+                          }}
+                          placeholder="Kode referral (diskon 10%)"
+                          maxLength={24}
+                          disabled={Boolean(appliedReferralCode) || validatingReferral}
+                          className="w-full sm:w-56 px-3 py-1.5 text-xs font-mono uppercase text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-600 disabled:bg-slate-100"
+                        />
+                        {appliedReferralCode ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppliedReferralCode(null);
+                              setReferralStatusMsg(null);
+                              setReferralInput('');
+                            }}
+                            className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl cursor-pointer whitespace-nowrap"
+                          >
+                            Ganti
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!referralInput.trim() || validatingReferral}
+                            onClick={() => void handleValidateReferral()}
+                            className="px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-xl cursor-pointer whitespace-nowrap"
+                          >
+                            {validatingReferral ? 'Memeriksa...' : 'Terapkan'}
+                          </button>
+                        )}
+                      </div>
+                      {referralStatusMsg && (
+                        <p className="text-xs font-medium text-emerald-700">
+                          {referralStatusMsg}
+                        </p>
+                      )}
+                      {referralErrorMsg && (
+                        <p className="text-xs text-red-600">{referralErrorMsg}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {(availableCreditIdr > 0 || reservedCreditIdr > 0) && (
+                    <div className="text-xs text-slate-700 space-y-0.5">
+                      {availableCreditIdr > 0 ? (
+                        <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
+                          <input
+                            type="checkbox"
+                            checked={useCredit}
+                            onChange={(e) => setUseCredit(e.target.checked)}
+                            className="rounded border-slate-300 text-brand-600 focus:ring-brand-600"
+                          />
+                          <span>
+                            Gunakan kredit saldo{' '}
+                            <strong className="font-mono tabular-nums text-slate-900">
+                              {formatIdrCurrency(availableCreditIdr)}
+                            </strong>{' '}
+                            (maks. 50%)
+                          </span>
+                        </label>
+                      ) : (
+                        <p className="text-slate-500">
+                          Kredit {formatIdrCurrency(reservedCreditIdr)} sedang tertahan di tagihan QRIS pending.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {checkoutTab === 'pass' ? (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {PAID_PLANS.map((tier) => {
+                    const def = PLAN_DEFINITIONS[tier];
+                    const basePrice = getPlanDurationPrice(
+                      tier,
+                      selectedDuration,
+                      isFirstTimeBuyer,
+                    );
+                    const baselinePrice = getPlanDurationBaselinePrice(
+                      tier,
+                      selectedDuration,
+                      isFirstTimeBuyer,
+                    );
+                    const { finalAmount } = computeFinalPricing(basePrice, 'pass');
+                    const strikePrice =
+                      finalAmount < basePrice
+                        ? Math.max(basePrice, baselinePrice ?? basePrice)
+                        : baselinePrice;
+
+                    const isCurrentActive =
+                      entitlement.isActivePass && entitlement.effectiveTier === tier;
+                    const isLowerThanActive =
+                      entitlement.isActivePass &&
+                      PLAN_TIER_RANK[entitlement.effectiveTier] > PLAN_TIER_RANK[tier];
+                    const isUpgradeWithActivePass =
+                      entitlement.isActivePass &&
+                      !entitlement.isPermanent &&
+                      PLAN_TIER_RANK[tier] > PLAN_TIER_RANK[entitlement.effectiveTier];
+                    const isBusyThis = creatingTx && selectedTier === tier;
+
                     return (
-                      <button
-                        key={opt.days}
-                        type="button"
-                        onClick={() => setSelectedDuration(opt.days)}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                          active
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                      <div
+                        key={tier}
+                        className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
+                          tier === 'creator'
+                            ? 'border-brand-300 bg-brand-50/25'
+                            : tier === 'pic'
+                              ? 'border-emerald-300 bg-emerald-50/25'
+                              : 'border-slate-200 bg-white'
                         }`}
                       >
-                        <span>{opt.label}</span>
-                        {opt.discountLabel && (
-                          <span className={active ? 'text-emerald-700' : 'text-emerald-600'}>
-                            · {opt.discountLabel}
-                          </span>
-                        )}
-                      </button>
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <TierBadgeIcon tier={tier} className="w-6 h-6 shrink-0" />
+                              <h3 className="text-base font-bold text-slate-900 truncate">
+                                {def.name}
+                              </h3>
+                            </div>
+                            {isCurrentActive && (
+                              <span
+                                className={`text-xs font-medium shrink-0 ${
+                                  tier === 'pic' ? 'text-emerald-700' : 'text-brand-700'
+                                }`}
+                              >
+                                Aktif
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="flex items-baseline gap-2 flex-wrap">
+                              <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
+                                {formatIdrCurrency(finalAmount)}
+                              </span>
+                              {strikePrice && strikePrice > finalAmount && (
+                                <span className="text-xs font-mono tabular-nums text-slate-400 line-through">
+                                  {formatIdrCurrency(strikePrice)}
+                                </span>
+                              )}
+                              <span className="text-xs text-slate-500">
+                                / {selectedDuration} hari
+                              </span>
+                            </div>
+                            {isFirstTimeBuyer && selectedDuration === 30 && (
+                              <p className="text-xs font-medium text-emerald-700">
+                                Promo bulan pertama · Normal{' '}
+                                {formatIdrCurrency(PASS_DURATION_PRICES_IDR[tier][30])}/bln
+                              </p>
+                            )}
+                          </div>
+
+                          {isUpgradeWithActivePass && (
+                            <p className="text-xs text-brand-700 leading-snug">
+                              Sisa masa {PLAN_DEFINITIONS[entitlement.effectiveTier].name} otomatis dikonversi.
+                            </p>
+                          )}
+
+                          <ul className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-600">
+                            {def.highlights.map((item) => (
+                              <li key={item} className="flex items-start gap-2">
+                                <Check
+                                  className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                                    tier === 'pic' ? 'text-emerald-600' : 'text-brand-600'
+                                  }`}
+                                />
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={creatingTx || !isAccountSecured || isLowerThanActive}
+                          onClick={() => void handleStartCheckout(tier, selectedDuration)}
+                          className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                            tier === 'creator'
+                              ? 'bg-brand-600 hover:bg-brand-700 text-white'
+                              : tier === 'pic'
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : 'bg-slate-900 hover:bg-slate-800 text-white'
+                          }`}
+                        >
+                          {isBusyThis ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <QrCode className="w-4 h-4" />
+                          )}
+                          {isLowerThanActive
+                            ? 'Tercakup di Pass Aktif'
+                            : isCurrentActive
+                              ? 'Perpanjang QRIS'
+                              : 'Bayar QRIS'}
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
-                <p className="text-xs text-slate-500">
-                  {selectedDuration === 30
-                    ? 'Cocok untuk acara atau proyek singkat'
-                    : selectedDuration === 90
-                      ? 'Lebih hemat untuk operasional rutin 3 bulan'
-                      : 'Nilai terbaik untuk tim & agensi 6 bulan'}
-                </p>
-              </div>
+              ) : (
+                <div className="space-y-6">
+                  {(
+                    [
+                      {
+                        key: 'quota',
+                        title: 'Kuota & Kapasitas Tim',
+                        items: PAYG_ITEM_LIST.filter((i) => i.category === 'quota'),
+                      },
+                      {
+                        key: 'feature',
+                        title: 'Fitur & Komponen Premium (30 Hari)',
+                        items: PAYG_ITEM_LIST.filter((i) => i.category === 'feature'),
+                      },
+                    ] as Array<{ key: string; title: string; items: PaygItemDefinition[] }>
+                  ).map((group) => (
+                    <div key={group.key} className="space-y-3">
+                      <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                        {group.title}
+                      </h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        {group.items.map((item) => {
+                          const { finalAmount } = computeFinalPricing(item.priceIdr, 'payg');
+                          const tierLimits = PLAN_DEFINITIONS[entitlement.effectiveTier].limits;
+                          const componentAddonsMap =
+                            entitlement.addons?.componentAddonsExpiresAt ?? {};
+                          const coveredByPass =
+                            (item.id === 'extra_forms_5' && tierLimits.maxFormsTotal === null) ||
+                            (item.id === 'extra_recaps_3' && tierLimits.maxRecaps === null) ||
+                            (item.id === 'extra_take_items_3' &&
+                              tierLimits.maxTakeItemLists === null) ||
+                            (item.id === 'extra_members_25' && tierLimits.maxMembers === null) ||
+                            (item.id === 'extra_partners_3' && tierLimits.maxPartners === null) ||
+                            (item.id === 'feature_vault_30d' && tierLimits.allowSensitiveVault) ||
+                            (item.id === 'feature_multipage_30d' &&
+                              tierLimits.maxPageBreaksPerForm === null) ||
+                            (item.id === 'clean_pdf_30d' && tierLimits.allowCustomPdfWatermark) ||
+                            Boolean(
+                              item.componentType &&
+                                item.id !== 'feature_multipage_30d' &&
+                                tierLimits.unlockedPremiumComponents.includes(item.componentType),
+                            );
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {PAID_PLANS.map((tier) => {
-                const def = PLAN_DEFINITIONS[tier];
-                const displayPrice = getPlanDurationPrice(tier, selectedDuration);
-                const baselinePrice = getPlanDurationBaselinePrice(tier, selectedDuration);
-                const isCurrentActive =
-                  entitlement.isActivePass && entitlement.effectiveTier === tier;
-                const isLowerThanActive =
-                  entitlement.isActivePass &&
-                  PLAN_TIER_RANK[entitlement.effectiveTier] > PLAN_TIER_RANK[tier];
-                const isUpgradeWithActivePass =
-                  entitlement.isActivePass &&
-                  !entitlement.isPermanent &&
-                  PLAN_TIER_RANK[tier] > PLAN_TIER_RANK[entitlement.effectiveTier];
-                const isBusyThis = creatingTx && selectedTier === tier;
+                          const rawExpiryMs =
+                            item.id === 'feature_vault_30d'
+                              ? entitlement.addons?.vaultAddonExpiresAtMs
+                              : item.id === 'feature_multipage_30d'
+                                ? entitlement.addons?.multipageAddonExpiresAtMs
+                                : item.id === 'clean_pdf_30d'
+                                  ? entitlement.addons?.cleanPdfAddonExpiresAtMs
+                                  : item.componentType
+                                    ? componentAddonsMap[item.componentType]
+                                    : null;
+                          const activeKetenganExpiryMs =
+                            typeof rawExpiryMs === 'number' && rawExpiryMs > nowMs
+                              ? rawExpiryMs
+                              : null;
 
-                return (
-                  <div
-                    key={tier}
-                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
-                      tier === 'creator'
-                        ? 'border-brand-300 bg-brand-50/25'
-                        : tier === 'pic'
-                          ? 'border-emerald-300 bg-emerald-50/25'
-                          : 'border-slate-200 bg-white'
-                    }`}
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <TierBadgeIcon tier={tier} className="w-6 h-6 shrink-0" />
-                          <h3 className="text-base font-bold text-slate-900 truncate">
-                            {def.name}
-                          </h3>
-                        </div>
-                        {isCurrentActive && (
-                          <span
-                            className={`text-xs font-medium shrink-0 ${
-                              tier === 'pic' ? 'text-emerald-700' : 'text-brand-700'
-                            }`}
-                          >
-                            Aktif
-                          </span>
-                        )}
-                      </div>
+                          const isHighlighted = selectedPaygItem === item.id;
+                          const isBusyThis = creatingTx && selectedPaygItem === item.id;
 
-                      <div className="flex items-baseline gap-2 flex-wrap">
-                        <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
-                          {formatIdrCurrency(displayPrice)}
-                        </span>
-                        {baselinePrice && baselinePrice > displayPrice && (
-                          <span className="text-xs font-mono tabular-nums text-slate-400 line-through">
-                            {formatIdrCurrency(baselinePrice)}
-                          </span>
-                        )}
-                        <span className="text-xs text-slate-500">
-                          / {selectedDuration} hari
-                        </span>
-                      </div>
-
-                      {isUpgradeWithActivePass && (
-                        <p className="text-xs text-brand-700 leading-snug">
-                          Sisa masa {PLAN_DEFINITIONS[entitlement.effectiveTier].name} otomatis dikonversi.
-                        </p>
-                      )}
-
-                      <ul className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-600">
-                        {def.highlights.map((item) => (
-                          <li key={item} className="flex items-start gap-2">
-                            <Check
-                              className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
-                                tier === 'pic' ? 'text-emerald-600' : 'text-brand-600'
+                          return (
+                            <div
+                              key={item.id}
+                              className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
+                                isHighlighted
+                                  ? 'border-brand-400 bg-brand-50/30'
+                                  : 'border-slate-200 bg-white'
                               }`}
-                            />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                            >
+                              <div className="space-y-1.5">
+                                <div className="flex items-start justify-between gap-2">
+                                  <h4 className="text-sm font-bold text-slate-900">
+                                    {item.name}
+                                  </h4>
+                                  <span className="text-xs font-medium text-slate-500 shrink-0">
+                                    {item.durationDays ? `${item.durationDays} hari` : 'Permanen'}
+                                  </span>
+                                </div>
+                                <div className="flex items-baseline gap-2 flex-wrap">
+                                  <span className="text-xl font-bold font-mono tabular-nums text-slate-900">
+                                    {formatIdrCurrency(finalAmount)}
+                                  </span>
+                                  {finalAmount < item.priceIdr && (
+                                    <span className="text-xs font-mono tabular-nums text-slate-400 line-through">
+                                      {formatIdrCurrency(item.priceIdr)}
+                                    </span>
+                                  )}
+                                  {activeKetenganExpiryMs && !coveredByPass && (
+                                    <span className="text-xs font-medium text-emerald-700">
+                                      · Aktif s.d.{' '}
+                                      {new Intl.DateTimeFormat('id-ID', {
+                                        day: 'numeric',
+                                        month: 'short',
+                                      }).format(new Date(activeKetenganExpiryMs))}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-slate-600 leading-relaxed">
+                                  {item.description}
+                                </p>
+                              </div>
 
-                    <button
-                      type="button"
-                      disabled={creatingTx || !isAccountSecured || isLowerThanActive}
-                      onClick={() => void handleStartCheckout(tier, selectedDuration)}
-                      className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                        tier === 'creator'
-                          ? 'bg-brand-600 hover:bg-brand-700 text-white'
-                          : tier === 'pic'
-                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                            : 'bg-slate-900 hover:bg-slate-800 text-white'
-                      }`}
-                    >
-                      {isBusyThis ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <QrCode className="w-4 h-4" />
-                      )}
-                      {isLowerThanActive
-                        ? 'Tercakup di Pass Aktif'
-                        : isCurrentActive
-                          ? 'Perpanjang QRIS'
-                          : 'Bayar QRIS'}
-                    </button>
-                  </div>
-                );
-              })}
-              </div>
+                              <button
+                                type="button"
+                                disabled={creatingTx || !isAccountSecured || coveredByPass}
+                                onClick={() => void handleStartPaygCheckout(item.id)}
+                                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
+                              >
+                                {isBusyThis ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <QrCode className="w-3.5 h-3.5" />
+                                )}
+                                <span>
+                                  {coveredByPass
+                                    ? 'Sudah Tercakup di Pass Aktif'
+                                    : activeKetenganExpiryMs
+                                      ? 'Perpanjang +30 Hari'
+                                      : 'Bayar QRIS'}
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </>
           )}
 
@@ -597,16 +1013,33 @@ export function UpgradePassModal({
             <div className="space-y-5 text-center max-w-sm mx-auto">
               <div>
                 <p className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-slate-900">
-                  <TierBadgeIcon tier={selectedTier} className="w-5 h-5 shrink-0" />
+                  {!activePaygTransactionDef && (
+                    <TierBadgeIcon tier={selectedTier} className="w-5 h-5 shrink-0" />
+                  )}
                   <span>
-                    {PLAN_DEFINITIONS[selectedTier].name} · {transaction.durationDays || selectedDuration} Hari
+                    {activePaygTransactionDef
+                      ? `${activePaygTransactionDef.name}${activePaygTransactionDef.durationDays ? ` · ${activePaygTransactionDef.durationDays} Hari` : ' · Permanen'}`
+                      : `${PLAN_DEFINITIONS[selectedTier].name} · ${transaction.durationDays || selectedDuration} Hari`}
                   </span>
                 </p>
                 <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-slate-900">
                   {Number.isFinite(transaction.amount)
                     ? formatIdrCurrency(transaction.amount)
-                    : formatIdrCurrency(getPlanDurationPrice(selectedTier, selectedDuration))}
+                    : formatIdrCurrency(
+                        getPlanDurationPrice(selectedTier, selectedDuration, isFirstTimeBuyer),
+                      )}
                 </p>
+                {((transaction.referralDiscountIdr ?? 0) > 0 ||
+                  (transaction.creditUsedIdr ?? 0) > 0) && (
+                  <p className="mt-1 text-xs text-emerald-700 font-medium">
+                    Hemat{' '}
+                    {formatIdrCurrency(
+                      (transaction.referralDiscountIdr ?? 0) +
+                        (transaction.creditUsedIdr ?? 0),
+                    )}{' '}
+                    dari {formatIdrCurrency(transaction.baseAmount ?? transaction.amount)}
+                  </p>
+                )}
                 <div className="mt-1.5 flex items-center justify-center gap-2 text-xs text-slate-500 flex-wrap">
                   {transaction.referenceId && (
                     <span className="font-mono">{transaction.referenceId}</span>
@@ -634,7 +1067,7 @@ export function UpgradePassModal({
               {isQrisExpiredLocally ? (
                 <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
                   <p className="font-semibold">Waktu pembayaran QRIS telah habis.</p>
-                  <p>Buat kode QRIS baru untuk melanjutkan aktivasi paket.</p>
+                  <p>Buat kode QRIS baru untuk melanjutkan pembayaran.</p>
                 </div>
               ) : qrDataUrl ? (
                 <div className="inline-flex flex-col items-center p-4 bg-white border border-slate-200 rounded-2xl">
@@ -659,7 +1092,7 @@ export function UpgradePassModal({
                 </a>
               ) : (
                 <p className="text-xs text-red-600">
-                  Kode QRIS tidak tersedia untuk transaksi ini. Silakan pilih paket ulang.
+                  Kode QRIS tidak tersedia untuk transaksi ini. Silakan pilih ulang.
                 </p>
               )}
 
@@ -668,14 +1101,18 @@ export function UpgradePassModal({
                   <button
                     type="button"
                     disabled={creatingTx}
-                    onClick={() =>
-                      void handleStartCheckout(
-                        selectedTier,
-                        isValidPassDurationDays(transaction.durationDays)
-                          ? transaction.durationDays
-                          : selectedDuration,
-                      )
-                    }
+                    onClick={() => {
+                      if (activePaygTransactionDef) {
+                        void handleStartPaygCheckout(activePaygTransactionDef.id);
+                      } else {
+                        void handleStartCheckout(
+                          selectedTier,
+                          isValidPassDurationDays(transaction.durationDays)
+                            ? transaction.durationDays
+                            : selectedDuration,
+                        );
+                      }
+                    }}
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl cursor-pointer"
                   >
                     {creatingTx ? (
@@ -722,7 +1159,7 @@ export function UpgradePassModal({
                   }}
                   className="text-xs font-medium text-slate-500 hover:text-slate-800 py-2 cursor-pointer"
                 >
-                  Pilih paket lain
+                  Pilih paket atau item lain
                 </button>
               </div>
             </div>
@@ -745,18 +1182,24 @@ export function UpgradePassModal({
                 <h3 className="text-lg font-bold text-slate-900">
                   Pembayaran Berhasil
                 </h3>
-                <p className="mt-1 text-sm text-slate-600">
-                  <strong>{PLAN_DEFINITIONS[entitlement.effectiveTier].name}</strong>{' '}
-                  aktif hingga{' '}
-                  {entitlement.planExpiresAtMs
-                    ? new Intl.DateTimeFormat('id-ID', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      }).format(new Date(entitlement.planExpiresAtMs))
-                    : '30 hari ke depan'}
-                  .
-                </p>
+                {activePaygTransactionDef ? (
+                  <p className="mt-1 text-sm text-slate-600">
+                    <strong>{activePaygTransactionDef.name}</strong> telah aktif di akun Anda.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-sm text-slate-600">
+                    <strong>{PLAN_DEFINITIONS[entitlement.effectiveTier].name}</strong>{' '}
+                    aktif hingga{' '}
+                    {entitlement.planExpiresAtMs
+                      ? new Intl.DateTimeFormat('id-ID', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        }).format(new Date(entitlement.planExpiresAtMs))
+                      : '30 hari ke depan'}
+                    .
+                  </p>
+                )}
               </div>
               <button
                 type="button"

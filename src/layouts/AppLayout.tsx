@@ -20,6 +20,7 @@ import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import {
   formatIdrCurrency,
   getNextUpgradeTier,
+  getPlanDurationPrice,
   PLAN_DEFINITIONS,
   type PaidPlanTier,
 } from '@/src/config/plans';
@@ -284,8 +285,8 @@ export function AppLayout({ children }: AppLayoutProps) {
               {isExpiringSoon
                 ? `${PLAN_DEFINITIONS[entitlement.effectiveTier].name} segera berakhir. Perpanjang agar fitur tetap aktif.`
                 : entitlement.limits.maxFormsTotal !== null
-                  ? `Kuota formulir ${entitlement.formsCreatedTotal}/${entitlement.limits.maxFormsTotal} · Mulai ${formatIdrCurrency(recommendedPlan.promoPriceIdr)}/30 hr`
-                  : `Mulai ${formatIdrCurrency(recommendedPlan.promoPriceIdr)} untuk 30 hari.`}
+                  ? `Kuota formulir ${entitlement.formsCreatedTotal}/${entitlement.limits.maxFormsTotal} · Mulai ${formatIdrCurrency(getPlanDurationPrice(recommendedTier, 30, Boolean(entitlement.isFirstTimeBuyer)))}/30 hr`
+                  : `Mulai ${formatIdrCurrency(getPlanDurationPrice(recommendedTier, 30, Boolean(entitlement.isFirstTimeBuyer)))} untuk 30 hari.`}
             </p>
             <button
               type="button"

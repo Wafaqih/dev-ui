@@ -68,7 +68,7 @@ export function TakeItemsPage() {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
       setUpgradeInitialTier(nextTier);
       setUpgradeReason(
-        `Paket Anda mendukung maksimal ${maxLists} daftar item. Aktifkan ${PLAN_DEFINITIONS[nextTier].name} untuk membuat lebih banyak daftar.`,
+        `Paket Anda mendukung maksimal ${maxLists} daftar item. Tambah +3 Daftar Item lewat Ketengan atau aktifkan ${PLAN_DEFINITIONS[nextTier].name}.`,
       );
       setUpgradeModalOpen(true);
       return;
@@ -431,6 +431,8 @@ export function TakeItemsPage() {
         open={upgradeModalOpen}
         reason={upgradeReason}
         initialTier={upgradeInitialTier}
+        initialTab="payg"
+        initialPaygItem="extra_take_items_3"
         onClose={() => {
           setUpgradeModalOpen(false);
           setUpgradeReason(null);

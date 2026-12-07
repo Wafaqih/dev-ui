@@ -12,13 +12,19 @@ import {
 } from './errors.ts';
 import {
   consumeFormQuotaTx,
+  ensureBillingSchemaColumnsDb,
   getEffectiveEntitlementForUser,
   getEffectiveEntitlementForUserTx,
 } from './billing.ts';
 import { db } from './index.ts';
 import { createNotificationDb } from './notifications.ts';
 import { getSystemFormPresetByKey } from '../config/formPresets.ts';
-import { PLAN_DEFINITIONS } from '../config/plans.ts';
+import {
+  isComponentUnlockedByLimits,
+  isPremiumComponentType,
+  PLAN_DEFINITIONS,
+  PREMIUM_COMPONENT_LABELS,
+} from '../config/plans.ts';
 import {
   notifySubmissionTargetOutcome,
   reconcileSubmissionTargetProgressTx,
@@ -1274,6 +1280,7 @@ export async function ensureFormQuotaColumnsDb(): Promise<void> {
     await db.execute(
       sql`ALTER TABLE submissions ADD COLUMN IF NOT EXISTS stage_states jsonb`,
     );
+    await ensureBillingSchemaColumnsDb();
     formQuotaColumnsEnsured = true;
   } catch (err) {
     if (isTransientDbError(err)) return;
@@ -1806,22 +1813,74 @@ export async function updateFormPrivateFeeDb(
   }
 }
 
-export async function publishFormDb(formId: string, ownerId: string) {
+export async function publishFormDb(
+  formId: string,
+  ownerId: string,
+  ownerEmail = '',
+) {
   try {
     const ownedForm = await assertFormEditable(formId, ownerId);
-    const qRows = await db
-      .select({
-        type: formQuestions.type,
-        uploadSettings: formQuestions.uploadSettings,
-      })
-      .from(formQuestions)
-      .where(eq(formQuestions.formId, formId));
+    const [qRows, entitlement] = await Promise.all([
+      db
+        .select({
+          type: formQuestions.type,
+          uploadSettings: formQuestions.uploadSettings,
+        })
+        .from(formQuestions)
+        .where(eq(formQuestions.formId, formId)),
+      getEffectiveEntitlementForUser(ownerId, ownerEmail),
+    ]);
+
+    const lockedLabels: string[] = [];
+    const seenLocked = new Set<string>();
+    let pageBreakCount = 0;
+
+    for (const q of qRows) {
+      if (q.type === 'page_break') {
+        pageBreakCount += 1;
+      }
+      if (
+        isPremiumComponentType(q.type) &&
+        !isComponentUnlockedByLimits(q.type, entitlement.limits)
+      ) {
+        if (!seenLocked.has(q.type)) {
+          seenLocked.add(q.type);
+          lockedLabels.push(PREMIUM_COMPONENT_LABELS[q.type]);
+        }
+      }
+    }
+
+    if (lockedLabels.length > 0) {
+      throw new AppHttpError(
+        403,
+        `Formulir tidak dapat diterbitkan karena mengandung fitur premium (${lockedLabels.join(', ')}). Aktifkan paket Pass untuk membuka semua fitur, atau beli satuan lewat Ketengan.`,
+        'QUOTA_EXCEEDED',
+      );
+    }
+
+    if (
+      entitlement.limits.maxPageBreaksPerForm !== null &&
+      pageBreakCount > entitlement.limits.maxPageBreaksPerForm
+    ) {
+      throw new AppHttpError(
+        403,
+        `Formulir memiliki ${pageBreakCount} Halaman Baru, melebihi batas paket Anda (maks. ${entitlement.limits.maxPageBreaksPerForm}). Upgrade Pass atau aktifkan Ketengan Halaman Baru.`,
+        'QUOTA_EXCEEDED',
+      );
+    }
 
     const hasSensitiveQuestion = qRows.some(
       (q) =>
         q.type === 'upload_file' &&
         Boolean((q.uploadSettings as UploadSettings | null)?.isSensitive),
     );
+    if (hasSensitiveQuestion && !entitlement.limits.allowSensitiveVault) {
+      throw new AppHttpError(
+        403,
+        'Formulir mengandung fitur Brankas Sensitif. Aktifkan Kreator Pass, Agensi Pass, atau Ketengan Brankas Sensitif sebelum menerbitkan.',
+        'QUOTA_EXCEEDED',
+      );
+    }
     if (hasSensitiveQuestion && !ownedForm.sensitiveVaultPasswordHash) {
       throw new AppHttpError(
         400,
@@ -2375,8 +2434,46 @@ export async function addFormQuestionDb(
 
   try {
     await ensureFormQuotaColumnsDb();
-    await assertFormEditable(formId, ownerId);
+    const ownedForm = await assertFormEditable(formId, ownerId);
     const entitlement = await getEffectiveEntitlementForUser(ownerId, ownerEmail);
+
+    if (
+      ownedForm.status === 'Published' &&
+      isPremiumComponentType(type) &&
+      !isComponentUnlockedByLimits(type, entitlement.limits)
+    ) {
+      throw new AppHttpError(
+        403,
+        `Komponen ${PREMIUM_COMPONENT_LABELS[type]} adalah fitur premium. Aktifkan paket Pass atau beli satuan lewat Ketengan untuk menambahkannya ke formulir yang sudah terbit.`,
+        'QUOTA_EXCEEDED',
+      );
+    }
+
+    if (
+      type === 'page_break' &&
+      entitlement.limits.maxPageBreaksPerForm !== null &&
+      entitlement.limits.maxPageBreaksPerForm > 0
+    ) {
+      const breakRows = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(formQuestions)
+        .where(
+          and(
+            eq(formQuestions.formId, formId),
+            eq(formQuestions.type, 'page_break'),
+          ),
+        );
+      const currentBreaks = Math.max(0, breakRows[0]?.count ?? 0);
+      const maxBreaks = entitlement.limits.maxPageBreaksPerForm;
+      if (currentBreaks >= maxBreaks) {
+        throw new AppHttpError(
+          403,
+          `Batas maksimal ${maxBreaks} Halaman Baru per formulir pada paket Anda telah tercapai. Upgrade Pass atau aktifkan Ketengan Halaman Baru.`,
+          'QUOTA_EXCEEDED',
+        );
+      }
+    }
+
     const clampedUploadMB = Math.min(
       entitlement.limits.maxUploadSizeMB,
       Math.max(1, Math.round(uploadMaxSizeMB) || entitlement.limits.maxUploadSizeMB),
@@ -2475,9 +2572,12 @@ export async function saveFormQuestionDb(
 
   try {
     await ensureFormQuotaColumnsDb();
-    await assertFormEditable(formId, ownerId);
+    const ownedForm = await assertFormEditable(formId, ownerId);
+    const qType = question.type as QuestionType;
     const entitlement =
-      question.type === 'upload_file'
+      qType === 'upload_file' ||
+      qType === 'page_break' ||
+      (ownedForm.status === 'Published' && isPremiumComponentType(qType))
         ? await getEffectiveEntitlementForUser(ownerId, ownerEmail)
         : null;
     const existingRows = await db
@@ -2490,7 +2590,59 @@ export async function saveFormQuestionDb(
       throw new AppHttpError(404, 'Pertanyaan tidak ditemukan.');
     }
 
-    const qType = question.type as QuestionType;
+    if (
+      ownedForm.status === 'Published' &&
+      existingQ.type !== qType &&
+      isPremiumComponentType(qType) &&
+      entitlement &&
+      !isComponentUnlockedByLimits(qType, entitlement.limits)
+    ) {
+      throw new AppHttpError(
+        403,
+        `Komponen ${PREMIUM_COMPONENT_LABELS[qType]} adalah fitur premium. Aktifkan paket Pass atau beli satuan lewat Ketengan untuk mengubahnya pada formulir yang sudah terbit.`,
+        'QUOTA_EXCEEDED',
+      );
+    }
+
+    if (qType === 'upload_file' && question.uploadSettings?.isSensitive === true) {
+      const wasSensitive = Boolean(
+        (existingQ.uploadSettings as UploadSettings | null)?.isSensitive,
+      );
+      if (!wasSensitive && !entitlement?.limits.allowSensitiveVault) {
+        throw new AppHttpError(
+          403,
+          'Fitur Brankas Sensitif tersedia mulai Kreator Pass atau melalui Ketengan.',
+          'QUOTA_EXCEEDED',
+        );
+      }
+    }
+
+    if (
+      qType === 'page_break' &&
+      existingQ.type !== 'page_break' &&
+      entitlement &&
+      entitlement.limits.maxPageBreaksPerForm !== null &&
+      entitlement.limits.maxPageBreaksPerForm > 0
+    ) {
+      const breakRows = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(formQuestions)
+        .where(
+          and(
+            eq(formQuestions.formId, formId),
+            eq(formQuestions.type, 'page_break'),
+          ),
+        );
+      const currentBreaks = Math.max(0, breakRows[0]?.count ?? 0);
+      const maxBreaks = entitlement.limits.maxPageBreaksPerForm;
+      if (currentBreaks >= maxBreaks) {
+        throw new AppHttpError(
+          403,
+          `Batas maksimal ${maxBreaks} Halaman Baru per formulir telah tercapai. Upgrade Pass atau aktifkan Ketengan Halaman Baru.`,
+          'QUOTA_EXCEEDED',
+        );
+      }
+    }
     const existingPageBreakMode =
       existingQ.type === 'page_break'
         ? ((existingQ.pageBreakSettings as PageBreakSettings | null)?.mode ?? 'pagination')
@@ -2666,12 +2818,62 @@ export async function duplicateFormQuestionDb(
   }
 
   try {
-    await assertFormEditable(formId, ownerId);
+    const ownedForm = await assertFormEditable(formId, ownerId);
     const qType = source.type as QuestionType;
     const entitlement =
-      qType === 'upload_file'
+      qType === 'upload_file' ||
+      qType === 'page_break' ||
+      (ownedForm.status === 'Published' && isPremiumComponentType(qType))
         ? await getEffectiveEntitlementForUser(ownerId, ownerEmail)
         : null;
+    if (
+      ownedForm.status === 'Published' &&
+      isPremiumComponentType(qType) &&
+      entitlement &&
+      !isComponentUnlockedByLimits(qType, entitlement.limits)
+    ) {
+      throw new AppHttpError(
+        403,
+        `Komponen ${PREMIUM_COMPONENT_LABELS[qType]} adalah fitur premium. Aktifkan paket Pass atau beli satuan lewat Ketengan untuk menduplikasinya ke formulir yang sudah terbit.`,
+        'QUOTA_EXCEEDED',
+      );
+    }
+    if (
+      qType === 'upload_file' &&
+      source.uploadSettings?.isSensitive === true &&
+      !entitlement?.limits.allowSensitiveVault
+    ) {
+      throw new AppHttpError(
+        403,
+        'Fitur Brankas Sensitif tersedia mulai Kreator Pass atau melalui Ketengan.',
+        'QUOTA_EXCEEDED',
+      );
+    }
+    if (
+      qType === 'page_break' &&
+      entitlement &&
+      entitlement.limits.maxPageBreaksPerForm !== null &&
+      entitlement.limits.maxPageBreaksPerForm > 0
+    ) {
+      const breakRows = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(formQuestions)
+        .where(
+          and(
+            eq(formQuestions.formId, formId),
+            eq(formQuestions.type, 'page_break'),
+          ),
+        );
+      const currentBreaks = Math.max(0, breakRows[0]?.count ?? 0);
+      const maxBreaks = entitlement.limits.maxPageBreaksPerForm;
+      if (currentBreaks >= maxBreaks) {
+        throw new AppHttpError(
+          403,
+          `Batas maksimal ${maxBreaks} Halaman Baru per formulir telah tercapai. Upgrade Pass atau aktifkan Ketengan Halaman Baru.`,
+          'QUOTA_EXCEEDED',
+        );
+      }
+    }
     const rawBaseTitle = typeof source.title === 'string' ? source.title.trim() : '';
     const cleanTitle = isNonInputQuestionType(qType)
       ? (rawBaseTitle ? `${rawBaseTitle} (Salinan)` : '').slice(0, QUESTION_TITLE_MAX_LENGTH)
@@ -5110,6 +5312,19 @@ export async function setFormSensitiveVaultPasswordDb(
   }
 
   const ownedForm = await assertFormOwner(formId, ownerId);
+  if (!ownedForm.sensitiveVaultPasswordHash) {
+    const entitlement = await getEffectiveEntitlementForUser(
+      ownerId,
+      actorMeta?.email ?? '',
+    );
+    if (!entitlement.limits.allowSensitiveVault) {
+      throw new AppHttpError(
+        403,
+        'Fitur Brankas Sensitif tersedia mulai Kreator Pass atau melalui Ketengan.',
+        'QUOTA_EXCEEDED',
+      );
+    }
+  }
   if (ownedForm.sensitiveVaultPasswordHash) {
     const cur = typeof currentPassword === 'string' ? currentPassword : '';
     if (!cur || !verifyVaultPassword(cur, ownedForm.sensitiveVaultPasswordHash)) {

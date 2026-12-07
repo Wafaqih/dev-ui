@@ -545,9 +545,18 @@ export function MyFormsPage() {
     try {
       await publishForm(formId);
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : 'Gagal membuka kembali formulir.',
-      );
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        setUpgradeInitialTier('pic');
+        setUpgradeReason(error.message);
+        setUpgradeModalOpen(true);
+      } else {
+        setActionError(
+          error instanceof Error ? error.message : 'Gagal membuka kembali formulir.',
+        );
+      }
     } finally {
       setBusyFormId(null);
     }

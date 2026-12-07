@@ -1,6 +1,7 @@
-import { jsPDF } from 'jspdf';
+import { GState, jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
+import type { PdfWatermarkConfig } from '@/src/config/plans';
 import type { RecapBasis } from '@/src/types/recap';
 
 export interface RecapPdfExportInput {
@@ -28,6 +29,8 @@ export interface RecapPdfExportInput {
   paymentSummaryText?: string;
   grandTotalPayment: number;
   watermark?: boolean;
+  allowCustomWatermark?: boolean;
+  customWatermark?: PdfWatermarkConfig | null;
 }
 
 function formatRupiahPlain(amount: number): string {
@@ -84,18 +87,47 @@ export async function exportRecapToPdf(
     format: 'a4',
   });
 
-  const logo = await loadLogoPngDataUrl('/assets/logo/Forbuz-logo-new.png');
+  const customCfg =
+    input.allowCustomWatermark && input.customWatermark?.enabled
+      ? input.customWatermark
+      : null;
+  const customLogoSrc = customCfg?.logoUrl?.trim() || '';
+  const customText = customCfg?.text?.trim() || '';
+  const customStyle = customCfg?.style === 'footer' ? 'footer' : 'diagonal';
+  const hasCustomBranding = Boolean(customLogoSrc || customText);
+
+  const customLogo = customLogoSrc ? await loadLogoPngDataUrl(customLogoSrc) : null;
+  const fallbackLogo = customLogo
+    ? null
+    : await loadLogoPngDataUrl('/assets/logo/Forbuz-logo-new.png');
+  const headerLogo = customLogo ?? fallbackLogo;
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 14;
   const contentWidth = pageWidth - margin * 2;
   let cursorY = 14;
 
-  // Brand header with Forbuz logo
-  if (logo) {
-    const logoHeightMm = 7.5;
-    const logoWidthMm = logoHeightMm * (logo.width / logo.height);
-    doc.addImage(logo.dataUrl, 'PNG', margin, cursorY - 1, logoWidthMm, logoHeightMm);
+  // Brand header with custom logo (if set) or Forbuz logo
+  if (headerLogo) {
+    const maxLogoH = customLogo ? 9.5 : 7.5;
+    const maxLogoW = 46;
+    const aspect =
+      headerLogo.height > 0 ? headerLogo.width / headerLogo.height : 1;
+    let logoHeightMm = maxLogoH;
+    let logoWidthMm = logoHeightMm * aspect;
+    if (logoWidthMm > maxLogoW) {
+      logoWidthMm = maxLogoW;
+      logoHeightMm = logoWidthMm / aspect;
+    }
+    const logoOffsetY = (maxLogoH - logoHeightMm) / 2;
+    doc.addImage(
+      headerLogo.dataUrl,
+      'PNG',
+      margin,
+      cursorY - 1 + logoOffsetY,
+      logoWidthMm,
+      logoHeightMm,
+    );
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
@@ -355,11 +387,58 @@ export async function exportRecapToPdf(
   for (let i = 1; i <= totalPages; i += 1) {
     doc.setPage(i);
     const pageHeight = doc.internal.pageSize.getHeight();
+
+    // Custom diagonal watermark overlay (text or logo)
+    if (hasCustomBranding && customStyle === 'diagonal') {
+      if (customText) {
+        doc.saveGraphicsState();
+        doc.setGState(new GState({ opacity: 0.09 }));
+        doc.setFont('helvetica', 'bold');
+        const watermarkFontSize =
+          customText.length > 36 ? 22 : customText.length > 22 ? 28 : 34;
+        doc.setFontSize(watermarkFontSize);
+        doc.setTextColor(71, 85, 105);
+        doc.text(customText, pageWidth / 2, pageHeight / 2, {
+          align: 'center',
+          baseline: 'middle',
+          angle: 35,
+        });
+        doc.restoreGraphicsState();
+      } else if (customLogo) {
+        const maxWmSize = 68;
+        const wmAspect =
+          customLogo.height > 0 ? customLogo.width / customLogo.height : 1;
+        let wmW = maxWmSize;
+        let wmH = wmW / wmAspect;
+        if (wmH > maxWmSize) {
+          wmH = maxWmSize;
+          wmW = wmH * wmAspect;
+        }
+        doc.saveGraphicsState();
+        doc.setGState(new GState({ opacity: 0.08 }));
+        doc.addImage(
+          customLogo.dataUrl,
+          'PNG',
+          (pageWidth - wmW) / 2,
+          (pageHeight - wmH) / 2,
+          wmW,
+          wmH,
+        );
+        doc.restoreGraphicsState();
+      }
+    }
+
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
     doc.text(`Diekspor ${exportTimeText}`, margin, pageHeight - 8);
-    if (input.watermark !== false) {
+    if (hasCustomBranding) {
+      if (customText) {
+        doc.text(customText, pageWidth / 2, pageHeight - 8, {
+          align: 'center',
+        });
+      }
+    } else if (input.watermark !== false) {
       doc.text('Dibuat dengan Forbuz', pageWidth / 2, pageHeight - 8, {
         align: 'center',
       });

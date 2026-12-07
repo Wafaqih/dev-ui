@@ -111,7 +111,9 @@ Seluruh definisi paket dan kuota bersumber langsung dari `src/config/plans.ts`:
 | **Maks. Partner Tim (`maxPartners`)** | 0 | 5 | 50 | Unlimited (`null`) |
 | **Maks. Rekap Tersimpan (`maxRecaps`)** | 0 | 3 | 10 | Unlimited (`null`) |
 | **Maks. Formulir per Rekap (`maxFormsPerRecap`)** | 0 | 5 | 15 | 50 |
-| **Watermark Ekspor PDF (`pdfWatermark`)** | Ya | Ya | Ya | **Tidak** (tanpa watermark) |
+| **Watermark Ekspor PDF (`pdfWatermark` / `allowCustomPdfWatermark`)** | Watermark Forbuz | Watermark Forbuz | Custom Watermark & Logo PDF | **Tanpa watermark Forbuz** + Custom Watermark & Logo PDF |
+
+> **Add-on Pay As You Go (30 Hari):** Tersedia **Add-on PDF Custom Watermark** (`clean_pdf_30d`) untuk membuka fitur custom logo & teks watermark sendiri serta ekspor PDF tanpa footer Forbuz pada tier Starter dan PIC Pass.
 
 ### Mekanisme Pembayaran QRIS (`server.ts` & `src/db/billing.ts`)
 1. Endpoint `POST /api/billing/checkout` memvalidasi pilihan tier (`pic`, `creator`, `agency`), memastikan akun telah diamankan (`assertAccountSecuredDb`), dan memastikan bukan akun *Permanent Agency*.

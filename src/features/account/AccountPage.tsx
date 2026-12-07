@@ -22,8 +22,11 @@ import { UserAvatar } from '@/src/components/UserAvatar';
 import {
   formatIdrCurrency,
   getNextUpgradeTier,
+  isValidPaygItemId,
+  PAYG_ITEMS,
   PLAN_DEFINITIONS,
   type PaidPlanTier,
+  type PaygItemId,
 } from '@/src/config/plans';
 import { AccountBillingTab } from '@/src/features/account/AccountBillingTab';
 import {
@@ -124,6 +127,7 @@ export function AccountPage() {
     entitlement,
     authBusy,
     refreshEntitlement,
+    applyEntitlementUpdate,
     updateProfileName,
     updateUsername,
     updateEmail,
@@ -140,6 +144,10 @@ export function AccountPage() {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [upgradeInitialTier, setUpgradeInitialTier] = useState<PaidPlanTier>('creator');
+  const [upgradeInitialTab, setUpgradeInitialTab] = useState<'pass' | 'payg'>('pass');
+  const [upgradeInitialPaygItem, setUpgradeInitialPaygItem] = useState<
+    PaygItemId | undefined
+  >(undefined);
   const [resumeTransaction, setResumeTransaction] = useState<BillingTransaction | null>(null);
 
   const [nameInput, setNameInput] = useState(profile?.name ?? '');
@@ -1245,10 +1253,16 @@ export function AccountPage() {
     }
   };
 
-  const openUpgradeModal = (reason?: string, tier?: PaidPlanTier) => {
+  const openUpgradeModal = (
+    reason?: string,
+    tier?: PaidPlanTier,
+    options?: { tab?: 'pass' | 'payg'; paygItem?: PaygItemId },
+  ) => {
     setResumeTransaction(null);
     setUpgradeReason(reason ?? null);
     setUpgradeInitialTier(tier ?? getNextUpgradeTier(entitlement.effectiveTier));
+    setUpgradeInitialTab(options?.tab ?? 'pass');
+    setUpgradeInitialPaygItem(options?.paygItem);
     setUpgradeModalOpen(true);
   };
 
@@ -1261,6 +1275,10 @@ export function AccountPage() {
           : 'pic';
     setUpgradeReason(null);
     setUpgradeInitialTier(tier);
+    setUpgradeInitialTab(tx.itemKind === 'payg' ? 'payg' : 'pass');
+    setUpgradeInitialPaygItem(
+      isValidPaygItemId(tx.paygItemId) ? tx.paygItemId : undefined,
+    );
     setResumeTransaction(tx);
     setUpgradeModalOpen(true);
   };
@@ -1273,8 +1291,9 @@ export function AccountPage() {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
       const nextPlan = PLAN_DEFINITIONS[nextTier];
       openUpgradeModal(
-        `Fitur Partner/Tim memerlukan paket berbayar (Paket Starter tidak dapat mengundang partner). Aktifkan ${nextPlan.name} untuk mengundang partner.`,
+        `Fitur Partner/Tim memerlukan ${nextPlan.name} atau Slot Partner Ketengan.`,
         nextTier,
+        { tab: 'payg', paygItem: 'extra_partners_3' },
       );
       return false;
     }
@@ -1287,8 +1306,9 @@ export function AccountPage() {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
       const nextPlan = PLAN_DEFINITIONS[nextTier];
       openUpgradeModal(
-        `Batas ${maxMembers} Anggota pada ${activePlanDef.name} tercapai. Aktifkan ${nextPlan.name} untuk kapasitas lebih besar.`,
+        `Batas ${maxMembers} Anggota pada ${activePlanDef.name} tercapai. Tambah +25 Slot Anggota lewat Ketengan atau aktifkan ${nextPlan.name}.`,
         nextTier,
+        { tab: 'payg', paygItem: 'extra_members_25' },
       );
       return false;
     }
@@ -1301,8 +1321,9 @@ export function AccountPage() {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
       const nextPlan = PLAN_DEFINITIONS[nextTier];
       openUpgradeModal(
-        `Batas ${maxPartners} Partner/Tim pada ${activePlanDef.name} tercapai. Aktifkan ${nextPlan.name} untuk kapasitas lebih besar.`,
+        `Batas ${maxPartners} Partner/Tim pada ${activePlanDef.name} tercapai. Tambah +3 Slot Partner lewat Ketengan atau aktifkan ${nextPlan.name}.`,
         nextTier,
+        { tab: 'payg', paygItem: 'extra_partners_3' },
       );
       return false;
     }
@@ -1610,9 +1631,10 @@ export function AccountPage() {
       setSelectedConnectionId(null);
       openUpgradeModal(
         maxPartners === 0
-          ? `Fitur Partner/Tim memerlukan paket berbayar (${activePlanDef.name} starter tidak dapat mengundang partner). Aktifkan ${nextPlan.name} untuk menjadikan partner.`
-          : `Batas ${maxPartners} Partner/Tim pada ${activePlanDef.name} tercapai. Aktifkan ${nextPlan.name} untuk kapasitas lebih besar.`,
+          ? `Fitur Partner/Tim memerlukan ${nextPlan.name} atau Slot Partner Ketengan.`
+          : `Batas ${maxPartners} Partner/Tim pada ${activePlanDef.name} tercapai. Tambah +3 Slot Partner lewat Ketengan atau aktifkan ${nextPlan.name}.`,
         nextTier,
+        { tab: 'payg', paygItem: 'extra_partners_3' },
       );
       return;
     }
@@ -1926,19 +1948,24 @@ export function AccountPage() {
             <div className="min-w-0 space-y-0.5">
               <h2 className="text-sm font-semibold text-slate-900">
                 Pembayaran QRIS{' '}
-                {
-                  PLAN_DEFINITIONS[
-                    activePendingTx.planTier === 'agency'
-                      ? 'agency'
-                      : activePendingTx.planTier === 'creator'
-                        ? 'creator'
-                        : 'pic'
-                  ].name
-                }{' '}
+                {activePendingTx.itemKind === 'payg' &&
+                isValidPaygItemId(activePendingTx.paygItemId)
+                  ? PAYG_ITEMS[activePendingTx.paygItemId].name
+                  : PLAN_DEFINITIONS[
+                      activePendingTx.planTier === 'agency'
+                        ? 'agency'
+                        : activePendingTx.planTier === 'creator'
+                          ? 'creator'
+                          : 'pic'
+                    ].name}{' '}
                 menunggu penyelesaian
               </h2>
               <p className="text-xs text-slate-600 font-mono tabular-nums">
-                {formatIdrCurrency(activePendingTx.amount)} · {activePendingTx.durationDays} hari · Ref {activePendingTx.referenceId}
+                {formatIdrCurrency(activePendingTx.amount)}
+                {activePendingTx.durationDays > 0
+                  ? ` · ${activePendingTx.durationDays} hari`
+                  : ' · Permanen'}{' '}
+                · Ref {activePendingTx.referenceId}
               </p>
             </div>
             <button
@@ -2056,6 +2083,18 @@ export function AccountPage() {
           visibilityFeedback={visibilityFeedback}
           onChangeVisibility={handleChangeVisibility}
           onMakeAllPrivate={handleMakeAllPrivate}
+          entitlement={entitlement}
+          onEntitlementUpdated={(next) => {
+            applyEntitlementUpdate(next);
+            showSuccessToast('Pengaturan watermark PDF berhasil disimpan.');
+          }}
+          onOpenCustomWatermarkUpgrade={() =>
+            openUpgradeModal(
+              'Fitur Custom Watermark & Logo PDF tersedia mulai Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
+              'creator',
+              { tab: 'payg', paygItem: 'clean_pdf_30d' },
+            )
+          }
         />
       )}
 
@@ -2238,10 +2277,14 @@ export function AccountPage() {
         open={upgradeModalOpen}
         reason={upgradeReason}
         initialTier={upgradeInitialTier}
+        initialTab={upgradeInitialTab}
+        initialPaygItem={upgradeInitialPaygItem}
         initialTransaction={resumeTransaction}
         onClose={() => {
           setUpgradeModalOpen(false);
           setUpgradeReason(null);
+          setUpgradeInitialTab('pass');
+          setUpgradeInitialPaygItem(undefined);
           setResumeTransaction(null);
         }}
       />

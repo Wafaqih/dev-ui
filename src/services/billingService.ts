@@ -7,6 +7,8 @@ import {
   PLAN_DEFINITIONS,
   type PaidPlanTier,
   type PassDurationDays,
+  type PaygItemId,
+  type PdfWatermarkConfig,
   type PlanLimits,
   type PlanTier,
 } from '@/src/config/plans';
@@ -14,9 +16,15 @@ import {
 export interface BillingTransaction {
   referenceId: string;
   trxId: string | null;
+  itemKind?: 'pass' | 'payg';
+  paygItemId?: PaygItemId | null;
   planTier: string;
   durationDays: number;
+  baseAmount?: number;
   amount: number;
+  referralCodeUsed?: string | null;
+  referralDiscountIdr?: number;
+  creditUsedIdr?: number;
   channelCode: string;
   status: string;
   qrString: string | null;
@@ -24,6 +32,18 @@ export interface BillingTransaction {
   expiresAtMs: number | null;
   paidAtMs: number | null;
   createdAtMs: number;
+}
+
+export interface UserEntitlementAddons {
+  extraFormsQuota: number;
+  extraRecapsQuota: number;
+  extraTakeItemListsQuota: number;
+  extraMembersQuota: number;
+  extraPartnersQuota: number;
+  vaultAddonExpiresAtMs: number | null;
+  multipageAddonExpiresAtMs: number | null;
+  cleanPdfAddonExpiresAtMs: number | null;
+  componentAddonsExpiresAt: Record<string, number>;
 }
 
 export interface UserEntitlement {
@@ -36,6 +56,19 @@ export interface UserEntitlement {
   planExpiresAtMs: number | null;
   formsCreatedTotal: number;
   limits: PlanLimits;
+  isFirstTimeBuyer?: boolean;
+  canUseReferralDiscount?: boolean;
+  canShareReferral?: boolean;
+  referralCode?: string | null;
+  creditBalanceIdr?: number;
+  reservedCreditIdr?: number;
+  availableCreditIdr?: number;
+  referralStats?: {
+    invitedPaidCount: number;
+    totalEarnedIdr: number;
+  };
+  addons?: UserEntitlementAddons;
+  pdfWatermarkConfig?: PdfWatermarkConfig | null;
   transactions: BillingTransaction[];
 }
 
@@ -45,6 +78,13 @@ export interface FormQuotaCheckResult {
   formsCreatedTotal: number;
   maxFormsTotal: number | null;
   message?: string;
+}
+
+export interface ReferralValidationResult {
+  valid: boolean;
+  code: string | null;
+  discountPercent: number;
+  reason: string | null;
 }
 
 export const DEFAULT_STARTER_ENTITLEMENT: UserEntitlement = {
@@ -57,6 +97,29 @@ export const DEFAULT_STARTER_ENTITLEMENT: UserEntitlement = {
   planExpiresAtMs: null,
   formsCreatedTotal: 0,
   limits: PLAN_DEFINITIONS.starter.limits,
+  isFirstTimeBuyer: true,
+  canUseReferralDiscount: true,
+  canShareReferral: false,
+  referralCode: null,
+  creditBalanceIdr: 0,
+  reservedCreditIdr: 0,
+  availableCreditIdr: 0,
+  referralStats: {
+    invitedPaidCount: 0,
+    totalEarnedIdr: 0,
+  },
+  addons: {
+    extraFormsQuota: 0,
+    extraRecapsQuota: 0,
+    extraTakeItemListsQuota: 0,
+    extraMembersQuota: 0,
+    extraPartnersQuota: 0,
+    vaultAddonExpiresAtMs: null,
+    multipageAddonExpiresAtMs: null,
+    cleanPdfAddonExpiresAtMs: null,
+    componentAddonsExpiresAt: {},
+  },
+  pdfWatermarkConfig: null,
   transactions: [],
 };
 
@@ -139,6 +202,35 @@ export async function fetchMyEntitlement(
   return payload as UserEntitlement;
 }
 
+export async function updatePdfWatermarkConfig(
+  config: PdfWatermarkConfig,
+): Promise<UserEntitlement> {
+  const headers = await getAuthHeaders();
+  const response = await fetch('/api/billing/pdf-watermark', {
+    method: 'PUT',
+    credentials: 'include',
+    headers,
+    body: JSON.stringify(config),
+  });
+
+  const payload = await parseApiJson<
+    Partial<UserEntitlement> & { error?: string; code?: string }
+  >(response, 'Gagal menyimpan pengaturan watermark PDF.');
+
+  if (!response.ok || typeof payload.effectiveTier !== 'string') {
+    if (response.status === 401) {
+      notifyUnauthorizedSession();
+    }
+    throw new ApiError(
+      response.status,
+      payload.error || 'Gagal menyimpan pengaturan watermark PDF.',
+      payload.code || (response.status === 401 ? 'UNAUTHENTICATED' : 'API_ERROR'),
+    );
+  }
+
+  return payload as UserEntitlement;
+}
+
 export async function checkAndIncrementFormQuotaOnServer(
   existingForms?: number,
 ): Promise<FormQuotaCheckResult> {
@@ -179,10 +271,38 @@ export async function checkAndIncrementFormQuotaOnServer(
   return payload as FormQuotaCheckResult;
 }
 
+export async function validateReferralCode(
+  code: string,
+): Promise<ReferralValidationResult> {
+  const headers = await getAuthHeaders();
+  const response = await fetch(
+    `/api/billing/referral/validate?code=${encodeURIComponent(code.trim())}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers,
+    },
+  );
+  const payload = await parseApiJson<
+    Partial<ReferralValidationResult> & { error?: string }
+  >(response, 'Gagal memvalidasi kode referral.');
+  if (!response.ok) {
+    throw new Error(payload.error || 'Gagal memvalidasi kode referral.');
+  }
+  return {
+    valid: Boolean(payload.valid),
+    code: payload.code ?? null,
+    discountPercent:
+      typeof payload.discountPercent === 'number' ? payload.discountPercent : 10,
+    reason: payload.reason ?? null,
+  };
+}
+
 export async function createQrisCheckout(
   planTier: PaidPlanTier,
   customerName?: string,
   durationDays: PassDurationDays = 30,
+  options?: { referralCode?: string; useCredit?: boolean },
 ): Promise<BillingTransaction> {
   const headers = await getAuthHeaders();
   const response = await fetch('/api/billing/checkout', {
@@ -190,9 +310,50 @@ export async function createQrisCheckout(
     credentials: 'include',
     headers,
     body: JSON.stringify({
+      itemKind: 'pass',
       planTier,
       customerName,
       durationDays,
+      referralCode: options?.referralCode?.trim() || undefined,
+      useCredit: Boolean(options?.useCredit),
+    }),
+  });
+
+  const payload = await parseApiJson<
+    Partial<BillingTransaction> & { error?: string; code?: string }
+  >(response, 'Gagal membuat pembayaran QRIS.');
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      payload.error || 'Gagal membuat pembayaran QRIS.',
+      payload.code || 'API_ERROR',
+    );
+  }
+  if (!isValidTransactionPayload(payload)) {
+    throw new Error(
+      payload.error ||
+        'Data transaksi QRIS dari server tidak lengkap. Silakan coba lagi.',
+    );
+  }
+  return payload;
+}
+
+export async function createPaygQrisCheckout(
+  paygItemId: PaygItemId,
+  customerName?: string,
+  options?: { referralCode?: string; useCredit?: boolean },
+): Promise<BillingTransaction> {
+  const headers = await getAuthHeaders();
+  const response = await fetch('/api/billing/checkout', {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: JSON.stringify({
+      itemKind: 'payg',
+      paygItemId,
+      customerName,
+      referralCode: options?.referralCode?.trim() || undefined,
+      useCredit: Boolean(options?.useCredit),
     }),
   });
 
@@ -318,4 +479,3 @@ export async function triggerAdminStorageCheck(): Promise<{
     alertsCreated: typeof payload.alertsCreated === 'number' ? payload.alertsCreated : 0,
   };
 }
-

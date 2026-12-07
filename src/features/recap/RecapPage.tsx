@@ -22,6 +22,8 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { CustomWatermarkModal } from '@/src/components/CustomWatermarkEditor';
+import { SuccessToast, type SuccessToastItem } from '@/src/components/SuccessToast';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import {
   INITIAL_RECAP_FILTER_STATE,
@@ -33,6 +35,7 @@ import {
   getNextUpgradeTier,
   PLAN_DEFINITIONS,
   type PaidPlanTier,
+  type PdfWatermarkConfig,
 } from '@/src/config/plans';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { ShareRecapModal } from '@/src/features/recap/ShareRecapModal';
@@ -99,7 +102,10 @@ interface RecapSummarySectionProps {
   isRecipient: boolean;
   formsBreakdown: Array<{ formTitle: string; count: number; quota?: number | null }>;
   pdfWatermark: boolean;
+  allowCustomPdfWatermark: boolean;
+  customWatermarkConfig?: PdfWatermarkConfig | null;
   onRequestCleanPdfUpgrade?: () => void;
+  onOpenCustomWatermarkModal?: () => void;
 }
 
 function RecapSummarySection({
@@ -108,7 +114,10 @@ function RecapSummarySection({
   isRecipient,
   formsBreakdown,
   pdfWatermark,
+  allowCustomPdfWatermark,
+  customWatermarkConfig,
   onRequestCleanPdfUpgrade,
+  onOpenCustomWatermarkModal,
 }: RecapSummarySectionProps) {
   const submissions = recap.summaryData.submissions ?? [];
   const isQuotaMode = !isRecipient && recap.summaryData.recapBasis === 'quota';
@@ -225,6 +234,8 @@ function RecapSummarySection({
       await exportRecapToPdf({
         ...buildPureExportInput(),
         watermark: pdfWatermark,
+        allowCustomWatermark: allowCustomPdfWatermark,
+        customWatermark: customWatermarkConfig ?? null,
       });
     } catch (error) {
       setSummaryError(
@@ -330,17 +341,31 @@ function RecapSummarySection({
                     <FileText className="w-4 h-4 text-blue-600" />
                     <span>Export ke CSV (.csv)</span>
                   </button>
-                  {pdfWatermark && onRequestCleanPdfUpgrade && (
+                  {allowCustomPdfWatermark && onOpenCustomWatermarkModal ? (
                     <button
                       type="button"
                       onClick={() => {
                         setExportDropdownOpen(false);
-                        onRequestCleanPdfUpgrade();
+                        onOpenCustomWatermarkModal();
                       }}
                       className="w-full text-left px-3.5 py-2 border-t border-slate-100 mt-1 pt-2 hover:bg-brand-50/70 text-xs font-medium text-brand-700 cursor-pointer"
                     >
-                      Hapus watermark PDF (Agensi Pass)
+                      Atur Watermark &amp; Logo PDF
                     </button>
+                  ) : (
+                    pdfWatermark &&
+                    onRequestCleanPdfUpgrade && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExportDropdownOpen(false);
+                          onRequestCleanPdfUpgrade();
+                        }}
+                        className="w-full text-left px-3.5 py-2 border-t border-slate-100 mt-1 pt-2 hover:bg-brand-50/70 text-xs font-medium text-brand-700 cursor-pointer"
+                      >
+                        Custom Watermark PDF (Kreator / Ketengan)
+                      </button>
+                    )
                   )}
                 </div>
               </>
@@ -473,7 +498,13 @@ function RecapSummarySection({
 }
 
 export function RecapPage() {
-  const { profile, entitlement, refreshEntitlement, openAuthPrompt } = useAuth();
+  const {
+    profile,
+    entitlement,
+    refreshEntitlement,
+    applyEntitlementUpdate,
+    openAuthPrompt,
+  } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedRecapId = searchParams.get('recapId');
 
@@ -502,6 +533,21 @@ export function RecapPage() {
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [upgradeInitialTier, setUpgradeInitialTier] =
     useState<PaidPlanTier>('creator');
+  const [watermarkModalOpen, setWatermarkModalOpen] = useState(false);
+  const [successToast, setSuccessToast] = useState<SuccessToastItem | null>(null);
+  const toastIdRef = useRef(0);
+  const showSuccessToast = (message: string) => {
+    toastIdRef.current += 1;
+    setSuccessToast({ id: toastIdRef.current, message });
+  };
+
+  useEffect(() => {
+    if (!successToast) return;
+    const timer = window.setTimeout(() => {
+      setSuccessToast(null);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [successToast]);
 
   const [recapTitle, setRecapTitle] = useState('');
   const [recapBasis, setRecapBasis] = useState<RecapBasis>('responses');
@@ -1143,6 +1189,44 @@ export function RecapPage() {
     }
   };
 
+  const sharedBillingModals = (
+    <>
+      <CustomWatermarkModal
+        open={watermarkModalOpen}
+        allowCustomPdfWatermark={entitlement.limits.allowCustomPdfWatermark}
+        config={entitlement.pdfWatermarkConfig}
+        onSaved={(next) => {
+          applyEntitlementUpdate(next);
+          showSuccessToast('Pengaturan watermark PDF berhasil disimpan.');
+        }}
+        onRequestUpgrade={() => {
+          setWatermarkModalOpen(false);
+          setUpgradeInitialTier('creator');
+          setUpgradeReason(
+            'Fitur Custom Watermark & Logo PDF tersedia mulai Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
+          );
+          setUpgradeModalOpen(true);
+        }}
+        onClose={() => setWatermarkModalOpen(false)}
+      />
+
+      <UpgradePassModal
+        open={upgradeModalOpen}
+        reason={upgradeReason}
+        initialTier={upgradeInitialTier}
+        onClose={() => {
+          setUpgradeModalOpen(false);
+          setUpgradeReason(null);
+        }}
+      />
+
+      <SuccessToast
+        toast={successToast}
+        onDismiss={() => setSuccessToast(null)}
+      />
+    </>
+  );
+
   if (activeRecap && profile) {
     const rawSubmissions = activeRecap.summaryData.submissions ?? [];
     const submissions = isRecipient && activeShareRecord
@@ -1435,10 +1519,13 @@ export function RecapPage() {
             isRecipient={isRecipient}
             formsBreakdown={formsBreakdown}
             pdfWatermark={entitlement.limits.pdfWatermark}
+            allowCustomPdfWatermark={entitlement.limits.allowCustomPdfWatermark}
+            customWatermarkConfig={entitlement.pdfWatermarkConfig ?? null}
+            onOpenCustomWatermarkModal={() => setWatermarkModalOpen(true)}
             onRequestCleanPdfUpgrade={() => {
-              setUpgradeInitialTier('agency');
+              setUpgradeInitialTier('creator');
               setUpgradeReason(
-                'Aktifkan Agensi Pass untuk mengekspor PDF rekap tanpa footer Forbuz.',
+                'Fitur Custom Watermark & Logo PDF tersedia mulai Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
               );
               setUpgradeModalOpen(true);
             }}
@@ -1455,6 +1542,8 @@ export function RecapPage() {
           onClose={() => setShareModalOpen(false)}
         />
       )}
+
+      {sharedBillingModals}
       </>
     );
   }
@@ -2277,15 +2366,7 @@ export function RecapPage() {
           </div>
         )}
 
-        <UpgradePassModal
-          open={upgradeModalOpen}
-          reason={upgradeReason}
-          initialTier={upgradeInitialTier}
-          onClose={() => {
-            setUpgradeModalOpen(false);
-            setUpgradeReason(null);
-          }}
-        />
+        {sharedBillingModals}
     </>
   );
 }

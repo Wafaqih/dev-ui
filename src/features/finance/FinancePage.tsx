@@ -24,9 +24,11 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
+import { CustomWatermarkModal } from '@/src/components/CustomWatermarkEditor';
 import { useMaintenance } from '@/src/components/MaintenanceGuard';
 import { SuccessToast, type SuccessToastItem } from '@/src/components/SuccessToast';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
+import type { PaidPlanTier, PdfWatermarkConfig } from '@/src/config/plans';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
 import { useModalFocusTrap } from '@/src/utils/useModalFocusTrap';
@@ -243,10 +245,13 @@ interface FinanceRecapPayoutPanelProps {
   isRecipient: boolean;
   formsBreakdown: Array<{ formTitle: string; count: number; quota?: number | null }>;
   pdfWatermark: boolean;
+  allowCustomPdfWatermark: boolean;
+  customWatermarkConfig?: PdfWatermarkConfig | null;
   maintenanceLocked?: boolean;
   onUnsavedFeesChange?: (dirty: boolean) => void;
   onSuccessToast?: (message: string) => void;
   onRequestCleanPdfUpgrade?: () => void;
+  onOpenCustomWatermarkModal?: () => void;
 }
 
 function FinanceRecapPayoutPanel({
@@ -256,10 +261,13 @@ function FinanceRecapPayoutPanel({
   isRecipient,
   formsBreakdown,
   pdfWatermark,
+  allowCustomPdfWatermark,
+  customWatermarkConfig,
   maintenanceLocked = false,
   onUnsavedFeesChange,
   onSuccessToast,
   onRequestCleanPdfUpgrade,
+  onOpenCustomWatermarkModal,
 }: FinanceRecapPayoutPanelProps) {
   const submissions = recap.summaryData.submissions ?? [];
   const isQuotaMode = !isRecipient && recap.summaryData.recapBasis === 'quota';
@@ -1023,6 +1031,8 @@ function FinanceRecapPayoutPanel({
           : undefined,
         grandTotalPayment,
         watermark: pdfWatermark,
+        allowCustomWatermark: allowCustomPdfWatermark,
+        customWatermark: customWatermarkConfig ?? null,
       });
     } catch (error) {
       setSummaryError(
@@ -1194,17 +1204,31 @@ function FinanceRecapPayoutPanel({
                     <FileText className="w-4 h-4 text-blue-600" />
                     <span>Export ke CSV (.csv)</span>
                   </button>
-                  {pdfWatermark && onRequestCleanPdfUpgrade && (
+                  {allowCustomPdfWatermark && onOpenCustomWatermarkModal ? (
                     <button
                       type="button"
                       onClick={() => {
                         setExportDropdownOpen(false);
-                        onRequestCleanPdfUpgrade();
+                        onOpenCustomWatermarkModal();
                       }}
                       className="w-full text-left px-3.5 py-2 border-t border-slate-100 mt-1 pt-2 hover:bg-brand-50/70 text-xs font-medium text-brand-700 cursor-pointer"
                     >
-                      Hapus watermark PDF (Agensi Pass)
+                      Atur Watermark &amp; Logo PDF
                     </button>
+                  ) : (
+                    pdfWatermark &&
+                    onRequestCleanPdfUpgrade && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExportDropdownOpen(false);
+                          onRequestCleanPdfUpgrade();
+                        }}
+                        className="w-full text-left px-3.5 py-2 border-t border-slate-100 mt-1 pt-2 hover:bg-brand-50/70 text-xs font-medium text-brand-700 cursor-pointer"
+                      >
+                        Custom Watermark PDF (Kreator / Ketengan)
+                      </button>
+                    )
                   )}
                 </div>
               </>
@@ -1858,7 +1882,13 @@ function FinanceRecapPayoutPanel({
 }
 
 export function FinancePage() {
-  const { profile, entitlement, refreshEntitlement, updateVisibilitySettings } = useAuth();
+  const {
+    profile,
+    entitlement,
+    refreshEntitlement,
+    applyEntitlementUpdate,
+    updateVisibilitySettings,
+  } = useAuth();
   const { effectivePhase } = useMaintenance();
   const isMaintenanceLocked = effectivePhase === 'locked';
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1954,6 +1984,8 @@ export function FinancePage() {
   const [confirmDeleteMethodId, setConfirmDeleteMethodId] = useState<string | null>(null);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
+  const [upgradeInitialTier, setUpgradeInitialTier] = useState<PaidPlanTier>('creator');
+  const [watermarkModalOpen, setWatermarkModalOpen] = useState(false);
   const [successToast, setSuccessToast] = useState<SuccessToastItem | null>(null);
   const toastIdRef = useRef(0);
   const providerInputRef = useRef<HTMLInputElement | null>(null);
@@ -2749,6 +2781,44 @@ export function FinancePage() {
 
   const isAccountSecured = Boolean(profile.hasPassword || profile.hasGoogleLinked);
 
+  const sharedBillingModals = (
+    <>
+      <CustomWatermarkModal
+        open={watermarkModalOpen}
+        allowCustomPdfWatermark={entitlement.limits.allowCustomPdfWatermark}
+        config={entitlement.pdfWatermarkConfig}
+        onSaved={(next) => {
+          applyEntitlementUpdate(next);
+          showSuccessToast('Pengaturan watermark PDF berhasil disimpan.');
+        }}
+        onRequestUpgrade={() => {
+          setWatermarkModalOpen(false);
+          setUpgradeInitialTier('creator');
+          setUpgradeReason(
+            'Fitur Custom Watermark & Logo PDF tersedia mulai Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
+          );
+          setUpgradeModalOpen(true);
+        }}
+        onClose={() => setWatermarkModalOpen(false)}
+      />
+
+      <UpgradePassModal
+        open={upgradeModalOpen}
+        reason={upgradeReason}
+        initialTier={upgradeInitialTier}
+        onClose={() => {
+          setUpgradeModalOpen(false);
+          setUpgradeReason(null);
+        }}
+      />
+
+      <SuccessToast
+        toast={successToast}
+        onDismiss={() => setSuccessToast(null)}
+      />
+    </>
+  );
+
   if (activeTab === 'pembayaran' && activePersonalPayment) {
     return (
       <>
@@ -2983,12 +3053,16 @@ export function FinancePage() {
             isRecipient={isRecipient}
             formsBreakdown={formsBreakdown}
             pdfWatermark={entitlement.limits.pdfWatermark}
+            allowCustomPdfWatermark={entitlement.limits.allowCustomPdfWatermark}
+            customWatermarkConfig={entitlement.pdfWatermarkConfig ?? null}
             maintenanceLocked={isMaintenanceLocked}
             onUnsavedFeesChange={setRecapPanelHasUnsavedFees}
             onSuccessToast={showSuccessToast}
+            onOpenCustomWatermarkModal={() => setWatermarkModalOpen(true)}
             onRequestCleanPdfUpgrade={() => {
+              setUpgradeInitialTier('creator');
               setUpgradeReason(
-                'Aktifkan Agensi Pass untuk mengekspor PDF pembayaran tanpa footer Forbuz.',
+                'Fitur Custom Watermark & Logo PDF tersedia mulai Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
               );
               setUpgradeModalOpen(true);
             }}
@@ -3109,10 +3183,7 @@ export function FinancePage() {
         </div>
       )}
 
-      <SuccessToast
-        toast={successToast}
-        onDismiss={() => setSuccessToast(null)}
-      />
+      {sharedBillingModals}
       </>
     );
   }
@@ -3884,20 +3955,7 @@ export function FinancePage() {
         />
       )}
 
-      <SuccessToast
-        toast={successToast}
-        onDismiss={() => setSuccessToast(null)}
-      />
-
-      <UpgradePassModal
-        open={upgradeModalOpen}
-        reason={upgradeReason}
-        initialTier="agency"
-        onClose={() => {
-          setUpgradeModalOpen(false);
-          setUpgradeReason(null);
-        }}
-      />
+      {sharedBillingModals}
     </>
   );
 }
