@@ -279,7 +279,7 @@ export function FormVaultSettingsModal({
         aria-labelledby={titleId}
         aria-describedby={descId}
         tabIndex={-1}
-        className="relative z-10 w-full sm:max-w-lg max-h-[92vh] bg-white border border-slate-200 rounded-t-[20px] sm:rounded-[20px] shadow-[0_16px_48px_rgba(20,35,65,0.16)] flex flex-col overflow-hidden focus:outline-none"
+        className="relative z-10 w-full sm:max-w-lg max-h-[92dvh] bg-white border border-slate-200 rounded-t-[20px] sm:rounded-[20px] shadow-[0_16px_48px_rgba(20,35,65,0.16)] flex flex-col overflow-hidden focus:outline-none"
       >
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
@@ -774,7 +774,7 @@ export function VaultUnlockModal({
         aria-labelledby={titleId}
         aria-describedby={descId}
         tabIndex={-1}
-        className="relative z-10 w-full sm:max-w-md max-h-[92vh] bg-white border border-slate-200 rounded-t-[20px] sm:rounded-[20px] shadow-[0_16px_48px_rgba(20,35,65,0.16)] flex flex-col overflow-hidden focus:outline-none"
+        className="relative z-10 w-full sm:max-w-md max-h-[92dvh] bg-white border border-slate-200 rounded-t-[20px] sm:rounded-[20px] shadow-[0_16px_48px_rgba(20,35,65,0.16)] flex flex-col overflow-hidden focus:outline-none"
       >
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
@@ -938,6 +938,7 @@ export interface SensitivePreviewTarget {
   formId: string;
   submissionId: string;
   questionId: string;
+  fileIndex?: number;
   respondentName: string;
   file: UploadedFileAnswer;
 }
@@ -1021,6 +1022,7 @@ export function SensitiveFilePreviewModal({
     fetchDecryptedSensitiveFileBlob(target.formId, {
       submissionId: target.submissionId,
       questionId: target.questionId,
+      ...(typeof target.fileIndex === 'number' ? { fileIndex: target.fileIndex } : {}),
       mode: 'view',
     })
       .then((res) => {
@@ -1079,6 +1081,7 @@ export function SensitiveFilePreviewModal({
       const res = await fetchDecryptedSensitiveFileBlob(target.formId, {
         submissionId: target.submissionId,
         questionId: target.questionId,
+        ...(typeof target.fileIndex === 'number' ? { fileIndex: target.fileIndex } : {}),
         mode: 'download',
       });
       const url = URL.createObjectURL(res.blob);
@@ -1109,7 +1112,7 @@ export function SensitiveFilePreviewModal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative z-10 w-full sm:max-w-3xl max-h-[94vh] bg-white border border-slate-200 rounded-t-[20px] sm:rounded-[20px] shadow-[0_16px_48px_rgba(20,35,65,0.22)] flex flex-col overflow-hidden focus:outline-none"
+        className="relative z-10 w-full sm:max-w-3xl max-h-[94dvh] bg-white border border-slate-200 rounded-t-[20px] sm:rounded-[20px] shadow-[0_16px_48px_rgba(20,35,65,0.22)] flex flex-col overflow-hidden focus:outline-none"
       >
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-white shrink-0">

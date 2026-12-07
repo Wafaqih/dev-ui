@@ -3,13 +3,27 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, Layers, Loader2, Lock, Share2, Upload } from 'lucide-react';
 import { LinkifiedText } from '@/src/components/LinkifiedText';
 import { ContentBlockDisplay } from '@/src/components/ContentBlockDisplay';
+import {
+  CopySnippetDisplay,
+  FileAttachmentDisplay,
+  ImageContentDisplay,
+  LinkCardDisplay,
+  VideoEmbedDisplay,
+} from '@/src/components/ContentComponentsDisplay';
 import { ReadOnlyTextDisplay } from '@/src/components/ReadOnlyTextDisplay';
+import {
+  PageStepNavigator,
+  type PageStepMeta,
+} from '@/src/components/PageBreakComponents';
+import { SectionGroupDisplay } from '@/src/components/SectionComponents';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
 import {
   subscribeForm,
   subscribeFormQuestions,
 } from '@/src/services/formBuilderService';
+import { formatCurrencyIDR, parseNumericValue } from '@/src/utils/formFieldUtils';
+import { groupItemsByPage, groupItemsBySection } from '@/src/utils/sectionGrouping';
 import type {
   FormQuestion,
   FormSummary,
@@ -34,6 +48,7 @@ export function FormPreviewPage() {
   const [previewAnswers, setPreviewAnswers] = useState<Record<string, string | string[]>>({});
   const [previewOtherChoices, setPreviewOtherChoices] = useState<Record<string, string>>({});
   const [previewOtherTeams, setPreviewOtherTeams] = useState<Record<string, string>>({});
+  const [currentPageIndex, setCurrentPageIndex] = useState(0);
 
   const profileUid = profile?.uid ?? null;
 
@@ -187,8 +202,9 @@ export function FormPreviewPage() {
             Formulir ini belum memiliki pertanyaan.
           </div>
         ) : (
-          questions.map((q) =>
-            q.type === 'read_only_text' ? (
+          (() => {
+            const renderPreviewItem = (q: FormQuestion) =>
+              q.type === 'read_only_text' ? (
               <ReadOnlyTextDisplay
                 key={q.id}
                 title={q.title}
@@ -200,6 +216,36 @@ export function FormPreviewPage() {
                 key={q.id}
                 title={q.title}
                 settings={q.contentBlockSettings}
+              />
+            ) : q.type === 'image' ? (
+              <ImageContentDisplay
+                key={q.id}
+                title={q.title}
+                settings={q.imageSettings}
+              />
+            ) : q.type === 'copy_snippet' ? (
+              <CopySnippetDisplay
+                key={q.id}
+                title={q.title}
+                settings={q.copySnippetSettings}
+              />
+            ) : q.type === 'file_attachment' ? (
+              <FileAttachmentDisplay
+                key={q.id}
+                title={q.title}
+                settings={q.fileAttachmentSettings}
+              />
+            ) : q.type === 'video_embed' ? (
+              <VideoEmbedDisplay
+                key={q.id}
+                title={q.title}
+                settings={q.videoEmbedSettings}
+              />
+            ) : q.type === 'link_card' ? (
+              <LinkCardDisplay
+                key={q.id}
+                title={q.title}
+                settings={q.linkCardSettings}
               />
             ) : q.type === 'separator' ? (
               <div key={q.id} className="py-1">
@@ -254,8 +300,182 @@ export function FormPreviewPage() {
                 />
               )}
 
-              {q.type === 'choice' && q.choiceSettings && (() => {
-                const isMultiple = q.choiceSettings.allowMultiple;
+              {q.type === 'number' && (() => {
+                const isCurrency = q.numberSettings?.mode === 'currency';
+                const rawVal =
+                  typeof previewAnswers[q.id] === 'string'
+                    ? (previewAnswers[q.id] as string)
+                    : '';
+                const parsed = parseNumericValue(rawVal);
+                return (
+                  <div className="space-y-1">
+                    <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand-600">
+                      {isCurrency && (
+                        <span className="px-3 py-2 text-xs font-mono font-semibold text-slate-600 bg-slate-50 border-r border-slate-200">
+                          Rp
+                        </span>
+                      )}
+                      <input
+                        type="number"
+                        step={q.numberSettings?.allowDecimal ? 'any' : '1'}
+                        value={rawVal}
+                        onChange={(e) =>
+                          setPreviewAnswers({ ...previewAnswers, [q.id]: e.target.value })
+                        }
+                        placeholder={isCurrency ? '0' : 'Masukkan angka'}
+                        className="w-full px-3.5 py-2 text-sm text-slate-900 bg-transparent focus:outline-none font-mono tabular-nums"
+                      />
+                      {!isCurrency && q.numberSettings?.unit && (
+                        <span className="px-3 py-2 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200">
+                          {q.numberSettings.unit}
+                        </span>
+                      )}
+                    </div>
+                    {isCurrency && parsed !== null && (
+                      <p className="text-xs text-slate-500 font-mono tabular-nums">
+                        {formatCurrencyIDR(parsed)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {q.type === 'date' && (
+                <input
+                  type={q.dateSettings?.includeTime ? 'datetime-local' : 'date'}
+                  value={
+                    typeof previewAnswers[q.id] === 'string'
+                      ? (previewAnswers[q.id] as string)
+                      : ''
+                  }
+                  onChange={(e) =>
+                    setPreviewAnswers({ ...previewAnswers, [q.id]: e.target.value })
+                  }
+                  className="w-full sm:w-auto min-w-[220px] px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 font-mono tabular-nums"
+                />
+              )}
+
+              {q.type === 'dropdown' && q.choiceSettings && (
+                <div className="space-y-2">
+                  <select
+                    value={
+                      typeof previewAnswers[q.id] === 'string'
+                        ? (previewAnswers[q.id] as string)
+                        : ''
+                    }
+                    onChange={(e) =>
+                      setPreviewAnswers({ ...previewAnswers, [q.id]: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600"
+                  >
+                    <option value="">-- Pilih jawaban --</option>
+                    {q.choiceSettings.options.map((opt, idx) => (
+                      <option key={idx} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                    {q.choiceSettings.allowOther !== false && (
+                      <option value="__other__">Lainnya</option>
+                    )}
+                  </select>
+                  {q.choiceSettings.allowOther !== false &&
+                    previewAnswers[q.id] === '__other__' && (
+                      <input
+                        type="text"
+                        maxLength={150}
+                        value={previewOtherChoices[q.id] ?? ''}
+                        onChange={(e) =>
+                          setPreviewOtherChoices({
+                            ...previewOtherChoices,
+                            [q.id]: e.target.value,
+                          })
+                        }
+                        placeholder="Masukkan pilihan lainnya..."
+                        className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600"
+                      />
+                    )}
+                </div>
+              )}
+
+              {q.type === 'metrics_row' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                  {(q.metricsSettings?.fields ?? []).map((field) => (
+                    <div key={field.id} className="space-y-1">
+                      <label className="block text-xs font-medium text-slate-700">
+                        {field.label}
+                        {field.required && <span className="text-red-600 ml-0.5">*</span>}
+                      </label>
+                      <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
+                        {field.type === 'currency' && (
+                          <span className="px-2.5 py-1.5 text-xs font-mono font-semibold text-slate-600 bg-slate-50 border-r border-slate-200">
+                            Rp
+                          </span>
+                        )}
+                        <input
+                          type={field.type === 'text' ? 'text' : 'number'}
+                          placeholder={field.type === 'text' ? 'Isi nilai' : '0'}
+                          className="w-full px-3 py-1.5 text-sm text-slate-900 bg-transparent focus:outline-none font-mono tabular-nums"
+                        />
+                        {field.type !== 'currency' && field.unit && (
+                          <span className="px-2.5 py-1.5 text-[11px] text-slate-500 bg-slate-50 border-l border-slate-200">
+                            {field.unit}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {q.type === 'consent' && (
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+                  {q.consentSettings?.statement && (
+                    <p className="text-sm text-slate-700 whitespace-pre-line">
+                      {q.consentSettings.statement}
+                    </p>
+                  )}
+                  <label className="flex items-start gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={previewAnswers[q.id] === 'agreed'}
+                      onChange={(e) =>
+                        setPreviewAnswers({
+                          ...previewAnswers,
+                          [q.id]: e.target.checked ? 'agreed' : '',
+                        })
+                      }
+                      className="mt-0.5 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
+                    />
+                    <span>
+                      {q.consentSettings?.checkboxLabel || 'Saya menyetujui pernyataan di atas'}
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {q.type === 'whatsapp' && (
+                <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand-600">
+                  <span className="px-3 py-2 text-xs font-mono font-semibold text-slate-600 bg-slate-50 border-r border-slate-200">
+                    {q.whatsappSettings?.defaultCountryCode || '+62'}
+                  </span>
+                  <input
+                    type="tel"
+                    value={
+                      typeof previewAnswers[q.id] === 'string'
+                        ? (previewAnswers[q.id] as string)
+                        : ''
+                    }
+                    onChange={(e) =>
+                      setPreviewAnswers({ ...previewAnswers, [q.id]: e.target.value })
+                    }
+                    placeholder="081234567890"
+                    className="w-full px-3.5 py-2 text-sm text-slate-900 bg-transparent focus:outline-none font-mono tabular-nums"
+                  />
+                </div>
+              )}
+
+              {(q.type === 'choice' || q.type === 'checkbox') && q.choiceSettings && (() => {
+                const isMultiple = q.type === 'checkbox' || q.choiceSettings.allowMultiple;
                 const allowOther = q.choiceSettings.allowOther !== false;
                 const otherSelected = isMultiple
                   ? Array.isArray(previewAnswers[q.id]) &&
@@ -443,6 +663,9 @@ export function FormPreviewPage() {
                           .map((t) => UPLOAD_CATEGORY_LABELS[t])
                           .join(', ')}{' '}
                         · Maksimal {q.uploadSettings.maxSizeMB} MB
+                        {q.uploadSettings.allowMultiple
+                          ? ` · Hingga ${q.uploadSettings.maxFiles ?? 5} file`
+                          : ''}
                       </span>
                     </div>
                     <span className="text-xs text-slate-400 shrink-0">
@@ -458,11 +681,73 @@ export function FormPreviewPage() {
                 </div>
               )}
             </div>
-            ),
-          )
+            );
+
+            const pages = groupItemsByPage(questions, 'preview');
+            const safePageIndex = Math.min(currentPageIndex, Math.max(0, pages.length - 1));
+            const activePage = pages[safePageIndex] ?? pages[0];
+            const hasStageBreak = pages.some(
+              (p) => p.breakItem?.pageBreakSettings?.mode === 'stage',
+            );
+            const pageMetas: PageStepMeta[] = pages.map((p, idx) => ({
+              pageIndex: idx,
+              title:
+                p.breakItem?.title?.trim() ||
+                (hasStageBreak ? `Tahap ${idx + 1}` : `Halaman ${idx + 1}`),
+              description: p.breakItem?.description ?? '',
+              mode: p.breakItem?.pageBreakSettings?.mode ?? 'pagination',
+              gateCondition: p.breakItem?.pageBreakSettings?.gateCondition,
+            }));
+
+            const { leadingItems, sections } = groupItemsBySection(
+              activePage.items,
+              `preview-p${safePageIndex}`,
+            );
+
+            return (
+              <>
+                {pages.length > 1 && (
+                  <PageStepNavigator
+                    pages={pageMetas}
+                    currentPageIndex={safePageIndex}
+                    allowStepClick
+                    onSelectPage={(idx) => {
+                      setCurrentPageIndex(idx);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                  />
+                )}
+                {activePage.items.length === 0 ? (
+                  <div className="bg-white border border-dashed border-slate-200 rounded-xl p-6 text-xs text-slate-500 text-center">
+                    Belum ada komponen pada halaman ini.
+                  </div>
+                ) : (
+                  <>
+                    {leadingItems.map((q) => renderPreviewItem(q))}
+                    {sections.map((group) => (
+                      <SectionGroupDisplay
+                        key={group.sectionKey}
+                        title={group.section.title}
+                        description={group.section.description}
+                        settings={group.section.sectionSettings}
+                        itemCount={group.items.length}
+                        requiredCount={group.items.filter((item) => item.required).length}
+                      >
+                        {group.items.map((item) => renderPreviewItem(item))}
+                      </SectionGroupDisplay>
+                    ))}
+                  </>
+                )}
+              </>
+            );
+          })()
         )}
 
-        {form.takeItemListId && (
+        {form.takeItemListId && (() => {
+          const totalPages = groupItemsByPage(questions, 'preview').length;
+          const safeIdx = Math.min(currentPageIndex, Math.max(0, totalPages - 1));
+          return safeIdx === totalPages - 1;
+        })() && (
           <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-1.5 text-xs font-medium text-brand-600">
@@ -480,15 +765,55 @@ export function FormPreviewPage() {
         )}
       </div>
 
-      <div className="flex justify-end">
-        <button
-          type="button"
-          disabled
-          className="px-5 py-2.5 text-sm font-medium text-white bg-brand-600 opacity-50 rounded-lg cursor-not-allowed"
-        >
-          Kirim Formulir (Mode Preview)
-        </button>
-      </div>
+      {(() => {
+        const previewPages = groupItemsByPage(questions, 'preview');
+        const safeIdx = Math.min(currentPageIndex, Math.max(0, previewPages.length - 1));
+        const isFirst = safeIdx === 0;
+        const isLast = safeIdx >= previewPages.length - 1;
+        const nextLabel =
+          previewPages[safeIdx]?.breakItem?.pageBreakSettings?.nextButtonLabel?.trim() ||
+          'Berikutnya';
+
+        return (
+          <div className="flex items-center justify-between gap-3">
+            {!isFirst ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentPageIndex(Math.max(0, safeIdx - 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+              >
+                Sebelumnya
+              </button>
+            ) : (
+              <div />
+            )}
+
+            {!isLast ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentPageIndex(Math.min(previewPages.length - 1, safeIdx + 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-5 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer"
+              >
+                {nextLabel}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="px-5 py-2.5 text-sm font-medium text-white bg-brand-600 opacity-50 rounded-lg cursor-not-allowed"
+              >
+                Kirim Formulir (Mode Preview)
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

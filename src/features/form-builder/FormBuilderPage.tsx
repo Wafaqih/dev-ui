@@ -22,6 +22,7 @@ import {
   Target,
   Users,
   X,
+  FileEdit,
   Image as ImageIcon,
 } from 'lucide-react';
 import { QuotaSettingsModal } from '@/src/components/QuotaSettingsModal';
@@ -36,8 +37,7 @@ import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
 import { compressImageFileToDataUrl } from '@/src/utils/imageCompression';
 import {
-  COMPONENT_CATEGORIES,
-  ComponentPickerModal,
+  ComponentCategoryDock,
   type ComponentCategory,
 } from '@/src/features/form-builder/ComponentPickerModal';
 import { QuestionEditorCard } from '@/src/features/form-builder/QuestionEditorCard';
@@ -60,6 +60,7 @@ import {
   subscribeForm,
   subscribeFormQuestions,
   updateFormApprovement,
+  updateFormEditAnswers,
   updateFormMetadata,
   updateFormPerUserResponseLimit,
   updateFormResponseLimit,
@@ -136,8 +137,19 @@ export function FormBuilderPage() {
   const [perUserResponseLimitInput, setPerUserResponseLimitInput] =
     useState('5');
   const [activeSettingModal, setActiveSettingModal] = useState<
-    'quota' | 'item' | 'schedule' | 'approvement' | 'target' | 'vault' | null
+    | 'quota'
+    | 'item'
+    | 'schedule'
+    | 'approvement'
+    | 'target'
+    | 'vault'
+    | 'edit-answers'
+    | null
   >(null);
+  const [allowEditAnswersDraft, setAllowEditAnswersDraft] = useState(false);
+  const [savingEditAnswers, setSavingEditAnswers] = useState(false);
+  const [editAnswersError, setEditAnswersError] = useState<string | null>(null);
+  const [confirmEditAnswersSave, setConfirmEditAnswersSave] = useState(false);
   const [scheduleOpenInput, setScheduleOpenInput] = useState('');
   const [scheduleCloseInput, setScheduleCloseInput] = useState('');
   const [scheduleError, setScheduleError] = useState<string | null>(null);
@@ -1156,6 +1168,33 @@ export function FormBuilderPage() {
     }
   };
 
+  const handleOpenEditAnswersModal = () => {
+    setAllowEditAnswersDraft(Boolean(form?.allowEditAnswers));
+    setEditAnswersError(null);
+    setConfirmEditAnswersSave(false);
+    setActiveSettingModal('edit-answers');
+  };
+
+  const handleSaveEditAnswers = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formId || isClosed || savingEditAnswers) return;
+    if (!confirmEditAnswersSave) {
+      setConfirmEditAnswersSave(true);
+      return;
+    }
+    setSavingEditAnswers(true);
+    setEditAnswersError(null);
+    try {
+      await updateFormEditAnswers(formId, allowEditAnswersDraft);
+      setActiveSettingModal(null);
+      setConfirmEditAnswersSave(false);
+    } catch (err: any) {
+      setEditAnswersError(err?.message || 'Gagal menyimpan pengaturan edit jawaban.');
+    } finally {
+      setSavingEditAnswers(false);
+    }
+  };
+
   const handleOpenTargetModal = () => {
     const enabled = Boolean(form?.submissionTargetEnabled);
     setTargetEnabledDraft(enabled);
@@ -1272,45 +1311,98 @@ export function FormBuilderPage() {
 
   if (!profile) {
     return (
-      <div className="max-w-md mx-auto py-8">
-        <AuthFormCard reason="Masuk ke Forbuz untuk mengedit formulir." />
+      <div className="-mx-4 sm:-mx-8 -my-8 px-4 sm:px-8 py-10 min-h-[calc(100vh-3.5rem)] md:min-h-screen fb-finance-canvas relative overflow-x-clip flex items-center justify-center">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1200 220"
+          preserveAspectRatio="none"
+          className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+        >
+          <path
+            fill="currentColor"
+            d="M0,120 C240,190 480,70 760,125 C960,165 1090,115 1200,85 L1200,220 L0,220 Z"
+          />
+        </svg>
+        <div className="w-full max-w-md relative z-10 fb-panel-enter">
+          <AuthFormCard reason="Masuk ke Forbuz untuk mengedit formulir." />
+        </div>
       </div>
     );
   }
 
   if (!formLoaded || !questionsLoaded) {
     return (
-      <div className="py-16 flex flex-col items-center justify-center gap-3">
-        <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
-        <p className="text-sm text-slate-600">Memuat editor formulir...</p>
+      <div className="-mx-4 sm:-mx-8 -my-8 px-4 sm:px-8 py-10 min-h-[calc(100vh-3.5rem)] md:min-h-screen fb-finance-canvas relative overflow-x-clip flex items-center justify-center">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1200 220"
+          preserveAspectRatio="none"
+          className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+        >
+          <path
+            fill="currentColor"
+            d="M0,120 C240,190 480,70 760,125 C960,165 1090,115 1200,85 L1200,220 L0,220 Z"
+          />
+        </svg>
+        <div className="relative z-10 py-16 flex flex-col items-center justify-center gap-3 fb-panel-enter">
+          <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
+          <p className="text-sm text-slate-600">Memuat editor formulir...</p>
+        </div>
       </div>
     );
   }
 
   if (!form || !isOwner) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center max-w-md mx-auto">
-        <p className="text-base font-semibold text-slate-900">
-          Formulir tidak ditemukan
-        </p>
-        <p className="mt-1 text-sm text-slate-600 mb-5">
-          Formulir mungkin telah dihapus atau Anda tidak memiliki izin mengeditnya.
-        </p>
-        <button
-          type="button"
-          onClick={() => navigate('/forms')}
-          className="px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg cursor-pointer"
+      <div className="-mx-4 sm:-mx-8 -my-8 px-4 sm:px-8 py-10 min-h-[calc(100vh-3.5rem)] md:min-h-screen fb-finance-canvas relative overflow-x-clip flex items-center justify-center">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1200 220"
+          preserveAspectRatio="none"
+          className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
         >
-          Kembali ke Formulir Saya
-        </button>
+          <path
+            fill="currentColor"
+            d="M0,120 C240,190 480,70 760,125 C960,165 1090,115 1200,85 L1200,220 L0,220 Z"
+          />
+        </svg>
+        <div className="relative z-10 fb-finance-surface border border-slate-200/80 rounded-3xl p-8 text-center max-w-md w-full fb-panel-enter">
+          <p className="text-base font-semibold text-slate-900">
+            Formulir tidak ditemukan
+          </p>
+          <p className="mt-1 text-sm text-slate-600 mb-5">
+            Formulir mungkin telah dihapus atau Anda tidak memiliki izin mengeditnya.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/forms')}
+            className="inline-flex items-center justify-center min-h-10 px-5 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
+          >
+            Kembali ke Formulir Saya
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 max-w-3xl mx-auto">
+    <>
+    <div className="-mx-4 sm:-mx-8 -my-8 px-4 sm:px-8 py-7 sm:py-9 min-h-[calc(100vh-3.5rem)] md:min-h-screen fb-finance-canvas relative overflow-x-clip">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1200 220"
+        preserveAspectRatio="none"
+        className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+      >
+        <path
+          fill="currentColor"
+          d="M0,120 C240,190 480,70 760,125 C960,165 1090,115 1200,85 L1200,220 L0,220 Z"
+        />
+      </svg>
+
+      <div className="max-w-3xl mx-auto relative z-10 space-y-6 fb-panel-enter">
       {/* Top Action Bar */}
-      <div className="flex flex-col gap-3.5 pb-5 border-b border-slate-200">
+      <div className="flex flex-col gap-3.5 pb-5 border-b border-slate-200/80">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
           <Link
             to="/forms"
@@ -1352,7 +1444,7 @@ export function FormBuilderPage() {
             type="button"
             disabled={actionBusy}
             onClick={() => void handleOpenPreview()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5" />
             Preview
@@ -1360,7 +1452,7 @@ export function FormBuilderPage() {
 
           <Link
             to={`/forms/${form.id}/sheet`}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors whitespace-nowrap"
           >
             <Table2 className="w-3.5 h-3.5" />
             Live Sheet
@@ -1370,7 +1462,7 @@ export function FormBuilderPage() {
             type="button"
             disabled={actionBusy}
             onClick={() => void handleOpenBrief()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-full transition-colors cursor-pointer whitespace-nowrap"
           >
             <ScrollText className="w-3.5 h-3.5" />
             Brief
@@ -1380,7 +1472,7 @@ export function FormBuilderPage() {
             type="button"
             disabled={actionBusy}
             onClick={() => void handleCreateBatch()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-full transition-colors cursor-pointer whitespace-nowrap"
           >
             <CopyPlus className="w-3.5 h-3.5" />
             Buat Sheet
@@ -1391,7 +1483,7 @@ export function FormBuilderPage() {
               {!isArchived && (
                 <Link
                   to={`/f/${form.id}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-brand-700 bg-brand-50 border border-brand-200 hover:bg-brand-100 rounded-lg transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-3.5 py-1.5 text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-200 hover:bg-brand-100 rounded-full transition-colors whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Buka Formulir
@@ -1400,7 +1492,7 @@ export function FormBuilderPage() {
               <button
                 type="button"
                 onClick={() => void handleCopyLink()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
               >
                 {copiedLink ? (
                   <>
@@ -1422,7 +1514,7 @@ export function FormBuilderPage() {
               type="button"
               disabled={actionBusy}
               onClick={() => void handlePublish()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-4 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
             >
               <Send className="w-3.5 h-3.5" />
               Publikasikan
@@ -1434,7 +1526,7 @@ export function FormBuilderPage() {
               type="button"
               disabled={actionBusy}
               onClick={() => setConfirmClose(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-3.5 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-full transition-colors cursor-pointer whitespace-nowrap"
             >
               <Lock className="w-3.5 h-3.5" />
               Tutup Formulir
@@ -1446,7 +1538,7 @@ export function FormBuilderPage() {
               type="button"
               disabled={actionBusy}
               onClick={() => void handleReopenForm()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-3.5 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-60 rounded-full transition-colors cursor-pointer whitespace-nowrap"
             >
               <LockOpen className="w-3.5 h-3.5" />
               Buka Kembali
@@ -1456,7 +1548,7 @@ export function FormBuilderPage() {
       </div>
 
       {confirmClose && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <p className="text-sm text-amber-900">
             Menutup formulir akan menghentikan pengiriman baru sementara hingga Anda membukanya kembali.
           </p>
@@ -1464,7 +1556,7 @@ export function FormBuilderPage() {
             <button
               type="button"
               onClick={() => setConfirmClose(false)}
-              className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg cursor-pointer"
+              className="min-h-9 px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full cursor-pointer"
             >
               Batal
             </button>
@@ -1472,7 +1564,7 @@ export function FormBuilderPage() {
               type="button"
               disabled={actionBusy}
               onClick={() => void handleCloseForm()}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-amber-700 hover:bg-amber-800 rounded-lg cursor-pointer"
+              className="min-h-9 px-4 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-full cursor-pointer"
             >
               Ya, Tutup Formulir
             </button>
@@ -1481,7 +1573,7 @@ export function FormBuilderPage() {
       )}
 
       {isArchived ? (
-        <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-700">
+        <div className="bg-slate-100/90 border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-700">
           <span>
             Formulir ini sedang berada di <strong>Arsip</strong> dan bersifat hanya-baca.
           </span>
@@ -1489,14 +1581,14 @@ export function FormBuilderPage() {
             type="button"
             disabled={actionBusy}
             onClick={() => void handleRestoreArchivedForm()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-lg transition-colors cursor-pointer self-start sm:self-auto whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 min-h-9 px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-full transition-colors cursor-pointer self-start sm:self-auto whitespace-nowrap"
           >
             <ArchiveRestore className="w-3.5 h-3.5" />
             Pulihkan
           </button>
         </div>
       ) : isClosed ? (
-        <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 text-sm text-slate-700">
+        <div className="bg-slate-100/90 border border-slate-200/80 rounded-2xl p-4 sm:p-5 text-sm text-slate-700">
           Formulir ini berstatus <strong>Closed</strong> dan sementara tidak menerima jawaban.
         </div>
       ) : null}
@@ -1504,14 +1596,14 @@ export function FormBuilderPage() {
       {actionError && (
         <div
           role="alert"
-          className="p-3.5 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl"
+          className="p-3.5 sm:p-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-2xl"
         >
           {actionError}
         </div>
       )}
 
       {/* Form Title & Description */}
-      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+      <section className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-100">
           {(() => {
             const hasLimit =
@@ -1549,8 +1641,8 @@ export function FormBuilderPage() {
                   }
                   className={
                     hasAnyQuota
-                      ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer'
-                      : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                      ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors cursor-pointer'
+                      : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer'
                   }
                 >
                   <Users
@@ -1580,8 +1672,8 @@ export function FormBuilderPage() {
                   }
                   className={
                     hasItem
-                      ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer max-w-[200px]'
-                      : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                      ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors cursor-pointer max-w-[200px]'
+                      : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer'
                   }
                 >
                   <Layers
@@ -1603,8 +1695,8 @@ export function FormBuilderPage() {
                   title={hasSchedule ? `Jadwal: ${scheduleChip}` : 'Jadwal pengisian'}
                   className={
                     hasSchedule
-                      ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer max-w-[280px]'
-                      : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                      ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors cursor-pointer max-w-[280px]'
+                      : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer'
                   }
                 >
                   <Calendar
@@ -1637,8 +1729,8 @@ export function FormBuilderPage() {
                       }
                       className={
                         hasApprovement
-                          ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer max-w-[240px]'
-                          : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                          ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors cursor-pointer max-w-[240px]'
+                          : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer'
                       }
                     >
                       <ClipboardCheck
@@ -1670,8 +1762,8 @@ export function FormBuilderPage() {
                       }
                       className={
                         hasTarget
-                          ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer'
-                          : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                          ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors cursor-pointer'
+                          : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer'
                       }
                     >
                       <Target
@@ -1683,6 +1775,32 @@ export function FormBuilderPage() {
                         <span className="whitespace-nowrap">
                           {hasDeadline ? 'Target · Deadline Aktif' : 'Target · Tanpa Deadline'}
                         </span>
+                      )}
+                    </button>
+                  );
+                })()}
+
+                {(() => {
+                  const hasEditAnswers = Boolean(form.allowEditAnswers);
+                  return (
+                    <button
+                      type="button"
+                      onClick={handleOpenEditAnswersModal}
+                      aria-label="Edit Jawaban"
+                      title={hasEditAnswers ? 'Edit Jawaban: Diizinkan' : 'Edit Jawaban'}
+                      className={
+                        hasEditAnswers
+                          ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors cursor-pointer'
+                          : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer'
+                      }
+                    >
+                      <FileEdit
+                        className={`w-4 h-4 shrink-0 ${
+                          hasEditAnswers ? 'text-brand-600' : ''
+                        }`}
+                      />
+                      {hasEditAnswers && (
+                        <span className="whitespace-nowrap">Edit Jawaban</span>
                       )}
                     </button>
                   );
@@ -1708,10 +1826,10 @@ export function FormBuilderPage() {
                       }
                       className={
                         needsVaultSetup
-                          ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors cursor-pointer'
+                          ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition-colors cursor-pointer'
                           : hasVaultPassword
-                            ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer'
-                            : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer'
+                            ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors cursor-pointer'
+                            : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer'
                       }
                     >
                       <ShieldCheck
@@ -1737,7 +1855,7 @@ export function FormBuilderPage() {
                   onClick={() => setShowBannerPlaceholder((prev) => !prev)}
                   aria-label="Aktifkan atau Sembunyikan Banner Formulir"
                   title={showBannerPlaceholder ? 'Sembunyikan Banner' : 'Tambahkan Banner'}
-                  className={`inline-flex items-center justify-center p-2 rounded-lg border transition-colors cursor-pointer ${
+                  className={`inline-flex items-center justify-center p-2 rounded-xl border transition-colors cursor-pointer ${
                     showBannerPlaceholder || bannerUrl
                       ? 'bg-brand-50 text-brand-700 border-brand-200 hover:bg-brand-100'
                       : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100 hover:text-slate-700'
@@ -1781,7 +1899,7 @@ export function FormBuilderPage() {
               className="hidden"
             />
             {bannerUrl ? (
-              <div className="relative group rounded-xl overflow-hidden border border-slate-200 bg-slate-100 h-40 sm:h-48">
+              <div className="relative group rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-100 h-40 sm:h-48">
                 <img
                   src={bannerUrl}
                   alt="Form Banner"
@@ -1792,7 +1910,7 @@ export function FormBuilderPage() {
                     <button
                       type="button"
                       onClick={() => bannerFileInputRef.current?.click()}
-                      className="px-3 py-1.5 text-xs font-medium text-white bg-white/25 hover:bg-white/40 backdrop-blur-md rounded-lg transition-colors cursor-pointer"
+                      className="px-3.5 py-1.5 text-xs font-semibold text-white bg-white/25 hover:bg-white/40 backdrop-blur-md rounded-full transition-colors cursor-pointer"
                     >
                       Ubah Banner
                     </button>
@@ -1816,7 +1934,7 @@ export function FormBuilderPage() {
                           setActionBusy(false);
                         }
                       }}
-                      className="px-3 py-1.5 text-xs font-medium text-white bg-red-600/80 hover:bg-red-600 rounded-lg transition-colors cursor-pointer"
+                      className="px-3.5 py-1.5 text-xs font-semibold text-white bg-red-600/80 hover:bg-red-600 rounded-full transition-colors cursor-pointer"
                     >
                       Hapus
                     </button>
@@ -1825,12 +1943,12 @@ export function FormBuilderPage() {
               </div>
             ) : (
               !isClosed && (
-                <div className="relative border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-xl bg-slate-50 hover:bg-brand-50/30 transition-colors p-6 text-center">
+                <div className="relative border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-2xl bg-slate-50/70 hover:bg-brand-50/30 transition-colors p-6 text-center">
                   <button
                     type="button"
                     onClick={() => setShowBannerPlaceholder(false)}
                     aria-label="Tutup Banner"
-                    className="absolute top-2 right-2 p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                    className="absolute top-2.5 right-2.5 p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1867,7 +1985,7 @@ export function FormBuilderPage() {
             value={title}
             onChange={(e) => handleTitleChange(e.target.value)}
             placeholder="Masukkan judul formulir"
-            className="w-full text-xl font-bold text-slate-900 bg-transparent border-b border-slate-200 pb-2 focus:outline-none focus:border-brand-600 disabled:opacity-70"
+            className="w-full text-xl sm:text-2xl font-bold tracking-tight text-slate-900 bg-transparent border-b border-slate-200 pb-2 focus:outline-none focus:border-brand-600 disabled:opacity-70"
           />
         </div>
 
@@ -1899,9 +2017,30 @@ export function FormBuilderPage() {
 
       {/* Questions List */}
       <section className="space-y-4">
+        {questions.some((q) => q.type === 'page_break') && (() => {
+          const breakQuestions = questions.filter((q) => q.type === 'page_break');
+          const stageCount = breakQuestions.filter(
+            (q) => q.pageBreakSettings?.mode === 'stage',
+          ).length;
+          const totalPages = breakQuestions.length + 1;
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500">
+              <span>
+                <strong className="font-semibold text-slate-700">
+                  {stageCount > 0 ? 'Tahap 1 (Awal Formulir)' : 'Halaman 1 (Awal Formulir)'}
+                </strong>
+                {' · '}
+                <span>Komponen sebelum Page Break pertama</span>
+              </span>
+              <span className="font-mono tabular-nums text-slate-500">
+                {totalPages} halaman{stageCount > 0 ? ` · ${stageCount + 1} tahap` : ''}
+              </span>
+            </div>
+          );
+        })()}
         {questions.length === 0 ? (
-          <div className="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center">
-            <p className="text-sm font-medium text-slate-900">
+          <div className="fb-finance-surface border border-dashed border-slate-300 rounded-3xl p-8 text-center">
+            <p className="text-sm font-semibold text-slate-900">
               Belum ada komponen pertanyaan
             </p>
             <p className="mt-1 text-sm text-slate-500">
@@ -1913,6 +2052,7 @@ export function FormBuilderPage() {
             <QuestionEditorCard
               key={question.id}
               question={question}
+              formId={form.id}
               disabled={isClosed}
               ownerTeam={
                 profile ? { uid: profile.uid, name: profile.name } : undefined
@@ -1932,41 +2072,23 @@ export function FormBuilderPage() {
           ))
         )}
       </section>
+      </div>
 
-      {/* Sticky Bottom Component Category Toolbar */}
+      {/* Sticky Bottom Component Category Toolbar + Floating Picker */}
       {!isClosed && (
-        <section
-          aria-label="Tambah komponen formulir"
-          className="sticky bottom-4 z-30 flex justify-center pointer-events-none"
-        >
-          <div
-            role="toolbar"
-            aria-label="Kategori komponen formulir"
-            className="pointer-events-auto max-w-full overflow-x-auto bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg shadow-slate-900/10 rounded-2xl p-1.5 flex items-center gap-1"
-          >
-            {COMPONENT_CATEGORIES.map((category) => {
-              const Icon = category.icon;
-              const isActive = activeComponentModal === category.id;
-              return (
-                <button
-                  key={category.id}
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => setActiveComponentModal(category.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-medium rounded-xl transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
-                    isActive
-                      ? 'bg-brand-600 text-white shadow-xs'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{category.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        <div className="max-w-3xl mx-auto relative z-30 mt-6">
+          <ComponentCategoryDock
+            activeCategory={activeComponentModal}
+            disabled={isClosed}
+            busy={actionBusy}
+            sectionAriaLabel="Tambah komponen formulir"
+            toolbarAriaLabel="Kategori komponen formulir"
+            onChangeCategory={setActiveComponentModal}
+            onConfirmAdd={handleAddQuestion}
+          />
+        </div>
       )}
+    </div>
 
       {/* Form Settings Modals (Quota, Item) */}
       {activeSettingModal === 'quota' && (
@@ -2005,20 +2127,20 @@ export function FormBuilderPage() {
       )}
 
       {activeSettingModal === 'item' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
           <div
             className="fixed inset-0"
             onClick={() => setActiveSettingModal(null)}
             aria-hidden="true"
           />
-          <div className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4">
+          <div className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Item</h2>
               <button
                 type="button"
                 onClick={() => setActiveSettingModal(null)}
                 aria-label="Tutup pengaturan item"
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                className="min-w-9 min-h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2037,7 +2159,7 @@ export function FormBuilderPage() {
                     listTitle: matched?.title ?? null,
                   });
                 }}
-                className="w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-brand-600 cursor-pointer disabled:opacity-70"
+                className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-brand-600 cursor-pointer disabled:opacity-70"
               >
                 <option value="">Tidak menggunakan Item</option>
                 {takeItemLists.map((list) => (
@@ -2052,7 +2174,7 @@ export function FormBuilderPage() {
                   type="button"
                   disabled={actionBusy}
                   onClick={() => void handleCreateAndLinkTakeItem()}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-10 px-4 py-2 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-full transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Buat Item Baru
@@ -2075,7 +2197,7 @@ export function FormBuilderPage() {
               <button
                 type="button"
                 onClick={() => setActiveSettingModal(null)}
-                className="px-4 py-2 text-sm font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+                className="min-h-10 px-5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-full hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 Tutup
               </button>
@@ -2085,7 +2207,7 @@ export function FormBuilderPage() {
       )}
 
       {activeSettingModal === 'schedule' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
           <div
             className="fixed inset-0"
             onClick={() => setActiveSettingModal(null)}
@@ -2093,7 +2215,7 @@ export function FormBuilderPage() {
           />
           <form
             onSubmit={(e) => void handleSaveSchedule(e)}
-            className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4"
+            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Jadwal Pengisian</h2>
@@ -2101,7 +2223,7 @@ export function FormBuilderPage() {
                 type="button"
                 onClick={() => setActiveSettingModal(null)}
                 aria-label="Tutup jadwal pengisian"
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                className="min-w-9 min-h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2124,7 +2246,7 @@ export function FormBuilderPage() {
                     setScheduleOpenInput(e.target.value);
                     setScheduleError(null);
                   }}
-                  className="w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 disabled:opacity-70"
+                  className="w-full px-3.5 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 disabled:opacity-70"
                 />
               </div>
 
@@ -2144,7 +2266,7 @@ export function FormBuilderPage() {
                     setScheduleCloseInput(e.target.value);
                     setScheduleError(null);
                   }}
-                  className="w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 disabled:opacity-70"
+                  className="w-full px-3.5 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 disabled:opacity-70"
                 />
               </div>
 
@@ -2161,7 +2283,7 @@ export function FormBuilderPage() {
                   type="button"
                   disabled={savingSchedule}
                   onClick={() => void handleClearSchedule()}
-                  className="px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                  className="min-h-9 px-3.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-full transition-colors cursor-pointer"
                 >
                   Hapus Jadwal
                 </button>
@@ -2173,7 +2295,7 @@ export function FormBuilderPage() {
                 <button
                   type="button"
                   onClick={() => setActiveSettingModal(null)}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                  className="min-h-10 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
@@ -2181,7 +2303,7 @@ export function FormBuilderPage() {
                   <button
                     type="submit"
                     disabled={savingSchedule}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-10 px-5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
                   >
                     {savingSchedule && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>Simpan</span>
@@ -2194,7 +2316,7 @@ export function FormBuilderPage() {
       )}
 
       {activeSettingModal === 'approvement' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
           <div
             className="fixed inset-0"
             onClick={() => setActiveSettingModal(null)}
@@ -2202,7 +2324,7 @@ export function FormBuilderPage() {
           />
           <form
             onSubmit={(e) => void handleSaveApprovement(e)}
-            className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4"
+            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Review &amp; Approval</h2>
@@ -2210,14 +2332,14 @@ export function FormBuilderPage() {
                 type="button"
                 onClick={() => setActiveSettingModal(null)}
                 aria-label="Tutup pengaturan review & approval"
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                className="min-w-9 min-h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-3">
-              <label className="flex items-center justify-between gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
+              <label className="flex items-center justify-between gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl cursor-pointer">
                 <span className="text-sm font-medium text-slate-900">
                   Aktifkan Review &amp; Approval
                 </span>
@@ -2246,7 +2368,7 @@ export function FormBuilderPage() {
                     {(['owner', 'partner', 'client'] as ApprovementRole[]).map((role) => (
                       <label
                         key={role}
-                        className="flex items-center justify-between gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50"
+                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50"
                       >
                         <span className="text-sm text-slate-800">
                           {APPROVEMENT_ROLE_LABELS[role]}
@@ -2275,7 +2397,7 @@ export function FormBuilderPage() {
               <button
                 type="button"
                 onClick={() => setActiveSettingModal(null)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                className="min-h-10 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
               >
                 Batal
               </button>
@@ -2283,7 +2405,7 @@ export function FormBuilderPage() {
                 <button
                   type="submit"
                   disabled={savingApprovement}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-10 px-5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
                 >
                   {savingApprovement && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Simpan</span>
@@ -2295,7 +2417,7 @@ export function FormBuilderPage() {
       )}
 
       {activeSettingModal === 'target' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
           <div
             className="fixed inset-0"
             onClick={() => setActiveSettingModal(null)}
@@ -2303,7 +2425,7 @@ export function FormBuilderPage() {
           />
           <form
             onSubmit={(e) => void handleSaveTargetConfig(e)}
-            className="relative z-10 bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200 space-y-4"
+            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Submission Target</h2>
@@ -2311,14 +2433,14 @@ export function FormBuilderPage() {
                 type="button"
                 onClick={() => setActiveSettingModal(null)}
                 aria-label="Tutup pengaturan submission target"
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                className="min-w-9 min-h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="flex items-center justify-between gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
                 <div>
                   <span className="block text-sm font-medium text-slate-900">
                     Status Submission Target
@@ -2356,7 +2478,7 @@ export function FormBuilderPage() {
                   targetEnabledDraft ? 'opacity-100' : 'opacity-50'
                 }`}
               >
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="form-target-fixed-deadline-input"
@@ -2387,7 +2509,7 @@ export function FormBuilderPage() {
                       setTargetFixedDeadlineDraft(e.target.value);
                       setTargetConfigError(null);
                     }}
-                    className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 font-mono tabular-nums disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                    className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-600 font-mono tabular-nums disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                   />
                   <p className="text-[11px] text-slate-500">
                     Kosongkan jika tanpa deadline. Jika diisi, batas waktu ditentukan oleh pemilik formulir untuk seluruh responden.
@@ -2412,7 +2534,7 @@ export function FormBuilderPage() {
                       setTargetConfigError(null);
                     }}
                     placeholder="Contoh: Ambil item terlebih dahulu lalu selesaikan sebelum batas waktu."
-                    className="w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 resize-none disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                    className="w-full px-3.5 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 resize-none disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                   />
                 </div>
               </div>
@@ -2428,7 +2550,7 @@ export function FormBuilderPage() {
               <button
                 type="button"
                 onClick={() => setActiveSettingModal(null)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                className="min-h-10 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
               >
                 Batal
               </button>
@@ -2436,10 +2558,100 @@ export function FormBuilderPage() {
                 <button
                   type="submit"
                   disabled={savingTargetConfig}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-10 px-5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
                 >
                   {savingTargetConfig && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Simpan</span>
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
+
+      {activeSettingModal === 'edit-answers' && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
+          <div
+            className="fixed inset-0"
+            onClick={() => setActiveSettingModal(null)}
+            aria-hidden="true"
+          />
+          <form
+            onSubmit={(e) => void handleSaveEditAnswers(e)}
+            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900">Pengaturan Edit Jawaban</h2>
+              <button
+                type="button"
+                onClick={() => setActiveSettingModal(null)}
+                aria-label="Tutup pengaturan edit jawaban"
+                className="min-w-9 min-h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <label className="flex items-center justify-between gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl cursor-pointer">
+                <div>
+                  <span className="block text-sm font-medium text-slate-900">
+                    Izinkan Responden Mengedit Jawaban
+                  </span>
+                  <span className="block text-xs text-slate-500 mt-0.5">
+                    Responden dapat mengubah atau memperbarui jawaban mereka setelah dikirim.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={isClosed || savingEditAnswers}
+                  checked={allowEditAnswersDraft}
+                  onChange={(e) => {
+                    setAllowEditAnswersDraft(e.target.checked);
+                    setEditAnswersError(null);
+                    setConfirmEditAnswersSave(false);
+                  }}
+                  className="w-4 h-4 accent-brand-600 rounded cursor-pointer shrink-0"
+                />
+              </label>
+
+              {confirmEditAnswersSave && (
+                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl space-y-2">
+                  <p className="text-xs font-semibold text-amber-900">
+                    Konfirmasi Eksekusi Perubahan
+                  </p>
+                  <p className="text-xs text-amber-800">
+                    Apakah Anda yakin ingin menyimpan pengaturan edit jawaban ini? Perubahan akan langsung diterapkan pada formulir.
+                  </p>
+                </div>
+              )}
+
+              {editAnswersError && (
+                <p role="alert" className="text-xs text-red-600">
+                  {editAnswersError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSettingModal(null);
+                  setConfirmEditAnswersSave(false);
+                }}
+                className="min-h-10 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+              >
+                Batal
+              </button>
+              {!isClosed && (
+                <button
+                  type="submit"
+                  disabled={savingEditAnswers}
+                  className="inline-flex items-center gap-1.5 min-h-10 px-5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
+                >
+                  {savingEditAnswers && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{confirmEditAnswersSave ? 'Ya, Simpan & Eksekusi' : 'Simpan'}</span>
                 </button>
               )}
             </div>
@@ -2451,13 +2663,6 @@ export function FormBuilderPage() {
         form={briefOpen ? form : null}
         ownerId={profile?.uid ?? ''}
         onClose={() => setBriefOpen(false)}
-      />
-
-      <ComponentPickerModal
-        activeCategory={isClosed ? null : activeComponentModal}
-        busy={actionBusy}
-        onClose={() => setActiveComponentModal(null)}
-        onConfirmAdd={handleAddQuestion}
       />
 
       <FormVaultSettingsModal
@@ -2483,6 +2688,6 @@ export function FormBuilderPage() {
           setUpgradeReason(null);
         }}
       />
-    </div>
+    </>
   );
 }

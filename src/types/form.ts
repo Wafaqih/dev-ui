@@ -6,13 +6,44 @@ export type FormStatus = 'Draft' | 'Published' | 'Closed';
 export type QuestionType =
   | 'short_text'
   | 'long_text'
+  | 'number'
+  | 'date'
   | 'choice'
+  | 'dropdown'
+  | 'checkbox'
   | 'upload_file'
+  | 'metrics_row'
+  | 'consent'
+  | 'whatsapp'
   | 'choice_team'
   | 'social_media'
   | 'read_only_text'
   | 'content_block'
-  | 'separator';
+  | 'image'
+  | 'copy_snippet'
+  | 'file_attachment'
+  | 'video_embed'
+  | 'link_card'
+  | 'section'
+  | 'separator'
+  | 'page_break';
+
+export const NON_INPUT_QUESTION_TYPES: ReadonlySet<QuestionType> = new Set<QuestionType>([
+  'read_only_text',
+  'content_block',
+  'image',
+  'copy_snippet',
+  'file_attachment',
+  'video_embed',
+  'link_card',
+  'section',
+  'separator',
+  'page_break',
+]);
+
+export function isNonInputQuestionType(type: string): boolean {
+  return NON_INPUT_QUESTION_TYPES.has(type as QuestionType);
+}
 
 export type UploadFileCategory =
   | 'any'
@@ -53,6 +84,81 @@ export interface ContentBlockSettings {
   steps: ContentBlockStep[];
 }
 
+export type ImageDisplaySize = 'sm' | 'md' | 'full';
+export type ImageAlignment = 'left' | 'center' | 'right';
+
+export interface ImageContentSettings {
+  imageUrl: string;
+  caption?: string;
+  altText?: string;
+  size: ImageDisplaySize;
+  alignment: ImageAlignment;
+  allowZoom?: boolean;
+}
+
+export interface CopySnippetSettings {
+  title?: string;
+  content: string;
+  buttonLabel?: string;
+  helperText?: string;
+  monospace?: boolean;
+}
+
+export interface FileAttachmentSettings {
+  title?: string;
+  description?: string;
+  fileName: string;
+  fileUrl: string;
+  fileSize?: number;
+  contentType?: string;
+  buttonLabel?: string;
+}
+
+export type VideoAspectRatio = '16:9' | '9:16' | '4:3';
+
+export interface VideoEmbedSettings {
+  title?: string;
+  caption?: string;
+  videoUrl: string;
+  aspectRatio: VideoAspectRatio;
+}
+
+export type LinkCardIconKind =
+  | 'link'
+  | 'whatsapp'
+  | 'drive'
+  | 'document'
+  | 'video'
+  | 'globe';
+
+export interface LinkCardSettings {
+  title: string;
+  description?: string;
+  url: string;
+  buttonLabel?: string;
+  iconKind?: LinkCardIconKind;
+}
+
+export interface SectionSettings {
+  collapsible: boolean;
+  defaultOpen: boolean;
+  showDivider?: boolean;
+}
+
+export type PageBreakMode = 'pagination' | 'stage';
+export type StageGateCondition = 'none' | 'submitted' | 'approved';
+
+export interface PageBreakSettings {
+  mode: PageBreakMode;
+  stageId?: string;
+  gateCondition?: StageGateCondition;
+  approvementEnabled?: boolean;
+  approvementRoles?: ApprovementRole[];
+  openAt?: string | null;
+  closeAt?: string | null;
+  nextButtonLabel?: string;
+}
+
 export interface ChoiceSettings {
   allowMultiple: boolean;
   options: string[];
@@ -63,6 +169,45 @@ export interface UploadSettings {
   acceptedTypes: UploadFileCategory[];
   maxSizeMB: number;
   isSensitive?: boolean;
+  allowMultiple?: boolean;
+  maxFiles?: number;
+}
+
+export type NumberMode = 'number' | 'currency';
+
+export interface NumberQuestionSettings {
+  mode: NumberMode;
+  min?: number | null;
+  max?: number | null;
+  allowDecimal?: boolean;
+  unit?: string;
+}
+
+export interface DateQuestionSettings {
+  includeTime: boolean;
+}
+
+export type MetricsFieldType = 'text' | 'number' | 'currency';
+
+export interface MetricsRowField {
+  id: string;
+  label: string;
+  type: MetricsFieldType;
+  unit?: string;
+  required?: boolean;
+}
+
+export interface MetricsRowSettings {
+  fields: MetricsRowField[];
+}
+
+export interface ConsentQuestionSettings {
+  statement: string;
+  checkboxLabel: string;
+}
+
+export interface WhatsAppQuestionSettings {
+  defaultCountryCode?: string;
 }
 
 export interface TeamChoiceOption {
@@ -85,10 +230,22 @@ export interface FormQuestion {
   order: number;
   choiceSettings?: ChoiceSettings;
   uploadSettings?: UploadSettings;
+  numberSettings?: NumberQuestionSettings;
+  dateSettings?: DateQuestionSettings;
+  metricsSettings?: MetricsRowSettings;
+  consentSettings?: ConsentQuestionSettings;
+  whatsappSettings?: WhatsAppQuestionSettings;
   teamChoiceSettings?: TeamChoiceSettings;
   socialMediaSettings?: SocialMediaQuestionSettings;
   readOnlyTextSettings?: ReadOnlyTextSettings;
   contentBlockSettings?: ContentBlockSettings;
+  imageSettings?: ImageContentSettings;
+  copySnippetSettings?: CopySnippetSettings;
+  fileAttachmentSettings?: FileAttachmentSettings;
+  videoEmbedSettings?: VideoEmbedSettings;
+  linkCardSettings?: LinkCardSettings;
+  sectionSettings?: SectionSettings;
+  pageBreakSettings?: PageBreakSettings;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -132,7 +289,10 @@ export interface FormSummary {
   submissionTargetFixedDeadlineAt?: Timestamp | null;
   hasSensitiveVaultPassword?: boolean;
   sensitiveVaultUpdatedAt?: Timestamp | null;
+  allowEditAnswers?: boolean;
   bannerUrl?: string;
+  stageCount?: number;
+  hasStageApprovement?: boolean;
 }
 
 export type SubmissionTargetDeadlineMode = 'respondent' | 'owner';
@@ -211,11 +371,26 @@ export interface TeamChoiceAnswer {
   teamName: string;
 }
 
+export interface MetricsRowAnswer {
+  kind: 'metrics_row';
+  values: Record<string, string | number>;
+}
+
+export interface ConsentAnswer {
+  kind: 'consent';
+  agreed: boolean;
+  agreedAt?: string;
+}
+
 export type QuestionAnswerValue =
   | string
+  | number
   | string[]
   | UploadedFileAnswer
+  | UploadedFileAnswer[]
   | TeamChoiceAnswer
+  | MetricsRowAnswer
+  | ConsentAnswer
   | SocialMediaAnswer;
 
 export interface QuestionSnapshot {
@@ -223,6 +398,23 @@ export interface QuestionSnapshot {
   title: string;
   type: QuestionType;
   order: number;
+}
+
+export interface SubmissionStageState {
+  stageId: string;
+  stageIndex: number;
+  stageTitle: string;
+  status: 'submitted';
+  submittedAt: string;
+  questionSnapshots?: QuestionSnapshot[];
+  approvementEnabled?: boolean;
+  approvalStatus: ApprovalStatus;
+  approvalNote?: string;
+  approvalByRole?: ApprovementRole | null;
+  approvalByUid?: string | null;
+  approvalByName?: string | null;
+  approvalUpdatedAt?: string | null;
+  revisionSubmittedAt?: string | null;
 }
 
 export interface SubmissionSummary {
@@ -244,6 +436,7 @@ export interface SubmissionSummary {
   approvalUpdatedAt?: Timestamp | null;
   revisionSubmittedAt?: Timestamp | null;
   submissionTargetId?: string | null;
+  stageStates?: Record<string, SubmissionStageState>;
 }
 
 export type TakeItemStatus = 'available' | 'reserved' | 'claimed';
@@ -297,10 +490,22 @@ export interface FormTemplateQuestionSnapshot {
   order: number;
   choiceSettings?: ChoiceSettings;
   uploadSettings?: UploadSettings;
+  numberSettings?: NumberQuestionSettings;
+  dateSettings?: DateQuestionSettings;
+  metricsSettings?: MetricsRowSettings;
+  consentSettings?: ConsentQuestionSettings;
+  whatsappSettings?: WhatsAppQuestionSettings;
   teamChoiceSettings?: TeamChoiceSettings;
   socialMediaSettings?: SocialMediaQuestionSettings;
   readOnlyTextSettings?: ReadOnlyTextSettings;
   contentBlockSettings?: ContentBlockSettings;
+  imageSettings?: ImageContentSettings;
+  copySnippetSettings?: CopySnippetSettings;
+  fileAttachmentSettings?: FileAttachmentSettings;
+  videoEmbedSettings?: VideoEmbedSettings;
+  linkCardSettings?: LinkCardSettings;
+  sectionSettings?: SectionSettings;
+  pageBreakSettings?: PageBreakSettings;
 }
 
 export interface FormTemplateSettingsSnapshot {
@@ -318,6 +523,7 @@ export interface FormTemplateSettingsSnapshot {
   submissionTargetDeadlineEnabled?: boolean;
   submissionTargetDeadlineMode?: SubmissionTargetDeadlineMode;
   submissionTargetFixedDeadlineAt?: string | null;
+  allowEditAnswers?: boolean;
   bannerUrl?: string;
 }
 

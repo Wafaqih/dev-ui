@@ -24,8 +24,7 @@ import {
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
 import {
-  COMPONENT_CATEGORIES,
-  ComponentPickerModal,
+  ComponentCategoryDock,
   type ComponentCategory,
 } from '@/src/features/form-builder/ComponentPickerModal';
 import { QuestionEditorCard } from '@/src/features/form-builder/QuestionEditorCard';
@@ -42,17 +41,25 @@ import {
   subscribeUserTakeItemLists,
 } from '@/src/services/takeItemService';
 import { subscribeMyTeamConnections } from '@/src/services/teamService';
-import type {
-  ApprovementRole,
-  ContentBlockVariant,
-  FormQuestion,
-  FormTemplateQuestionSnapshot,
-  FormTemplateSettingsSnapshot,
-  QuestionType,
-  TakeItemList,
-  TextDisplaySize,
-  TextDisplayStyle,
-  UploadSettings,
+import {
+  isNonInputQuestionType,
+  type ApprovementRole,
+  type ContentBlockVariant,
+  type FormQuestion,
+  type FormTemplateQuestionSnapshot,
+  type FormTemplateSettingsSnapshot,
+  type ImageAlignment,
+  type ImageDisplaySize,
+  type LinkCardIconKind,
+  type PageBreakMode,
+  type PageBreakSettings,
+  type QuestionType,
+  type SectionSettings,
+  type TakeItemList,
+  type TextDisplaySize,
+  type TextDisplayStyle,
+  type UploadSettings,
+  type VideoAspectRatio,
 } from '@/src/types/form';
 import type { SocialPlatform } from '@/src/types/socialMedia';
 import type { TeamConnection } from '@/src/types/user';
@@ -111,6 +118,18 @@ function buildDefaultTemplateQuestion(
       return { ...base, title: 'Pertanyaan Teks Singkat' };
     case 'long_text':
       return { ...base, title: 'Pertanyaan Teks Panjang' };
+    case 'number':
+      return {
+        ...base,
+        title: 'Angka / Nominal',
+        numberSettings: { mode: 'number', allowDecimal: false, unit: '' },
+      };
+    case 'date':
+      return {
+        ...base,
+        title: 'Tanggal',
+        dateSettings: { includeTime: false },
+      };
     case 'choice':
       return {
         ...base,
@@ -121,6 +140,26 @@ function buildDefaultTemplateQuestion(
           allowOther: true,
         },
       };
+    case 'dropdown':
+      return {
+        ...base,
+        title: 'Pertanyaan Dropdown',
+        choiceSettings: {
+          allowMultiple: false,
+          options: ['Pilihan 1', 'Pilihan 2'],
+          allowOther: false,
+        },
+      };
+    case 'checkbox':
+      return {
+        ...base,
+        title: 'Pertanyaan Checkbox',
+        choiceSettings: {
+          allowMultiple: true,
+          options: ['Pilihan 1', 'Pilihan 2'],
+          allowOther: false,
+        },
+      };
     case 'upload_file':
       return {
         ...base,
@@ -128,6 +167,8 @@ function buildDefaultTemplateQuestion(
         uploadSettings: {
           acceptedTypes: ['any'] as UploadSettings['acceptedTypes'],
           maxSizeMB: Math.min(25, Math.max(1, Math.round(maxUploadSizeMB) || 5)),
+          allowMultiple: false,
+          maxFiles: 5,
         },
       };
     case 'choice_team':
@@ -135,6 +176,33 @@ function buildDefaultTemplateQuestion(
         ...base,
         title: 'Pilih Tim',
         teamChoiceSettings: { teams: [], allowOther: true },
+      };
+    case 'metrics_row':
+      return {
+        ...base,
+        title: 'Baris Metrik',
+        metricsSettings: {
+          fields: [
+            { id: 'metric_1', label: 'Metrik 1', type: 'number', unit: '', required: false },
+            { id: 'metric_2', label: 'Metrik 2', type: 'currency', required: false },
+          ],
+        },
+      };
+    case 'consent':
+      return {
+        ...base,
+        title: 'Konfirmasi Persetujuan',
+        required: true,
+        consentSettings: {
+          statement: 'Saya menyatakan bahwa data yang saya kirimkan adalah benar dan sah.',
+          checkboxLabel: 'Saya menyetujui pernyataan di atas',
+        },
+      };
+    case 'whatsapp':
+      return {
+        ...base,
+        title: 'Nomor WhatsApp',
+        whatsappSettings: { defaultCountryCode: '+62' },
       };
     case 'social_media':
       return {
@@ -171,17 +239,88 @@ function buildDefaultTemplateQuestion(
           steps: [],
         },
       };
+    case 'image':
+      return {
+        ...base,
+        title: 'Gambar',
+        imageSettings: {
+          imageUrl: '',
+          caption: '',
+          altText: '',
+          size: 'md' as ImageDisplaySize,
+          alignment: 'center' as ImageAlignment,
+          allowZoom: true,
+        },
+      };
+    case 'copy_snippet':
+      return {
+        ...base,
+        title: 'Teks Salin Cepat',
+        copySnippetSettings: {
+          title: 'Teks untuk Disalin',
+          content: '',
+          buttonLabel: 'Salin Teks',
+          helperText: '',
+          monospace: false,
+        },
+      };
+    case 'file_attachment':
+      return {
+        ...base,
+        title: 'File Unduhan',
+        fileAttachmentSettings: {
+          title: 'Materi / Template Unduhan',
+          description: '',
+          fileName: '',
+          fileUrl: '',
+          buttonLabel: 'Unduh File',
+        },
+      };
+    case 'video_embed':
+      return {
+        ...base,
+        title: 'Video Panduan',
+        videoEmbedSettings: {
+          title: 'Video Panduan',
+          caption: '',
+          videoUrl: '',
+          aspectRatio: '16:9' as VideoAspectRatio,
+        },
+      };
+    case 'link_card':
+      return {
+        ...base,
+        title: 'Kartu Tautan',
+        linkCardSettings: {
+          title: 'Tautan Referensi',
+          description: '',
+          url: '',
+          buttonLabel: 'Buka Tautan',
+          iconKind: 'link' as LinkCardIconKind,
+        },
+      };
+    case 'section':
+      return {
+        ...base,
+        title: 'Bagian Baru',
+        sectionSettings: {
+          collapsible: false,
+          defaultOpen: true,
+          showDivider: true,
+        } satisfies SectionSettings,
+      };
     case 'separator':
       return { ...base, title: 'Separator' };
+    case 'page_break':
+      return {
+        ...base,
+        title: 'Halaman Baru',
+        pageBreakSettings: {
+          mode: 'pagination' as PageBreakMode,
+          nextButtonLabel: 'Berikutnya',
+        } satisfies PageBreakSettings,
+      };
   }
-}
-
-function isNonInputType(type: QuestionType): boolean {
-  return (
-    type === 'read_only_text' ||
-    type === 'content_block' ||
-    type === 'separator'
-  );
 }
 
 function toTemplateSnapshots(
@@ -189,11 +328,11 @@ function toTemplateSnapshots(
 ): FormTemplateQuestionSnapshot[] {
   return items.map((q, idx) => ({
     type: q.type,
-    title: isNonInputType(q.type)
+    title: isNonInputQuestionType(q.type)
       ? (q.title || '').trim()
       : (q.title || '').trim() || 'Pertanyaan Tanpa Judul',
     description: q.description || '',
-    required: isNonInputType(q.type) ? false : Boolean(q.required),
+    required: isNonInputQuestionType(q.type) ? false : Boolean(q.required),
     order: idx,
     ...(q.choiceSettings ? { choiceSettings: q.choiceSettings } : {}),
     ...(q.uploadSettings ? { uploadSettings: q.uploadSettings } : {}),
@@ -201,6 +340,18 @@ function toTemplateSnapshots(
     ...(q.socialMediaSettings ? { socialMediaSettings: q.socialMediaSettings } : {}),
     ...(q.readOnlyTextSettings ? { readOnlyTextSettings: q.readOnlyTextSettings } : {}),
     ...(q.contentBlockSettings ? { contentBlockSettings: q.contentBlockSettings } : {}),
+    ...(q.imageSettings ? { imageSettings: q.imageSettings } : {}),
+    ...(q.copySnippetSettings ? { copySnippetSettings: q.copySnippetSettings } : {}),
+    ...(q.fileAttachmentSettings ? { fileAttachmentSettings: q.fileAttachmentSettings } : {}),
+    ...(q.videoEmbedSettings ? { videoEmbedSettings: q.videoEmbedSettings } : {}),
+    ...(q.linkCardSettings ? { linkCardSettings: q.linkCardSettings } : {}),
+    ...(q.sectionSettings ? { sectionSettings: q.sectionSettings } : {}),
+    ...(q.pageBreakSettings ? { pageBreakSettings: q.pageBreakSettings } : {}),
+    ...(q.numberSettings ? { numberSettings: q.numberSettings } : {}),
+    ...(q.dateSettings ? { dateSettings: q.dateSettings } : {}),
+    ...(q.metricsSettings ? { metricsSettings: q.metricsSettings } : {}),
+    ...(q.consentSettings ? { consentSettings: q.consentSettings } : {}),
+    ...(q.whatsappSettings ? { whatsappSettings: q.whatsappSettings } : {}),
   }));
 }
 
@@ -220,6 +371,18 @@ function fromTemplateSnapshots(
     ...(q.socialMediaSettings ? { socialMediaSettings: q.socialMediaSettings } : {}),
     ...(q.readOnlyTextSettings ? { readOnlyTextSettings: q.readOnlyTextSettings } : {}),
     ...(q.contentBlockSettings ? { contentBlockSettings: q.contentBlockSettings } : {}),
+    ...(q.imageSettings ? { imageSettings: q.imageSettings } : {}),
+    ...(q.copySnippetSettings ? { copySnippetSettings: q.copySnippetSettings } : {}),
+    ...(q.fileAttachmentSettings ? { fileAttachmentSettings: q.fileAttachmentSettings } : {}),
+    ...(q.videoEmbedSettings ? { videoEmbedSettings: q.videoEmbedSettings } : {}),
+    ...(q.linkCardSettings ? { linkCardSettings: q.linkCardSettings } : {}),
+    ...(q.sectionSettings ? { sectionSettings: q.sectionSettings } : {}),
+    ...(q.pageBreakSettings ? { pageBreakSettings: q.pageBreakSettings } : {}),
+    ...(q.numberSettings ? { numberSettings: q.numberSettings } : {}),
+    ...(q.dateSettings ? { dateSettings: q.dateSettings } : {}),
+    ...(q.metricsSettings ? { metricsSettings: q.metricsSettings } : {}),
+    ...(q.consentSettings ? { consentSettings: q.consentSettings } : {}),
+    ...(q.whatsappSettings ? { whatsappSettings: q.whatsappSettings } : {}),
   }));
 }
 
@@ -435,7 +598,7 @@ export function TemplateBuilderPage() {
 
   const handleDuplicateQuestion = (question: FormQuestion, index: number) => {
     const clonedSettings = structuredClone(question);
-    const nonInput = isNonInputType(question.type);
+    const nonInput = isNonInputQuestionType(question.type);
     const clonedTitle = nonInput
       ? question.title
         ? `${question.title} (Salinan)`
@@ -757,7 +920,7 @@ export function TemplateBuilderPage() {
         });
       }
 
-      navigate('/forms?tab=template');
+      navigate('/forms?tab=template&section=custom');
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Gagal menyimpan template formulir.',
@@ -791,7 +954,7 @@ export function TemplateBuilderPage() {
           {loadError}
         </div>
         <Link
-          to="/forms?tab=template"
+          to="/forms?tab=template&section=custom"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 hover:text-slate-900"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -832,7 +995,7 @@ export function TemplateBuilderPage() {
       {/* Top Action Bar */}
       <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-200">
         <Link
-          to="/forms?tab=template"
+          to="/forms?tab=template&section=custom"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -1192,38 +1355,16 @@ export function TemplateBuilderPage() {
         )}
       </section>
 
-      {/* Sticky Bottom Component Category Toolbar */}
-      <section
-        aria-label="Tambah komponen template"
-        className="sticky bottom-4 z-30 flex justify-center pointer-events-none"
-      >
-        <div
-          role="toolbar"
-          aria-label="Kategori komponen template"
-          className="pointer-events-auto max-w-full overflow-x-auto bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg shadow-slate-900/10 rounded-2xl p-1.5 flex items-center gap-1"
-        >
-          {COMPONENT_CATEGORIES.map((category) => {
-            const Icon = category.icon;
-            const isActive = activeComponentModal === category.id;
-            return (
-              <button
-                key={category.id}
-                type="button"
-                disabled={saving || actionBusy}
-                onClick={() => setActiveComponentModal(category.id)}
-                className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-medium rounded-xl transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
-                  isActive
-                    ? 'bg-brand-600 text-white shadow-xs'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{category.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      {/* Sticky Bottom Component Category Toolbar + Floating Picker */}
+      <ComponentCategoryDock
+        activeCategory={activeComponentModal}
+        disabled={saving}
+        busy={saving || actionBusy}
+        sectionAriaLabel="Tambah komponen template"
+        toolbarAriaLabel="Kategori komponen template"
+        onChangeCategory={setActiveComponentModal}
+        onConfirmAdd={handleAddQuestion}
+      />
 
       {/* Settings Modals */}
       {activeSettingModal === 'quota' && (
@@ -1252,13 +1393,13 @@ export function TemplateBuilderPage() {
       )}
 
       {activeSettingModal === 'item' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
           <div
             className="fixed inset-0"
             onClick={() => setActiveSettingModal(null)}
             aria-hidden="true"
           />
-          <div className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4">
+          <div className="relative z-10 bg-white rounded-t-[20px] sm:rounded-2xl shadow-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Item</h2>
               <button
@@ -1330,7 +1471,7 @@ export function TemplateBuilderPage() {
       )}
 
       {activeSettingModal === 'schedule' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
           <div
             className="fixed inset-0"
             onClick={() => setActiveSettingModal(null)}
@@ -1338,7 +1479,7 @@ export function TemplateBuilderPage() {
           />
           <form
             onSubmit={handleSaveSchedule}
-            className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4"
+            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-2xl shadow-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Jadwal Pengisian</h2>
@@ -1432,7 +1573,7 @@ export function TemplateBuilderPage() {
       )}
 
       {activeSettingModal === 'approvement' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
           <div
             className="fixed inset-0"
             onClick={() => setActiveSettingModal(null)}
@@ -1440,7 +1581,7 @@ export function TemplateBuilderPage() {
           />
           <form
             onSubmit={handleSaveApprovement}
-            className="relative z-10 bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4"
+            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-2xl shadow-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Review &amp; Approval</h2>
@@ -1529,7 +1670,7 @@ export function TemplateBuilderPage() {
       )}
 
       {activeSettingModal === 'target' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
           <div
             className="fixed inset-0"
             onClick={() => setActiveSettingModal(null)}
@@ -1537,7 +1678,7 @@ export function TemplateBuilderPage() {
           />
           <form
             onSubmit={handleSaveTargetConfig}
-            className="relative z-10 bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200 space-y-4"
+            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-2xl shadow-xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Submission Target</h2>
@@ -1672,13 +1813,6 @@ export function TemplateBuilderPage() {
           </form>
         </div>
       )}
-
-      <ComponentPickerModal
-        activeCategory={activeComponentModal}
-        busy={saving || actionBusy}
-        onClose={() => setActiveComponentModal(null)}
-        onConfirmAdd={handleAddQuestion}
-      />
 
       <UpgradePassModal
         open={upgradeModalOpen}

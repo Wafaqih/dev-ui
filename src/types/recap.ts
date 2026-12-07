@@ -10,6 +10,23 @@ export type RecapApprovalFilter =
   | 'revision'
   | 'rejected';
 
+export interface RecapSubmissionStageItem {
+  stageId: string;
+  stageIndex: number;
+  stageTitle: string;
+  submitted: boolean;
+  approvalStatus: ApprovalStatus;
+}
+
+export interface RecapSubmissionStageProgress {
+  totalStages: number;
+  submittedCount: number;
+  approvedCount: number;
+  isFullySubmitted: boolean;
+  isFullyApproved: boolean;
+  stages: RecapSubmissionStageItem[];
+}
+
 export interface RecapSubmissionItem {
   submissionId: string;
   formId: string;
@@ -22,6 +39,7 @@ export interface RecapSubmissionItem {
   approvalNote?: string;
   approvalByRole?: ApprovementRole | null;
   approvalByName?: string | null;
+  stageProgress?: RecapSubmissionStageProgress;
   questionSnapshots?: Array<{
     id: string;
     title: string;
@@ -41,6 +59,7 @@ export interface RecapSummaryRow {
   label: string;
   count: number;
   isEmpty?: boolean;
+  supportingText?: string;
 }
 
 export interface RecapFeeConfig {
@@ -82,6 +101,7 @@ export interface RecapRecord {
   summaryData: {
     recapBasis?: RecapBasis;
     hasApprovement?: boolean;
+    hasStagedForms?: boolean;
     approvalFilter?: RecapApprovalFilter;
     totalForms: number;
     totalSubmissions: number;

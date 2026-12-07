@@ -17,8 +17,21 @@ import {
 } from 'lucide-react';
 import { LinkifiedText } from '@/src/components/LinkifiedText';
 import { ContentBlockDisplay } from '@/src/components/ContentBlockDisplay';
+import {
+  CopySnippetDisplay,
+  FileAttachmentDisplay,
+  ImageContentDisplay,
+  LinkCardDisplay,
+  VideoEmbedDisplay,
+} from '@/src/components/ContentComponentsDisplay';
 import { ReadOnlyTextDisplay } from '@/src/components/ReadOnlyTextDisplay';
+import {
+  PageStepNavigator,
+  type PageStepMeta,
+} from '@/src/components/PageBreakComponents';
+import { SectionGroupDisplay } from '@/src/components/SectionComponents';
 import { useAuth } from '@/src/features/auth/AuthContext';
+import { groupItemsByPage, groupItemsBySection } from '@/src/utils/sectionGrouping';
 import { subscribeForm } from '@/src/services/formBuilderService';
 import {
   isSensitiveFileAnswer,
@@ -32,6 +45,7 @@ import {
   getFormQuestionsForSubmission,
   getFormScheduleState,
   getMyRevisionSubmission,
+  getMyStageProgress,
   getSubmissionById,
   isFormQuotaFull,
   submitFormResponse,
@@ -41,6 +55,11 @@ import {
 } from '@/src/services/submissionService';
 import { formatApprovalActionLabel } from '@/src/utils/approvement';
 import { formatIndonesianDateTime } from '@/src/utils/date';
+import {
+  computeStageProgressSummary,
+  evaluateStageAccess,
+  extractFormStages,
+} from '@/src/utils/stageWorkflow';
 import {
   isTakeItemAvailableAt,
   isTakeItemTakenByUser,
@@ -55,17 +74,30 @@ import {
   updateSubmissionTarget,
   type MyFormTargetState,
 } from '@/src/services/submissionTargetService';
-import type {
-  FormQuestion,
-  FormSummary,
-  QuestionAnswerValue,
-  SubmissionRecord,
-  SubmissionTargetRecord,
-  SubmissionTargetStatus,
-  TakeItem,
-  TakeItemList,
-  UploadFileCategory,
-  UploadedFileAnswer,
+import {
+  formatCurrencyIDR,
+  formatWhatsAppDisplay,
+  isConsentAnswer,
+  isMetricsRowAnswer,
+  isUploadedFileAnswerArray,
+  isValidWhatsAppNumber,
+  normalizeWhatsAppNumber,
+  parseNumericValue,
+} from '@/src/utils/formFieldUtils';
+import {
+  isNonInputQuestionType,
+  type ConsentAnswer,
+  type FormQuestion,
+  type FormSummary,
+  type MetricsRowAnswer,
+  type QuestionAnswerValue,
+  type SubmissionRecord,
+  type SubmissionTargetRecord,
+  type SubmissionTargetStatus,
+  type TakeItem,
+  type TakeItemList,
+  type UploadFileCategory,
+  type UploadedFileAnswer,
 } from '@/src/types/form';
 import {
   SOCIAL_URL_MAX_LENGTH,
@@ -149,7 +181,13 @@ export function FormFillPage() {
   const [existingFileAnswers, setExistingFileAnswers] = useState<
     Record<string, UploadedFileAnswer>
   >({});
+  const [pendingMultiFiles, setPendingMultiFiles] = useState<Record<string, File[]>>({});
+  const [existingMultiFileAnswers, setExistingMultiFileAnswers] = useState<
+    Record<string, UploadedFileAnswer[]>
+  >({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [errorTriggerCount, setErrorTriggerCount] = useState(0);
+  const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
@@ -157,6 +195,17 @@ export function FormFillPage() {
   const [revisionTarget, setRevisionTarget] = useState<SubmissionRecord | null>(null);
   const [revisionChecking, setRevisionChecking] = useState(false);
   const hydratedRevisionIdRef = useRef<string | null>(null);
+  const requestedStageParam = searchParams.get('stage');
+  const [stageProgressSubmission, setStageProgressSubmission] =
+    useState<SubmissionRecord | null>(null);
+  const [rejectedStage1Submission, setRejectedStage1Submission] =
+    useState<SubmissionRecord | null>(null);
+  const [stageProgressLoaded, setStageProgressLoaded] = useState(false);
+  const [activeStageIndex, setActiveStageIndex] = useState(0);
+  const [reapplyingAfterReject, setReapplyingAfterReject] = useState(false);
+  const [submittedStageTitle, setSubmittedStageTitle] = useState<string | null>(null);
+  const initializedStageIndexRef = useRef<string | null>(null);
+  const hydratedStageSubmissionKeyRef = useRef<string | null>(null);
   const [mySocialAccounts, setMySocialAccounts] = useState<SocialAccount[]>([]);
   const [mySubmissionCount, setMySubmissionCount] = useState<number | null>(null);
   const [mySubmissionCountLoaded, setMySubmissionCountLoaded] = useState(false);
@@ -268,7 +317,14 @@ export function FormFillPage() {
     const hasTimed =
       Boolean(form?.takeItemListId) &&
       takeItems.some((item) => item.status === 'reserved' && item.takenUntil !== null);
-    const hasSchedule = Boolean(form?.submissionOpenAt || form?.submissionCloseAt);
+    const hasSchedule =
+      Boolean(form?.submissionOpenAt || form?.submissionCloseAt) ||
+      questions.some(
+        (q) =>
+          q.type === 'page_break' &&
+          q.pageBreakSettings?.mode === 'stage' &&
+          Boolean(q.pageBreakSettings.openAt || q.pageBreakSettings.closeAt),
+      );
     if (!hasTimed && !hasSchedule) return;
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
@@ -278,6 +334,7 @@ export function FormFillPage() {
     form?.takeItemListId,
     form?.submissionOpenAt,
     form?.submissionCloseAt,
+    questions,
     submittedId,
     takeItems,
   ]);
@@ -388,25 +445,56 @@ export function FormFillPage() {
     submittedId,
   ]);
 
-  useEffect(() => {
-    if (!revisionTarget || questions.length === 0) return;
-    if (hydratedRevisionIdRef.current === revisionTarget.id) return;
-    hydratedRevisionIdRef.current = revisionTarget.id;
+  const stages = extractFormStages(form, questions);
+  const isStagedForm = stages.length > 1;
+  const safeStageIndex = isStagedForm
+    ? Math.min(activeStageIndex, Math.max(0, stages.length - 1))
+    : 0;
+  const activeStage = stages[safeStageIndex] ?? stages[0];
+  const stageAccess = isStagedForm
+    ? evaluateStageAccess(stages, safeStageIndex, stageProgressSubmission?.stageStates, nowMs, {
+        allowEditAnswers: Boolean(form?.allowEditAnswers),
+      })
+    : null;
+  const activeStageState =
+    isStagedForm && activeStage
+      ? stageProgressSubmission?.stageStates?.[activeStage.stageId] ?? null
+      : null;
+  const stageProgressSummary = isStagedForm
+    ? computeStageProgressSummary(stages, stageProgressSubmission?.stageStates, nowMs, {
+        allowEditAnswers: Boolean(form?.allowEditAnswers),
+      })
+    : null;
 
+  const hydrateFromSubmissionAnswers = (
+    sub: SubmissionRecord,
+    qList: FormQuestion[],
+  ) => {
     const nextAnswers: Record<string, QuestionAnswerValue> = {};
     const nextOtherChoices: Record<string, string> = {};
     const nextOtherTeams: Record<string, string> = {};
     const nextManualModes: Record<string, Record<string, boolean>> = {};
     const nextManualInputs: Record<string, Record<string, string>> = {};
     const nextExistingFiles: Record<string, UploadedFileAnswer> = {};
+    const nextExistingMultiFiles: Record<string, UploadedFileAnswer[]> = {};
 
-    for (const q of questions) {
-      const raw = revisionTarget.answers?.[q.id];
+    for (const q of qList) {
+      const raw = sub.answers?.[q.id];
       if (raw === undefined || raw === null) continue;
 
       if (q.type === 'upload_file') {
-        if (isUploadedFileAnswer(raw)) {
-          nextExistingFiles[q.id] = raw;
+        if (q.uploadSettings?.allowMultiple) {
+          if (isUploadedFileAnswerArray(raw)) {
+            nextExistingMultiFiles[q.id] = raw;
+          } else if (isUploadedFileAnswer(raw)) {
+            nextExistingMultiFiles[q.id] = [raw];
+          }
+        } else {
+          if (isUploadedFileAnswer(raw)) {
+            nextExistingFiles[q.id] = raw;
+          } else if (isUploadedFileAnswerArray(raw) && raw.length > 0) {
+            nextExistingFiles[q.id] = raw[0];
+          }
         }
       } else if (q.type === 'choice_team') {
         if (isTeamChoiceAnswer(raw)) {
@@ -427,10 +515,16 @@ export function FormFillPage() {
         } else if (typeof raw === 'string') {
           nextAnswers[q.id] = raw;
         }
-      } else if (q.type === 'choice' && q.choiceSettings) {
+      } else if (
+        (q.type === 'choice' || q.type === 'checkbox' || q.type === 'dropdown') &&
+        q.choiceSettings
+      ) {
         const opts = new Set(q.choiceSettings.options ?? []);
         const allowOther = q.choiceSettings.allowOther !== false;
-        if (q.choiceSettings.allowMultiple && Array.isArray(raw)) {
+        if (
+          (q.type === 'checkbox' || (q.type === 'choice' && q.choiceSettings.allowMultiple)) &&
+          Array.isArray(raw)
+        ) {
           const selected: string[] = [];
           for (const item of raw) {
             const str = String(item);
@@ -449,6 +543,20 @@ export function FormFillPage() {
             nextAnswers[q.id] = '__other__';
             nextOtherChoices[q.id] = raw;
           }
+        }
+      } else if (q.type === 'number') {
+        if (typeof raw === 'number' && Number.isFinite(raw)) {
+          nextAnswers[q.id] = String(raw);
+        } else if (typeof raw === 'string') {
+          nextAnswers[q.id] = raw;
+        }
+      } else if (q.type === 'metrics_row') {
+        if (isMetricsRowAnswer(raw)) {
+          nextAnswers[q.id] = raw;
+        }
+      } else if (q.type === 'consent') {
+        if (isConsentAnswer(raw)) {
+          nextAnswers[q.id] = raw;
         }
       } else if (q.type === 'social_media') {
         if (isSocialMediaAnswer(raw)) {
@@ -480,10 +588,89 @@ export function FormFillPage() {
     setManualSocialModes(nextManualModes);
     setManualSocialInputs(nextManualInputs);
     setExistingFileAnswers(nextExistingFiles);
+    setExistingMultiFileAnswers(nextExistingMultiFiles);
     setPendingFiles({});
+    setPendingMultiFiles({});
     setFieldErrors({});
     setSubmitError(null);
-  }, [questions, revisionTarget]);
+  };
+
+  useEffect(() => {
+    if (!form?.id || !isStagedForm || !profileUid || form.status === 'Draft' || form.isArchived) {
+      setStageProgressSubmission(null);
+      setRejectedStage1Submission(null);
+      setStageProgressLoaded(!isStagedForm || !profileUid);
+      return;
+    }
+
+    let active = true;
+    setStageProgressLoaded(false);
+    const loadStageProgress = async () => {
+      try {
+        const res = await getMyStageProgress(form.id);
+        if (!active) return;
+        setStageProgressSubmission(res.submission);
+        setRejectedStage1Submission(res.rejectedStage1Submission);
+      } catch {
+        if (!active) return;
+        setStageProgressSubmission(null);
+        setRejectedStage1Submission(null);
+      } finally {
+        if (active) setStageProgressLoaded(true);
+      }
+    };
+
+    void loadStageProgress();
+    return () => {
+      active = false;
+    };
+  }, [form?.id, form?.isArchived, form?.status, isStagedForm, profileUid]);
+
+  useEffect(() => {
+    if (!form?.id || !isStagedForm || !stageProgressLoaded || questions.length === 0) return;
+    const initKey = `${form.id}:${profileUid ?? 'guest'}:${requestedStageParam ?? ''}:${reviseSubmissionId ?? ''}`;
+    if (initializedStageIndexRef.current === initKey) return;
+    initializedStageIndexRef.current = initKey;
+
+    if (requestedStageParam) {
+      const idx = stages.findIndex((s) => s.stageId === requestedStageParam);
+      if (idx >= 0) {
+        setActiveStageIndex(idx);
+        return;
+      }
+    }
+    if (stageProgressSummary) {
+      setActiveStageIndex(stageProgressSummary.recommendedStageIndex);
+    }
+  }, [
+    form?.id,
+    isStagedForm,
+    profileUid,
+    questions.length,
+    requestedStageParam,
+    reviseSubmissionId,
+    stageProgressLoaded,
+    stageProgressSummary,
+    stages,
+  ]);
+
+  useEffect(() => {
+    if (!isStagedForm || !stageProgressSubmission || questions.length === 0) return;
+    const statesKey = Object.entries(stageProgressSubmission.stageStates ?? {})
+      .map(([k, v]) => `${k}:${v.approvalStatus}:${v.revisionSubmittedAt ?? v.submittedAt}`)
+      .join('|');
+    const hydrateKey = `${stageProgressSubmission.id}:${statesKey}`;
+    if (hydratedStageSubmissionKeyRef.current === hydrateKey) return;
+    hydratedStageSubmissionKeyRef.current = hydrateKey;
+    hydrateFromSubmissionAnswers(stageProgressSubmission, questions);
+  }, [isStagedForm, questions, stageProgressSubmission]);
+
+  useEffect(() => {
+    if (isStagedForm || !revisionTarget || questions.length === 0) return;
+    if (hydratedRevisionIdRef.current === revisionTarget.id) return;
+    hydratedRevisionIdRef.current = revisionTarget.id;
+    hydrateFromSubmissionAnswers(revisionTarget, questions);
+  }, [isStagedForm, questions, revisionTarget]);
 
   useEffect(() => {
     if (!form?.id || questions.length === 0 || reviseSubmissionId || revisionTarget) return;
@@ -566,6 +753,79 @@ export function FormFillPage() {
     });
   };
 
+  const handleMultiFilesAdd = (question: FormQuestion, fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const maxFiles = Math.min(10, Math.max(2, question.uploadSettings?.maxFiles ?? 5));
+    const currentExistingCount = existingMultiFileAnswers[question.id]?.length ?? 0;
+    const currentPending = pendingMultiFiles[question.id] ?? [];
+    const remainingSlots = maxFiles - currentExistingCount - currentPending.length;
+
+    if (remainingSlots <= 0) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [question.id]: `Maksimal ${maxFiles} file sudah tercapai.`,
+      }));
+      return;
+    }
+
+    const incoming = Array.from(fileList);
+    const validToAdd: File[] = [];
+    for (const file of incoming) {
+      if (validToAdd.length >= remainingSlots) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          [question.id]: `Maksimal ${maxFiles} file yang dapat diunggah.`,
+        }));
+        break;
+      }
+      const check = validateFileAgainstSettings(file, question.uploadSettings);
+      if (!check.valid) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          [question.id]: `${file.name}: ${check.error ?? 'File tidak valid.'}`,
+        }));
+        return;
+      }
+      validToAdd.push(file);
+    }
+
+    if (validToAdd.length > 0) {
+      clearFieldError(question.id);
+      setPendingMultiFiles((prev) => ({
+        ...prev,
+        [question.id]: [...(prev[question.id] ?? []), ...validToAdd],
+      }));
+    }
+  };
+
+  const handleRemoveMultiPendingFile = (questionId: string, index: number) => {
+    clearFieldError(questionId);
+    setPendingMultiFiles((prev) => {
+      const current = prev[questionId] ?? [];
+      const nextList = current.filter((_, i) => i !== index);
+      if (nextList.length === 0) {
+        const next = { ...prev };
+        delete next[questionId];
+        return next;
+      }
+      return { ...prev, [questionId]: nextList };
+    });
+  };
+
+  const handleRemoveMultiExistingFile = (questionId: string, index: number) => {
+    clearFieldError(questionId);
+    setExistingMultiFileAnswers((prev) => {
+      const current = prev[questionId] ?? [];
+      const nextList = current.filter((_, i) => i !== index);
+      if (nextList.length === 0) {
+        const next = { ...prev };
+        delete next[questionId];
+        return next;
+      }
+      return { ...prev, [questionId]: nextList };
+    });
+  };
+
   const handleResetForNewSubmission = () => {
     setAnswers({});
     setOtherChoiceInputs({});
@@ -580,6 +840,8 @@ export function FormFillPage() {
     setQuickSocialError(null);
     setPendingFiles({});
     setExistingFileAnswers({});
+    setPendingMultiFiles({});
+    setExistingMultiFileAnswers({});
     setFieldErrors({});
     setSubmitError(null);
     setSubmittedId(null);
@@ -738,6 +1000,7 @@ export function FormFillPage() {
       mySubmissionCount !== null &&
       mySubmissionCount >= form.perUserResponseLimit,
   );
+  const hasActiveStageJourney = Boolean(isStagedForm && stageProgressSubmission);
   const scheduleState = form ? getFormScheduleState(form, nowMs) : 'open';
   const activeTarget = targetState?.activeTarget ?? null;
   const latestCompletedTarget = targetState?.latestCompletedTarget ?? null;
@@ -747,6 +1010,7 @@ export function FormFillPage() {
       form.status === 'Published' &&
       !form.isArchived &&
       !revisionTarget &&
+      !hasActiveStageJourney &&
       scheduleState === 'open' &&
       !quotaFull &&
       !perUserQuotaFull,
@@ -907,15 +1171,14 @@ export function FormFillPage() {
     }
   };
 
-  const validateFormFields = (includeSocialMedia: boolean) => {
+  const validateFormFields = (
+    includeSocialMedia: boolean,
+    targetQuestions: FormQuestion[] = questions,
+  ) => {
     const nextErrors: Record<string, string> = {};
 
-    for (const q of questions) {
-      if (
-        q.type === 'read_only_text' ||
-        q.type === 'content_block' ||
-        q.type === 'separator'
-      ) {
+    for (const q of targetQuestions) {
+      if (isNonInputQuestionType(q.type)) {
         continue;
       }
 
@@ -926,10 +1189,12 @@ export function FormFillPage() {
         continue;
       }
 
-      if (q.type === 'choice') {
+      if (q.type === 'choice' || q.type === 'checkbox' || q.type === 'dropdown') {
         const val = answers[q.id];
-        if (q.choiceSettings?.allowMultiple) {
-          const list = Array.isArray(val) ? val : [];
+        if (q.type === 'checkbox' || (q.type === 'choice' && q.choiceSettings?.allowMultiple)) {
+          const list = Array.isArray(val)
+            ? val.filter((item): item is string => typeof item === 'string')
+            : [];
           if (list.includes('__other__') && !(otherChoiceInputs[q.id] ?? '').trim()) {
             nextErrors[q.id] = 'Masukkan pilihan lainnya.';
           } else if (q.required && list.length === 0) {
@@ -941,6 +1206,97 @@ export function FormFillPage() {
           }
         } else if (q.required && (typeof val !== 'string' || val.trim().length === 0)) {
           nextErrors[q.id] = 'Pertanyaan ini wajib dipilih.';
+        }
+        continue;
+      }
+
+      if (q.type === 'number') {
+        const raw = answers[q.id];
+        const str = raw === undefined || raw === null ? '' : String(raw).trim();
+        if (!str) {
+          if (q.required) {
+            nextErrors[q.id] = 'Angka wajib diisi.';
+          }
+          continue;
+        }
+        const parsed = parseNumericValue(str);
+        if (parsed === null) {
+          nextErrors[q.id] = 'Masukkan angka yang valid.';
+        } else if (!q.numberSettings?.allowDecimal && !Number.isInteger(parsed)) {
+          nextErrors[q.id] = 'Masukkan bilangan bulat tanpa desimal.';
+        } else if (typeof q.numberSettings?.min === 'number' && parsed < q.numberSettings.min) {
+          nextErrors[q.id] =
+            q.numberSettings.mode === 'currency'
+              ? `Minimal ${formatCurrencyIDR(q.numberSettings.min)}.`
+              : `Nilai minimal adalah ${q.numberSettings.min}.`;
+        } else if (typeof q.numberSettings?.max === 'number' && parsed > q.numberSettings.max) {
+          nextErrors[q.id] =
+            q.numberSettings.mode === 'currency'
+              ? `Maksimal ${formatCurrencyIDR(q.numberSettings.max)}.`
+              : `Nilai maksimal adalah ${q.numberSettings.max}.`;
+        }
+        continue;
+      }
+
+      if (q.type === 'metrics_row') {
+        const fields = q.metricsSettings?.fields ?? [];
+        const metricAns = isMetricsRowAnswer(answers[q.id])
+          ? (answers[q.id] as MetricsRowAnswer).values
+          : {};
+        for (const field of fields) {
+          const rawF = metricAns[field.id];
+          const strF = rawF === undefined || rawF === null ? '' : String(rawF).trim();
+          if ((q.required || field.required) && !strF) {
+            nextErrors[q.id] = `Lengkapi kolom "${field.label}".`;
+            break;
+          }
+          if (strF && (field.type === 'number' || field.type === 'currency')) {
+            if (parseNumericValue(strF) === null) {
+              nextErrors[q.id] = `Kolom "${field.label}" harus berupa angka yang valid.`;
+              break;
+            }
+          }
+        }
+        continue;
+      }
+
+      if (q.type === 'consent') {
+        if (q.required) {
+          const val = answers[q.id];
+          if (!isConsentAnswer(val) || !val.agreed) {
+            nextErrors[q.id] = 'Anda wajib menyetujui pernyataan konfirmasi ini.';
+          }
+        }
+        continue;
+      }
+
+      if (q.type === 'whatsapp') {
+        const rawWa = typeof answers[q.id] === 'string' ? (answers[q.id] as string).trim() : '';
+        if (!rawWa) {
+          if (q.required) {
+            nextErrors[q.id] = 'Nomor WhatsApp wajib diisi.';
+          }
+        } else if (
+          !isValidWhatsAppNumber(rawWa, q.whatsappSettings?.defaultCountryCode ?? '+62')
+        ) {
+          nextErrors[q.id] = 'Masukkan nomor WhatsApp yang valid (9–15 digit).';
+        }
+        continue;
+      }
+
+      if (q.type === 'upload_file') {
+        if (q.uploadSettings?.allowMultiple) {
+          const totalFiles =
+            (pendingMultiFiles[q.id]?.length ?? 0) +
+            (existingMultiFileAnswers[q.id]?.length ?? 0);
+          const maxFiles = Math.min(10, Math.max(2, q.uploadSettings.maxFiles ?? 5));
+          if (q.required && totalFiles === 0) {
+            nextErrors[q.id] = 'Minimal 1 file wajib diunggah.';
+          } else if (totalFiles > maxFiles) {
+            nextErrors[q.id] = `Maksimal ${maxFiles} file yang dapat diunggah.`;
+          }
+        } else if (q.required && !pendingFiles[q.id] && !existingFileAnswers[q.id]) {
+          nextErrors[q.id] = 'File wajib diunggah.';
         }
         continue;
       }
@@ -968,11 +1324,7 @@ export function FormFillPage() {
 
       if (!q.required) continue;
 
-      if (q.type === 'upload_file') {
-        if (!pendingFiles[q.id] && !existingFileAnswers[q.id]) {
-          nextErrors[q.id] = 'File wajib diunggah.';
-        }
-      } else if (q.type === 'choice_team') {
+      if (q.type === 'choice_team') {
         const val = answers[q.id];
         if (typeof val !== 'string' || val.trim().length === 0) {
           nextErrors[q.id] = 'Pilih salah satu tim.';
@@ -993,6 +1345,57 @@ export function FormFillPage() {
     setSubmitting(true);
     setSubmitError(null);
     try {
+      if (isStagedForm && activeStage) {
+        const targetQs = activeStage.questions;
+        if (stageAccess?.canRevise && stageProgressSubmission) {
+          const result = await submitRevisionResponse({
+            submissionId: stageProgressSubmission.id,
+            form,
+            questions: targetQs,
+            userId: submitter.uid,
+            userName: submitter.name,
+            textAndChoiceAnswers: answers,
+            otherChoiceInputs,
+            otherTeamInputs,
+            pendingFiles,
+            existingFileAnswers,
+            pendingMultiFiles,
+            existingMultiFileAnswers,
+            stageId: activeStage.stageId,
+          });
+          setSubmittedWasRevision(true);
+          setSubmittedStageTitle(activeStage.title);
+          setRevisionTarget(null);
+          setSubmittedId(result.submissionId);
+        } else {
+          const existingId = stageProgressSubmission?.id;
+          const result = await submitFormResponse({
+            form,
+            questions: targetQs,
+            userId: submitter.uid,
+            userName: submitter.name,
+            textAndChoiceAnswers: answers,
+            otherChoiceInputs,
+            otherTeamInputs,
+            pendingFiles,
+            pendingMultiFiles,
+            stageId: activeStage.stageId,
+            ...(existingId ? { existingSubmissionId: existingId } : {}),
+          });
+          setSubmittedWasRevision(false);
+          setSubmittedStageTitle(activeStage.title);
+          if (!existingId) {
+            setMySubmissionCount((prev) => (prev ?? 0) + 1);
+          }
+          setSubmittedId(result.submissionId);
+        }
+        const refreshed = await getMyStageProgress(form.id);
+        setStageProgressSubmission(refreshed.submission);
+        setRejectedStage1Submission(refreshed.rejectedStage1Submission);
+        setReapplyingAfterReject(false);
+        return;
+      }
+
       if (revisionTarget) {
         const result = await submitRevisionResponse({
           submissionId: revisionTarget.id,
@@ -1005,8 +1408,11 @@ export function FormFillPage() {
           otherTeamInputs,
           pendingFiles,
           existingFileAnswers,
+          pendingMultiFiles,
+          existingMultiFileAnswers,
         });
         setSubmittedWasRevision(true);
+        setSubmittedStageTitle(null);
         setRevisionTarget(null);
         setSubmittedId(result.submissionId);
       } else {
@@ -1019,8 +1425,10 @@ export function FormFillPage() {
           otherChoiceInputs,
           otherTeamInputs,
           pendingFiles,
+          pendingMultiFiles,
         });
         setSubmittedWasRevision(false);
+        setSubmittedStageTitle(null);
         setMySubmissionCount((prev) => (prev ?? 0) + 1);
         setSubmittedId(result.submissionId);
       }
@@ -1045,11 +1453,118 @@ export function FormFillPage() {
     }
   };
 
+  const stageQuestionsSource = isStagedForm
+    ? (activeStage?.questions ?? [])
+    : questions;
+  const formPages = groupItemsByPage(
+    stageQuestionsSource,
+    isStagedForm ? `stage-${safeStageIndex}` : 'fill',
+  );
+  const safePageIndex = Math.min(currentPageIndex, Math.max(0, formPages.length - 1));
+  const activePage = formPages[safePageIndex] ?? formPages[0];
+  const isMultiPageForm = formPages.length > 1;
+  const isFirstFormPage = safePageIndex === 0;
+  const isLastFormPage = safePageIndex >= formPages.length - 1;
+  const formPageMetas: PageStepMeta[] = formPages.map((p, idx) => ({
+    pageIndex: idx,
+    title: p.breakItem?.title?.trim() || `Halaman ${idx + 1}`,
+    description: p.breakItem?.description ?? '',
+    mode: 'pagination',
+    locked: idx > safePageIndex,
+  }));
+
+  const stageStepMetas: PageStepMeta[] = isStagedForm
+    ? stages.map((st, idx) => {
+        const access = evaluateStageAccess(
+          stages,
+          idx,
+          stageProgressSubmission?.stageStates,
+          nowMs,
+          { allowEditAnswers: Boolean(form?.allowEditAnswers) },
+        );
+        const stState = stageProgressSubmission?.stageStates?.[st.stageId];
+        let statusTone: PageStepMeta['statusTone'] = 'neutral';
+        let statusLabel = 'Belum diisi';
+        if (stState?.status === 'submitted') {
+          if (stState.approvalStatus === 'approved' || !st.approvementEnabled) {
+            statusTone = 'success';
+            statusLabel = st.approvementEnabled ? 'Disetujui' : 'Terkirim';
+          } else if (stState.approvalStatus === 'revision') {
+            statusTone = 'warning';
+            statusLabel = 'Perlu Revisi';
+          } else if (stState.approvalStatus === 'rejected') {
+            statusTone = 'danger';
+            statusLabel = 'Ditolak';
+          } else {
+            statusTone = 'warning';
+            statusLabel = 'Menunggu Review';
+          }
+        } else if (access.isLocked) {
+          statusTone = 'neutral';
+          statusLabel = 'Terkunci';
+        } else {
+          statusLabel = 'Siap Diisi';
+        }
+        return {
+          pageIndex: idx,
+          title: st.title,
+          description: st.description,
+          mode: idx === 0 ? 'pagination' : 'stage',
+          gateCondition: st.gateCondition,
+          locked: access.isLocked,
+          completed: statusTone === 'success',
+          statusTone,
+          statusLabel,
+        };
+      })
+    : [];
+
+  const handleNextPage = () => {
+    if (!activePage || isLastFormPage) return;
+    const pageErrors = validateFormFields(Boolean(profile), activePage.items);
+    const pageQuestionIds = new Set(activePage.items.map((item) => item.id));
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      for (const qId of pageQuestionIds) {
+        delete next[qId];
+      }
+      return { ...next, ...pageErrors };
+    });
+
+    if (Object.keys(pageErrors).length > 0) {
+      setErrorTriggerCount((prev) => prev + 1);
+      setSubmitError('Harap lengkapi semua kolom yang wajib diisi pada halaman ini.');
+      return;
+    }
+
+    setSubmitError(null);
+    setCurrentPageIndex(Math.min(formPages.length - 1, safePageIndex + 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handlePrevPage = () => {
+    if (isFirstFormPage) return;
+    setSubmitError(null);
+    setCurrentPageIndex(Math.max(0, safePageIndex - 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!form || submitting) return;
 
-    if (!revisionTarget) {
+    if (isStagedForm && stageAccess) {
+      if (stageAccess.isLocked) {
+        setSubmitError(stageAccess.message || 'Tahap ini belum dapat diisi saat ini.');
+        return;
+      }
+      if (stageAccess.isReadOnly) {
+        setSubmitError(stageAccess.message || 'Tahap ini sudah dikirim.');
+        return;
+      }
+    }
+
+    if (!revisionTarget && !hasActiveStageJourney) {
       if (isFormQuotaFull(form)) {
         setSubmitError('Kuota pengisian formulir sudah penuh.');
         return;
@@ -1078,7 +1593,13 @@ export function FormFillPage() {
 
     setSubmitError(null);
 
-    if (form.submissionTargetEnabled && !revisionTarget && profile && !activeTarget) {
+    if (
+      form.submissionTargetEnabled &&
+      !revisionTarget &&
+      !hasActiveStageJourney &&
+      profile &&
+      !activeTarget
+    ) {
       if (form.takeItemListId) {
         setSubmitError(
           'Ambil item pada daftar item terlebih dahulu sebelum mengirim formulir.',
@@ -1093,21 +1614,30 @@ export function FormFillPage() {
     }
 
     if (!profile) {
-      const preAuthErrors = validateFormFields(false);
+      const preAuthErrors = validateFormFields(false, stageQuestionsSource);
       if (Object.keys(preAuthErrors).length > 0) {
         setFieldErrors(preAuthErrors);
+        setErrorTriggerCount((prev) => prev + 1);
+        const errPageIdx = formPages.findIndex((p) =>
+          p.items.some((item) => Boolean(preAuthErrors[item.id])),
+        );
+        if (errPageIdx >= 0 && errPageIdx !== safePageIndex) {
+          setCurrentPageIndex(errPageIdx);
+        }
         setSubmitError('Harap lengkapi semua kolom yang wajib diisi.');
         return;
       }
 
-      const needsSocialSelection = questions.some(
+      const needsSocialSelection = stageQuestionsSource.some(
         (q) =>
           q.required &&
           q.type === 'social_media' &&
           !q.socialMediaSettings?.allowManual,
       );
       openAuthPrompt(
-        'Daftar atau masuk untuk mengirim formulir. Nama tampilan Anda akan dicatat sebagai pengirim.',
+        isStagedForm
+          ? 'Masuk atau daftar agar progres pengisian bertahap tersimpan di akun Anda.'
+          : 'Daftar atau masuk untuk mengirim formulir. Nama tampilan Anda akan dicatat sebagai pengirim.',
         (freshProfile) => {
           if (!needsSocialSelection) {
             void executeSubmit(freshProfile);
@@ -1117,9 +1647,16 @@ export function FormFillPage() {
       return;
     }
 
-    const nextErrors = validateFormFields(true);
+    const nextErrors = validateFormFields(true, stageQuestionsSource);
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
+      setErrorTriggerCount((prev) => prev + 1);
+      const errPageIdx = formPages.findIndex((p) =>
+        p.items.some((item) => Boolean(nextErrors[item.id])),
+      );
+      if (errPageIdx >= 0 && errPageIdx !== safePageIndex) {
+        setCurrentPageIndex(errPageIdx);
+      }
       setSubmitError('Harap lengkapi semua kolom yang wajib diisi.');
       return;
     }
@@ -1235,6 +1772,11 @@ export function FormFillPage() {
               Masuk ke Akun
             </button>
           </div>
+        ) : (Boolean(profileUid) && isStagedForm && !stageProgressLoaded && !submittedId) ? (
+          <div className="py-16 flex flex-col items-center justify-center gap-3">
+            <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
+            <p className="text-sm text-slate-600">Memuat progres tahap Anda...</p>
+          </div>
         ) : (form.isArchived || (form.status === 'Closed' && !revisionTarget)) &&
           !submittedId ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
@@ -1248,7 +1790,7 @@ export function FormFillPage() {
               <strong>{form.title}</strong> tidak lagi menerima pengiriman jawaban baru.
             </p>
           </div>
-        ) : scheduleState === 'before_open' && !submittedId && !revisionTarget ? (
+        ) : scheduleState === 'before_open' && !submittedId && !revisionTarget && !hasActiveStageJourney ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
             <div className="w-10 h-10 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center mx-auto mb-3">
               <Clock className="w-5 h-5" />
@@ -1267,7 +1809,7 @@ export function FormFillPage() {
               .
             </p>
           </div>
-        ) : scheduleState === 'after_close' && !submittedId && !revisionTarget ? (
+        ) : scheduleState === 'after_close' && !submittedId && !revisionTarget && !hasActiveStageJourney ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
             <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center mx-auto mb-3">
               <Lock className="w-5 h-5" />
@@ -1283,7 +1825,7 @@ export function FormFillPage() {
               .
             </p>
           </div>
-        ) : quotaFull && !submittedId && !revisionTarget ? (
+        ) : quotaFull && !submittedId && !revisionTarget && !hasActiveStageJourney ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
             <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center mx-auto mb-3">
               <Lock className="w-5 h-5" />
@@ -1297,7 +1839,7 @@ export function FormFillPage() {
               pengisian.
             </p>
           </div>
-        ) : perUserQuotaFull && !submittedId && !revisionTarget ? (
+        ) : perUserQuotaFull && !submittedId && !revisionTarget && !hasActiveStageJourney ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
             <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center mx-auto mb-3">
               <Lock className="w-5 h-5" />
@@ -1318,6 +1860,51 @@ export function FormFillPage() {
             >
               Kembali ke Dashboard
             </Link>
+          </div>
+        ) : isStagedForm &&
+          rejectedStage1Submission &&
+          !stageProgressSubmission &&
+          !reapplyingAfterReject &&
+          !submittedId ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
+            <div className="w-10 h-10 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="text-lg font-semibold text-slate-900">
+                Pengajuan Tahap 1 Ditolak
+              </h1>
+              <p className="text-sm text-slate-600">
+                Pengajuan Anda pada <strong>{form.title}</strong> ditandai ditolak pada tahap awal sehingga tahap berikutnya tidak dibuka.
+              </p>
+              {rejectedStage1Submission.approvalNote?.trim() && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 max-w-md mx-auto">
+                  Catatan: {rejectedStage1Submission.approvalNote.trim()}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              {!quotaFull && !perUserQuotaFull && scheduleState === 'open' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleResetForNewSubmission();
+                    setReapplyingAfterReject(true);
+                    setActiveStageIndex(0);
+                    setCurrentPageIndex(0);
+                  }}
+                  className="px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg cursor-pointer"
+                >
+                  Ajukan Ulang Tahap 1
+                </button>
+              )}
+              <Link
+                to={`/submitted/${rejectedStage1Submission.id}`}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+              >
+                Lihat Riwayat
+              </Link>
+            </div>
           </div>
         ) : isTargetGateApplicable && !profile && !submittedId ? (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
@@ -1370,7 +1957,22 @@ export function FormFillPage() {
               )}
             </div>
           </div>
-        ) : submittedId ? (
+        ) : submittedId ? (() => {
+          const nextStageIdx = isStagedForm ? safeStageIndex + 1 : -1;
+          const nextStage =
+            isStagedForm && nextStageIdx < stages.length ? stages[nextStageIdx] : null;
+          const nextStageAccess =
+            isStagedForm && nextStage
+              ? evaluateStageAccess(
+                  stages,
+                  nextStageIdx,
+                  stageProgressSubmission?.stageStates,
+                  Date.now(),
+                  { allowEditAnswers: Boolean(form.allowEditAnswers) },
+                )
+              : null;
+
+          return (
           <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-5">
             <div className="w-11 h-11 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6" />
@@ -1378,8 +1980,12 @@ export function FormFillPage() {
             <div>
               <h1 className="text-xl font-bold text-slate-900">
                 {submittedWasRevision
-                  ? 'Revisi Berhasil Dikirim'
-                  : 'Formulir Berhasil Dikirim'}
+                  ? submittedStageTitle
+                    ? `Revisi ${submittedStageTitle} Berhasil Dikirim`
+                    : 'Revisi Berhasil Dikirim'
+                  : submittedStageTitle
+                    ? `${submittedStageTitle} Berhasil Dikirim`
+                    : 'Formulir Berhasil Dikirim'}
               </h1>
               <p className="mt-1.5 text-sm text-slate-600">
                 Terima kasih, <span className="font-medium text-slate-900">{profile?.name ?? 'Pengguna'}</span>.{' '}
@@ -1387,12 +1993,27 @@ export function FormFillPage() {
                   <>
                     Revisi Anda untuk <strong>{form.title}</strong> kini berstatus Menunggu Review.
                   </>
+                ) : isStagedForm && nextStage ? (
+                  nextStageAccess?.canSubmit ? (
+                    <>
+                      Anda dapat langsung melanjutkan ke <strong>{nextStage.title}</strong>.
+                    </>
+                  ) : (
+                    <>
+                      {nextStageAccess?.message || `Progres Anda pada ${form.title} telah tersimpan.`}
+                    </>
+                  )
                 ) : (
                   <>
                     Respons Anda untuk <strong>{form.title}</strong> telah tersimpan.
                   </>
                 )}
               </p>
+              {isStagedForm && stageProgressSummary && (
+                <p className="mt-2 text-xs text-slate-500 font-mono tabular-nums">
+                  Progres tahap: {stageProgressSummary.submittedCount}/{stageProgressSummary.totalStages} tahap dikirim
+                </p>
+              )}
               {form.submissionTargetEnabled &&
                 (activeTarget || latestCompletedTarget) && (() => {
                   const summaryTarget = activeTarget ?? latestCompletedTarget;
@@ -1417,29 +2038,69 @@ export function FormFillPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              {isStagedForm && nextStage && nextStageAccess?.canSubmit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmittedId(null);
+                    setSubmittedStageTitle(null);
+                    setActiveStageIndex(nextStageIdx);
+                    setCurrentPageIndex(0);
+                    setPendingFiles({});
+                    setPendingMultiFiles({});
+                    setFieldErrors({});
+                    setSubmitError(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="px-4 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer"
+                >
+                  Lanjut ke {nextStage.title}
+                </button>
+              )}
               <Link
                 to={`/submitted/${submittedId}`}
-                className="px-4 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors"
+                className={`px-4 py-2.5 text-sm font-medium rounded-lg transition-colors ${
+                  isStagedForm && nextStage && nextStageAccess?.canSubmit
+                    ? 'text-slate-700 bg-white border border-slate-200 hover:bg-slate-50'
+                    : 'text-white bg-brand-600 hover:bg-brand-700'
+                }`}
               >
                 Lihat Jawaban Saya
               </Link>
-              {!submittedWasRevision && !quotaFull && !perUserQuotaFull && (
+              {isStagedForm ? (
                 <button
                   type="button"
-                  onClick={handleResetForNewSubmission}
+                  onClick={() => {
+                    setSubmittedId(null);
+                    setSubmittedStageTitle(null);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
                   className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
                 >
-                  Kirim Jawaban Lain
+                  Lihat Ringkasan Tahap
                 </button>
+              ) : (
+                !submittedWasRevision &&
+                !quotaFull &&
+                !perUserQuotaFull && (
+                  <button
+                    type="button"
+                    onClick={handleResetForNewSubmission}
+                    className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                  >
+                    Kirim Jawaban Lain
+                  </button>
+                )
               )}
             </div>
-            {!submittedWasRevision && perUserQuotaFull && (
+            {!submittedWasRevision && !isStagedForm && perUserQuotaFull && (
               <p className="text-xs text-slate-500">
                 Anda telah mencapai batas maksimal pengisian ({mySubmissionCount}/{form.perUserResponseLimit}) untuk formulir ini.
               </p>
             )}
           </div>
-        ) : (
+          );
+        })() : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Header Card */}
             <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -1700,7 +2361,7 @@ export function FormFillPage() {
               </div>
             )}
 
-            {revisionTarget && (
+            {!isStagedForm && revisionTarget && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
                 <Pencil className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
                 <div className="text-sm text-amber-900 space-y-0.5">
@@ -1720,8 +2381,74 @@ export function FormFillPage() {
               </div>
             )}
 
+            {isStagedForm && (
+              <PageStepNavigator
+                pages={stageStepMetas}
+                currentPageIndex={safeStageIndex}
+                allowStepClick
+                onSelectPage={(idx) => {
+                  const targetMeta = stageStepMetas[idx];
+                  if (targetMeta && !targetMeta.locked) {
+                    setSubmitError(null);
+                    setActiveStageIndex(idx);
+                    setCurrentPageIndex(0);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                }}
+              />
+            )}
+
+            {isStagedForm && stageAccess?.canRevise && activeStageState && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
+                <Pencil className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
+                <div className="text-sm text-amber-900 space-y-0.5">
+                  <p className="font-semibold">
+                    {formatApprovalActionLabel(
+                      activeStageState.approvalStatus,
+                      activeStageState.approvalByRole,
+                      activeStageState.approvalByName,
+                    )}
+                  </p>
+                  {activeStageState.approvalNote?.trim() && (
+                    <p className="text-xs text-amber-800">
+                      Catatan: {activeStageState.approvalNote.trim()}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {isStagedForm && stageAccess?.isReadOnly && !stageAccess.isLocked && (
+              <div
+                className={`border rounded-xl p-4 flex items-start gap-3 ${
+                  stageAccess.approvalStatus === 'approved'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : stageAccess.approvalStatus === 'rejected'
+                      ? 'bg-red-50 border-red-200 text-red-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                {stageAccess.approvalStatus === 'approved' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                ) : stageAccess.approvalStatus === 'rejected' ? (
+                  <AlertCircle className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
+                ) : (
+                  <Clock className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
+                )}
+                <div className="text-sm space-y-0.5">
+                  <p className="font-semibold">{stageAccess.message}</p>
+                  {activeStageState?.approvalNote?.trim() && (
+                    <p className="text-xs opacity-90">
+                      Catatan: {activeStageState.approvalNote.trim()}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Question Cards */}
-            {questions.map((q) => {
+            {(() => {
+              const renderFillQuestionItem = (q: FormQuestion) => {
               if (q.type === 'read_only_text') {
                 return (
                   <ReadOnlyTextDisplay
@@ -1738,6 +2465,51 @@ export function FormFillPage() {
                     key={q.id}
                     title={q.title}
                     settings={q.contentBlockSettings}
+                  />
+                );
+              }
+              if (q.type === 'image') {
+                return (
+                  <ImageContentDisplay
+                    key={q.id}
+                    title={q.title}
+                    settings={q.imageSettings}
+                  />
+                );
+              }
+              if (q.type === 'copy_snippet') {
+                return (
+                  <CopySnippetDisplay
+                    key={q.id}
+                    title={q.title}
+                    settings={q.copySnippetSettings}
+                  />
+                );
+              }
+              if (q.type === 'file_attachment') {
+                return (
+                  <FileAttachmentDisplay
+                    key={q.id}
+                    title={q.title}
+                    settings={q.fileAttachmentSettings}
+                  />
+                );
+              }
+              if (q.type === 'video_embed') {
+                return (
+                  <VideoEmbedDisplay
+                    key={q.id}
+                    title={q.title}
+                    settings={q.videoEmbedSettings}
+                  />
+                );
+              }
+              if (q.type === 'link_card') {
+                return (
+                  <LinkCardDisplay
+                    key={q.id}
+                    title={q.title}
+                    settings={q.linkCardSettings}
                   />
                 );
               }
@@ -1822,8 +2594,271 @@ export function FormFillPage() {
                     />
                   )}
 
-                  {q.type === 'choice' && q.choiceSettings && (() => {
-                    const isMultiple = q.choiceSettings.allowMultiple;
+                  {q.type === 'number' && (() => {
+                    const numCfg = q.numberSettings;
+                    const isCurrency = numCfg?.mode === 'currency';
+                    const rawVal =
+                      typeof answers[q.id] === 'string' || typeof answers[q.id] === 'number'
+                        ? String(answers[q.id])
+                        : '';
+                    const parsedPreview = parseNumericValue(rawVal);
+
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand-600 focus-within:border-brand-600">
+                          {isCurrency && (
+                            <span className="px-3 py-2.5 text-sm font-mono font-semibold text-slate-600 bg-slate-50 border-r border-slate-200 shrink-0">
+                              Rp
+                            </span>
+                          )}
+                          <input
+                            type="number"
+                            inputMode={numCfg?.allowDecimal ? 'decimal' : 'numeric'}
+                            step={numCfg?.allowDecimal ? 'any' : '1'}
+                            min={numCfg?.min ?? undefined}
+                            max={numCfg?.max ?? undefined}
+                            value={rawVal}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              clearFieldError(q.id);
+                              setAnswers((prev) => ({ ...prev, [q.id]: val }));
+                            }}
+                            placeholder={isCurrency ? '0' : 'Masukkan angka'}
+                            className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-transparent focus:outline-none font-mono tabular-nums"
+                          />
+                          {!isCurrency && numCfg?.unit && (
+                            <span className="px-3 py-2.5 text-xs font-medium text-slate-600 bg-slate-50 border-l border-slate-200 shrink-0">
+                              {numCfg.unit}
+                            </span>
+                          )}
+                        </div>
+                        {isCurrency && parsedPreview !== null && (
+                          <p className="text-xs text-slate-500 font-mono tabular-nums">
+                            {formatCurrencyIDR(parsedPreview)}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {q.type === 'date' && (() => {
+                    const includeTime = Boolean(q.dateSettings?.includeTime);
+                    return (
+                      <input
+                        type={includeTime ? 'datetime-local' : 'date'}
+                        value={
+                          typeof answers[q.id] === 'string'
+                            ? (answers[q.id] as string)
+                            : ''
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          clearFieldError(q.id);
+                          setAnswers((prev) => ({ ...prev, [q.id]: val }));
+                        }}
+                        className="w-full sm:w-auto min-w-[220px] px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600 font-mono tabular-nums"
+                      />
+                    );
+                  })()}
+
+                  {q.type === 'dropdown' && q.choiceSettings && (() => {
+                    const allowOther = q.choiceSettings.allowOther !== false;
+                    const currentVal =
+                      typeof answers[q.id] === 'string' ? (answers[q.id] as string) : '';
+                    return (
+                      <div className="space-y-2.5">
+                        <select
+                          value={currentVal}
+                          onChange={(e) => {
+                            clearFieldError(q.id);
+                            setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }));
+                          }}
+                          className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600"
+                        >
+                          <option value="">-- Pilih jawaban --</option>
+                          {q.choiceSettings.options.map((opt, idx) => (
+                            <option key={idx} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                          {allowOther && <option value="__other__">Lainnya</option>}
+                        </select>
+                        {allowOther && currentVal === '__other__' && (
+                          <input
+                            type="text"
+                            maxLength={150}
+                            value={otherChoiceInputs[q.id] ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              clearFieldError(q.id);
+                              setOtherChoiceInputs((prev) => ({
+                                ...prev,
+                                [q.id]: val,
+                              }));
+                            }}
+                            placeholder="Masukkan pilihan lainnya..."
+                            className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-600 focus:border-brand-600"
+                          />
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {q.type === 'metrics_row' && (() => {
+                    const fields = q.metricsSettings?.fields ?? [];
+                    const currentMetric = isMetricsRowAnswer(answers[q.id])
+                      ? (answers[q.id] as MetricsRowAnswer)
+                      : { kind: 'metrics_row' as const, values: {} };
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-lg">
+                        {fields.map((field) => {
+                          const rawVal = currentMetric.values[field.id];
+                          const strVal =
+                            rawVal === undefined || rawVal === null ? '' : String(rawVal);
+                          const isCurrency = field.type === 'currency';
+                          const isNum = field.type === 'number' || isCurrency;
+                          return (
+                            <div key={field.id} className="space-y-1">
+                              <label className="block text-xs font-medium text-slate-700">
+                                {field.label}
+                                {(field.required || q.required) && (
+                                  <span className="text-red-600 ml-0.5">*</span>
+                                )}
+                              </label>
+                              <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand-600 focus-within:border-brand-600">
+                                {isCurrency && (
+                                  <span className="px-2.5 py-2 text-xs font-mono font-semibold text-slate-600 bg-slate-50 border-r border-slate-200 shrink-0">
+                                    Rp
+                                  </span>
+                                )}
+                                <input
+                                  type={isNum ? 'number' : 'text'}
+                                  inputMode={isNum ? 'decimal' : 'text'}
+                                  step={isNum ? 'any' : undefined}
+                                  maxLength={isNum ? undefined : 300}
+                                  value={strVal}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
+                                    clearFieldError(q.id);
+                                    setAnswers((prev) => {
+                                      const prevRow = isMetricsRowAnswer(prev[q.id])
+                                        ? (prev[q.id] as MetricsRowAnswer)
+                                        : { kind: 'metrics_row' as const, values: {} };
+                                      return {
+                                        ...prev,
+                                        [q.id]: {
+                                          kind: 'metrics_row',
+                                          values: {
+                                            ...prevRow.values,
+                                            [field.id]: nextVal,
+                                          },
+                                        },
+                                      };
+                                    });
+                                  }}
+                                  placeholder={isCurrency ? '0' : isNum ? '0' : 'Isi nilai'}
+                                  className={`w-full px-3 py-2 text-sm text-slate-900 bg-transparent focus:outline-none ${
+                                    isNum ? 'font-mono tabular-nums' : ''
+                                  }`}
+                                />
+                                {!isCurrency && field.unit && (
+                                  <span className="px-2.5 py-2 text-[11px] font-medium text-slate-500 bg-slate-50 border-l border-slate-200 shrink-0">
+                                    {field.unit}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+
+                  {q.type === 'consent' && (() => {
+                    const consentCfg = q.consentSettings ?? {
+                      statement: '',
+                      checkboxLabel: 'Saya menyetujui pernyataan di atas',
+                    };
+                    const currentConsent = isConsentAnswer(answers[q.id])
+                      ? (answers[q.id] as ConsentAnswer)
+                      : null;
+                    const agreed = Boolean(currentConsent?.agreed);
+                    return (
+                      <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+                        {consentCfg.statement && (
+                          <p className="text-sm text-slate-700 whitespace-pre-line leading-relaxed">
+                            <LinkifiedText text={consentCfg.statement} />
+                          </p>
+                        )}
+                        <label className="flex items-start gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={agreed}
+                            onChange={(e) => {
+                              clearFieldError(q.id);
+                              const checked = e.target.checked;
+                              setAnswers((prev) => ({
+                                ...prev,
+                                [q.id]: checked
+                                  ? {
+                                      kind: 'consent',
+                                      agreed: true,
+                                      agreedAt: new Date().toISOString(),
+                                    }
+                                  : { kind: 'consent', agreed: false },
+                              }));
+                            }}
+                            className="mt-0.5 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
+                          />
+                          <span>
+                            {consentCfg.checkboxLabel || 'Saya menyetujui pernyataan di atas'}
+                          </span>
+                        </label>
+                      </div>
+                    );
+                  })()}
+
+                  {q.type === 'whatsapp' && (() => {
+                    const defaultCode = q.whatsappSettings?.defaultCountryCode ?? '+62';
+                    const rawVal =
+                      typeof answers[q.id] === 'string' ? (answers[q.id] as string) : '';
+                    const validWa = rawVal.trim()
+                      ? isValidWhatsAppNumber(rawVal, defaultCode)
+                      : false;
+                    const normalizedWa = rawVal.trim()
+                      ? normalizeWhatsAppNumber(rawVal, defaultCode)
+                      : '';
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand-600 focus-within:border-brand-600">
+                          <span className="px-3 py-2.5 text-xs font-mono font-semibold text-slate-600 bg-slate-50 border-r border-slate-200 shrink-0">
+                            {defaultCode}
+                          </span>
+                          <input
+                            type="tel"
+                            inputMode="tel"
+                            maxLength={32}
+                            value={rawVal}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              clearFieldError(q.id);
+                              setAnswers((prev) => ({ ...prev, [q.id]: val }));
+                            }}
+                            placeholder="081234567890"
+                            className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-transparent focus:outline-none font-mono tabular-nums"
+                          />
+                        </div>
+                        {validWa && normalizedWa && (
+                          <p className="text-xs text-slate-500 font-mono tabular-nums">
+                            Terformat: {formatWhatsAppDisplay(normalizedWa)}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {(q.type === 'choice' || q.type === 'checkbox') && q.choiceSettings && (() => {
+                    const isMultiple = q.type === 'checkbox' || q.choiceSettings.allowMultiple;
                     const allowOther = q.choiceSettings.allowOther !== false;
                     const otherSelected = isMultiple
                       ? Array.isArray(answers[q.id]) &&
@@ -2292,98 +3327,200 @@ export function FormFillPage() {
                     );
                   })()}
 
-                  {q.type === 'upload_file' && q.uploadSettings && (
-                    <div className="space-y-2">
-                      {q.uploadSettings.isSensitive && (
-                        <div className="flex items-start gap-2 px-3 py-2 bg-amber-50/80 border border-amber-200 rounded-lg text-xs text-amber-900">
-                          <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                          <span>
-                            Sensitif content dienkripsi dan hanya dapat dilihat oleh pemilik formulir.
-                          </span>
-                        </div>
-                      )}
-                      {selectedFile ? (
-                        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg">
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-slate-900 truncate">
-                              {selectedFile.name}
-                            </p>
-                            <p className="text-xs text-slate-500 font-mono tabular-nums">
-                              {formatFileSize(selectedFile.size)}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveFile(q.id)}
-                            aria-label="Hapus file terpilih"
-                            className="p-1.5 text-slate-500 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ) : existingFileAnswers[q.id] ? (
-                        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg">
-                          <div className="min-w-0">
-                            {isSensitiveFileAnswer(existingFileAnswers[q.id]) ? (
-                              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 truncate max-w-full">
-                                <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                <span className="truncate">
-                                  Sensitif content tersimpan · {existingFileAnswers[q.id].fileName}
-                                </span>
-                              </span>
-                            ) : (
-                              <a
-                                href={existingFileAnswers[q.id].downloadURL}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700 truncate max-w-full"
-                              >
-                                <span className="truncate">
-                                  {existingFileAnswers[q.id].fileName}
-                                </span>
-                                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                              </a>
-                            )}
-                            <p className="text-xs text-slate-500 font-mono tabular-nums">
-                              {formatFileSize(existingFileAnswers[q.id].fileSize)}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveExistingFile(q.id)}
-                            aria-label="Ganti atau hapus file sebelumnya"
-                            className="p-1.5 text-slate-500 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ) : (
-                        <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border border-dashed border-slate-300 hover:border-brand-400 rounded-lg bg-slate-50 cursor-pointer transition-colors">
-                          <div className="flex items-center gap-3 text-xs text-slate-600">
-                            <FileUp className="w-4 h-4 text-slate-500 shrink-0" />
+                  {q.type === 'upload_file' && q.uploadSettings && (() => {
+                    const isMultiUpload = Boolean(q.uploadSettings.allowMultiple);
+                    const maxFiles = Math.min(10, Math.max(2, q.uploadSettings.maxFiles ?? 5));
+                    const existingMulti = existingMultiFileAnswers[q.id] ?? [];
+                    const pendingMulti = pendingMultiFiles[q.id] ?? [];
+                    const totalMultiCount = existingMulti.length + pendingMulti.length;
+
+                    return (
+                      <div className="space-y-2">
+                        {q.uploadSettings.isSensitive && (
+                          <div className="flex items-start gap-2 px-3 py-2 bg-amber-50/80 border border-amber-200 rounded-lg text-xs text-amber-900">
+                            <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                             <span>
-                              Pilih file ({q.uploadSettings.acceptedTypes
-                                .map((t) => UPLOAD_CATEGORY_LABELS[t])
-                                .join(', ')}{' '}
-                              · Maks {q.uploadSettings.maxSizeMB} MB)
+                              Sensitif content dienkripsi dan hanya dapat dilihat oleh pemilik formulir.
                             </span>
                           </div>
-                          <span className="text-xs font-medium text-brand-600 shrink-0">
-                            Pilih File
-                          </span>
-                          <input
-                            type="file"
-                            className="hidden"
-                            accept={getAcceptAttribute(q.uploadSettings)}
-                            onChange={(e) => {
-                              handleFileChange(q, e.target.files?.[0] ?? null);
-                              e.target.value = '';
-                            }}
-                          />
-                        </label>
-                      )}
-                    </div>
-                  )}
+                        )}
+
+                        {isMultiUpload ? (
+                          <div className="space-y-2">
+                            {existingMulti.map((fileAns, idx) => (
+                              <div
+                                key={`existing-${idx}-${fileAns.fileName}`}
+                                className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg"
+                              >
+                                <div className="min-w-0">
+                                  {isSensitiveFileAnswer(fileAns) ? (
+                                    <span className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 truncate max-w-full">
+                                      <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                      <span className="truncate">
+                                        Sensitif content tersimpan · {fileAns.fileName}
+                                      </span>
+                                    </span>
+                                  ) : (
+                                    <a
+                                      href={fileAns.downloadURL}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700 truncate max-w-full"
+                                    >
+                                      <span className="truncate">{fileAns.fileName}</span>
+                                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                    </a>
+                                  )}
+                                  <p className="text-xs text-slate-500 font-mono tabular-nums">
+                                    {formatFileSize(fileAns.fileSize)}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveMultiExistingFile(q.id, idx)}
+                                  aria-label="Hapus file tersimpan"
+                                  className="p-1.5 text-slate-500 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
+                                >
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                            ))}
+
+                            {pendingMulti.map((file, idx) => (
+                              <div
+                                key={`pending-${idx}-${file.name}`}
+                                className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-sm font-medium text-slate-900 truncate">
+                                    {file.name}
+                                  </p>
+                                  <p className="text-xs text-slate-500 font-mono tabular-nums">
+                                    {formatFileSize(file.size)}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveMultiPendingFile(q.id, idx)}
+                                  aria-label="Hapus file terpilih"
+                                  className="p-1.5 text-slate-500 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
+                                >
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                            ))}
+
+                            {totalMultiCount < maxFiles && (
+                              <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border border-dashed border-slate-300 hover:border-brand-400 rounded-lg bg-slate-50 cursor-pointer transition-colors">
+                                <div className="flex items-center gap-3 text-xs text-slate-600">
+                                  <FileUp className="w-4 h-4 text-slate-500 shrink-0" />
+                                  <span>
+                                    Tambah file ({totalMultiCount}/{maxFiles} file ·{' '}
+                                    {q.uploadSettings.acceptedTypes
+                                      .map((t) => UPLOAD_CATEGORY_LABELS[t])
+                                      .join(', ')}{' '}
+                                    · Maks {q.uploadSettings.maxSizeMB} MB/file)
+                                  </span>
+                                </div>
+                                <span className="text-xs font-medium text-brand-600 shrink-0">
+                                  Pilih File
+                                </span>
+                                <input
+                                  type="file"
+                                  multiple
+                                  className="hidden"
+                                  accept={getAcceptAttribute(q.uploadSettings)}
+                                  onChange={(e) => {
+                                    handleMultiFilesAdd(q, e.target.files);
+                                    e.target.value = '';
+                                  }}
+                                />
+                              </label>
+                            )}
+                          </div>
+                        ) : selectedFile ? (
+                          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-slate-900 truncate">
+                                {selectedFile.name}
+                              </p>
+                              <p className="text-xs text-slate-500 font-mono tabular-nums">
+                                {formatFileSize(selectedFile.size)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveFile(q.id)}
+                              aria-label="Hapus file terpilih"
+                              className="p-1.5 text-slate-500 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : existingFileAnswers[q.id] ? (
+                          <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                            <div className="min-w-0">
+                              {isSensitiveFileAnswer(existingFileAnswers[q.id]) ? (
+                                <span className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 truncate max-w-full">
+                                  <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                  <span className="truncate">
+                                    Sensitif content tersimpan · {existingFileAnswers[q.id].fileName}
+                                  </span>
+                                </span>
+                              ) : (
+                                <a
+                                  href={existingFileAnswers[q.id].downloadURL}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700 truncate max-w-full"
+                                >
+                                  <span className="truncate">
+                                    {existingFileAnswers[q.id].fileName}
+                                  </span>
+                                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                </a>
+                              )}
+                              <p className="text-xs text-slate-500 font-mono tabular-nums">
+                                {formatFileSize(existingFileAnswers[q.id].fileSize)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveExistingFile(q.id)}
+                              aria-label="Ganti atau hapus file sebelumnya"
+                              className="p-1.5 text-slate-500 hover:text-red-600 rounded-lg cursor-pointer shrink-0"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border border-dashed border-slate-300 hover:border-brand-400 rounded-lg bg-slate-50 cursor-pointer transition-colors">
+                            <div className="flex items-center gap-3 text-xs text-slate-600">
+                              <FileUp className="w-4 h-4 text-slate-500 shrink-0" />
+                              <span>
+                                Pilih file ({q.uploadSettings.acceptedTypes
+                                  .map((t) => UPLOAD_CATEGORY_LABELS[t])
+                                  .join(', ')}{' '}
+                                · Maks {q.uploadSettings.maxSizeMB} MB)
+                              </span>
+                            </div>
+                            <span className="text-xs font-medium text-brand-600 shrink-0">
+                              Pilih File
+                            </span>
+                            <input
+                              type="file"
+                              className="hidden"
+                              accept={getAcceptAttribute(q.uploadSettings)}
+                              onChange={(e) => {
+                                handleFileChange(q, e.target.files?.[0] ?? null);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {errorMsg && (
                     <p role="alert" className="text-xs text-red-600">
@@ -2392,10 +3529,101 @@ export function FormFillPage() {
                   )}
                 </div>
               );
-            })}
+              };
+
+              const { leadingItems, sections } = groupItemsBySection(
+                activePage?.items ?? stageQuestionsSource,
+                `fill-s${safeStageIndex}-p${safePageIndex}`,
+              );
+
+              if (isStagedForm && stageAccess?.isLocked) {
+                const recommendedIdx = stageProgressSummary?.recommendedStageIndex ?? 0;
+                const canJumpRecommended =
+                  recommendedIdx !== safeStageIndex &&
+                  !stageStepMetas[recommendedIdx]?.locked;
+                return (
+                  <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
+                    <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center mx-auto">
+                      <Lock className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <h2 className="text-base font-semibold text-slate-900">
+                        {activeStage?.title || 'Tahap Terkunci'}
+                      </h2>
+                      <p className="text-sm text-slate-600">{stageAccess.message}</p>
+                    </div>
+                    {canJumpRecommended && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveStageIndex(recommendedIdx);
+                          setCurrentPageIndex(0);
+                          setSubmitError(null);
+                        }}
+                        className="inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg cursor-pointer"
+                      >
+                        Buka {stages[recommendedIdx]?.title ?? `Tahap ${recommendedIdx + 1}`}
+                      </button>
+                    )}
+                  </div>
+                );
+              }
+
+              const isStageFieldsReadOnly = Boolean(isStagedForm && stageAccess?.isReadOnly);
+
+              return (
+                <>
+                  {isMultiPageForm && (
+                    <PageStepNavigator
+                      pages={formPageMetas}
+                      currentPageIndex={safePageIndex}
+                      allowStepClick
+                      onSelectPage={(idx) => {
+                        if (idx <= safePageIndex) {
+                          setSubmitError(null);
+                          setCurrentPageIndex(idx);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      }}
+                    />
+                  )}
+                  <fieldset
+                    disabled={isStageFieldsReadOnly}
+                    className={`space-y-4 ${isStageFieldsReadOnly ? 'opacity-90' : ''}`}
+                  >
+                    {leadingItems.map((q) => renderFillQuestionItem(q))}
+                    {sections.map((group) => {
+                      const requiredCount = group.items.filter(
+                        (item) => item.required,
+                      ).length;
+                      const hasError = group.items.some((item) =>
+                        Boolean(fieldErrors[item.id]),
+                      );
+                      return (
+                        <SectionGroupDisplay
+                          key={group.sectionKey}
+                          title={group.section.title}
+                          description={group.section.description}
+                          settings={group.section.sectionSettings}
+                          itemCount={group.items.length}
+                          requiredCount={requiredCount}
+                          hasError={hasError}
+                          errorTriggerCount={errorTriggerCount}
+                        >
+                          {group.items.map((item) => renderFillQuestionItem(item))}
+                        </SectionGroupDisplay>
+                      );
+                    })}
+                  </fieldset>
+                </>
+              );
+            })()}
 
             {/* Take Item Card (Standalone, Live) */}
-            {form.takeItemListId && (
+            {form.takeItemListId &&
+              isLastFormPage &&
+              (!isStagedForm || safeStageIndex === 0) &&
+              !(isStagedForm && stageAccess?.isLocked) && (
               <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-brand-600">
@@ -2431,20 +3659,69 @@ export function FormFillPage() {
               </div>
             )}
 
-            <div className="pt-2 flex justify-end">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-              >
-                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                {submitting
-                  ? 'Mengirim...'
-                  : revisionTarget
-                    ? 'Kirim Ulang Revisi'
-                    : 'Kirim Formulir'}
-              </button>
-            </div>
+            {!(isStagedForm && stageAccess?.isLocked) && (
+              <div className="pt-2 flex items-center justify-between gap-3">
+                {!isFirstFormPage ? (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handlePrevPage}
+                    className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Sebelumnya
+                  </button>
+                ) : (
+                  <div />
+                )}
+
+                {!isLastFormPage ? (
+                  <button
+                    type="button"
+                    onClick={handleNextPage}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {activePage?.breakItem?.pageBreakSettings?.nextButtonLabel?.trim() ||
+                      'Berikutnya'}
+                  </button>
+                ) : isStagedForm && stageAccess?.isReadOnly ? (() => {
+                  const nextIdx = safeStageIndex + 1;
+                  const nextUnlocked =
+                    nextIdx < stages.length && !stageStepMetas[nextIdx]?.locked;
+                  if (!nextUnlocked) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveStageIndex(nextIdx);
+                        setCurrentPageIndex(0);
+                        setSubmitError(null);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Lanjut ke {stages[nextIdx]?.title ?? `Tahap ${nextIdx + 1}`}
+                    </button>
+                  );
+                })() : (
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {submitting
+                      ? 'Mengirim...'
+                      : isStagedForm
+                        ? stageAccess?.canRevise
+                          ? `Kirim Ulang Revisi ${activeStage?.title ?? ''}`.trim()
+                          : activeStage?.nextButtonLabel || `Kirim ${activeStage?.title ?? 'Tahap'}`
+                        : revisionTarget
+                          ? 'Kirim Ulang Revisi'
+                          : 'Kirim Formulir'}
+                  </button>
+                )}
+              </div>
+            )}
           </form>
         )}
       </main>

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -19,6 +19,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { useModalFocusTrap } from '@/src/utils/useModalFocusTrap';
 import {
   PAYMENT_STATUS_META,
   PaymentActionCell,
@@ -99,46 +100,12 @@ function formatGroupedDigits(rawDigits: string): string {
 
 function SummaryCardIllustration() {
   return (
-    <svg
-      viewBox="0 0 120 92"
-      className="w-24 h-20 mx-auto"
-      fill="none"
+    <div
+      className="w-14 h-14 rounded-2xl bg-white border border-brand-100 text-brand-600 flex items-center justify-center shadow-xs mx-auto"
       aria-hidden="true"
     >
-      {/* Accent rays */}
-      <path
-        d="M84 12L89 5M96 20L104 16M98 32H106"
-        stroke="#2563EB"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-      {/* Card base */}
-      <g transform="rotate(-8 52 46)">
-        <rect
-          x="14"
-          y="22"
-          width="74"
-          height="50"
-          rx="10"
-          fill="#93C5FD"
-        />
-        <path
-          d="M14 32C14 26.4772 18.4772 22 24 22H78C83.5228 22 88 26.4772 88 32V38H14V32Z"
-          fill="#2563EB"
-        />
-        <rect x="24" y="47" width="32" height="5" rx="2.5" fill="#EFF6FF" />
-        <rect x="24" y="57" width="20" height="5" rx="2.5" fill="#DBEAFE" />
-      </g>
-      {/* Emerald check badge */}
-      <circle cx="82" cy="62" r="17" fill="#10B981" stroke="#EFF6FF" strokeWidth="3.5" />
-      <path
-        d="M75 62.5L79.8 67L89.5 57.5"
-        stroke="#FFFFFF"
-        strokeWidth="3.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+      <Wallet className="w-7 h-7" />
+    </div>
   );
 }
 
@@ -173,6 +140,10 @@ export function CreatePersonalPaymentModal({
   const [draftRecipients, setDraftRecipients] = useState<DraftRecipient[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const discardModalRef = useRef<HTMLDivElement>(null);
+  const discardTitleId = useId();
 
   const filteredContacts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -300,6 +271,20 @@ export function CreatePersonalPaymentModal({
     Boolean(nominalDigits) ||
     draftRecipients.length > 0;
 
+  const handleAttemptClose = () => {
+    if (submitting) return;
+    if (hasSummaryPreview) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    onClose();
+  };
+
+  useModalFocusTrap(!confirmDiscardOpen, modalRef, handleAttemptClose);
+  useModalFocusTrap(confirmDiscardOpen, discardModalRef, () =>
+    setConfirmDiscardOpen(false),
+  );
+
   const recipientTriggerLabel = useMemo(() => {
     if (draftRecipients.length === 0) return 'Pilih penerima';
     if (draftRecipients.length === 1) {
@@ -366,24 +351,24 @@ export function CreatePersonalPaymentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/45 backdrop-blur-[1px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
       <div
         className="fixed inset-0"
-        onClick={() => {
-          if (!submitting) onClose();
-        }}
+        onClick={handleAttemptClose}
         aria-hidden="true"
       />
       <div
+        ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-payment-modal-title"
-        className="relative z-10 bg-white rounded-2xl shadow-xl max-w-3xl w-full border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden"
+        tabIndex={-1}
+        className="relative z-10 bg-white rounded-3xl shadow-xl max-w-3xl w-full border border-slate-200/80 max-h-[92vh] flex flex-col overflow-hidden outline-none fb-modal-panel"
       >
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-slate-100 flex items-start justify-between gap-4 shrink-0">
           <div className="flex items-start gap-3.5 min-w-0">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-brand-50 border border-brand-100 text-brand-600 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-brand-50 border border-brand-100 text-brand-600 flex items-center justify-center shrink-0">
               <Wallet className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -401,9 +386,9 @@ export function CreatePersonalPaymentModal({
           <button
             type="button"
             disabled={submitting}
-            onClick={onClose}
+            onClick={handleAttemptClose}
             aria-label="Tutup modal"
-            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer shrink-0 disabled:opacity-50"
           >
             <X className="w-4 h-4" />
           </button>
@@ -437,7 +422,7 @@ export function CreatePersonalPaymentModal({
                       if (errorMsg) setErrorMsg(null);
                     }}
                     placeholder="Contoh: Bonus Agustus, Apresiasi Tim, dll..."
-                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-shadow"
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-shadow"
                   />
                 </div>
 
@@ -454,7 +439,7 @@ export function CreatePersonalPaymentModal({
                     type="button"
                     aria-expanded={pickerOpen}
                     onClick={() => setPickerOpen((prev) => !prev)}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 text-sm bg-white border rounded-xl transition-colors cursor-pointer text-left ${
+                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 text-sm bg-white border rounded-2xl transition-colors cursor-pointer text-left ${
                       pickerOpen
                         ? 'border-brand-500 ring-2 ring-brand-500/20'
                         : 'border-slate-200 hover:border-slate-300'
@@ -480,26 +465,26 @@ export function CreatePersonalPaymentModal({
                   </button>
 
                   {pickerOpen && (
-                    <div className="mt-2 bg-white border border-slate-200 rounded-xl shadow-md overflow-hidden">
+                    <div className="mt-2 bg-white border border-slate-200/80 rounded-2xl shadow-md overflow-hidden">
                       {contacts.length > 0 && (
                         <>
                           <div className="p-2.5 border-b border-slate-100 flex items-center gap-2 bg-slate-50/70">
                             <div className="relative flex-1">
-                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                               <input
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Cari anggota atau partner..."
                                 aria-label="Cari penerima"
-                                className="w-full pl-8 pr-2.5 py-1.5 text-xs text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                                className="w-full pl-8 pr-2.5 py-1.5 text-xs text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
                               />
                             </div>
                             {filteredContacts.length > 1 && (
                               <button
                                 type="button"
                                 onClick={handleToggleAllFiltered}
-                                className="px-2.5 py-1.5 text-xs font-medium text-brand-600 hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-3 py-1.5 text-xs font-medium text-brand-600 hover:text-brand-700 hover:bg-brand-50 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 {allFilteredSelected ? 'Batal pilih' : 'Pilih semua'}
                               </button>
@@ -519,7 +504,7 @@ export function CreatePersonalPaymentModal({
                                     key={contact.uid}
                                     type="button"
                                     onClick={() => handleToggleContact(contact)}
-                                    className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                                    className={`w-full min-h-11 flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
                                       isSelected
                                         ? 'bg-brand-50/60'
                                         : 'bg-white hover:bg-slate-50'
@@ -529,7 +514,7 @@ export function CreatePersonalPaymentModal({
                                       <p className="text-xs sm:text-sm font-medium text-slate-900 truncate">
                                         {contact.name}
                                       </p>
-                                      <p className="text-[11px] text-slate-500 truncate">
+                                      <p className="text-xs text-slate-500 truncate">
                                         {RECIPIENT_ROLE_LABELS[contact.relationType]}
                                         {contact.teamName
                                           ? ` · ${contact.teamName}`
@@ -590,13 +575,13 @@ export function CreatePersonalPaymentModal({
                                 }}
                                 placeholder="Nama penerima di luar daftar..."
                                 aria-label="Nama penerima manual"
-                                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                                className="flex-1 min-w-0 px-3 py-1.5 text-xs text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
                               />
                               <button
                                 type="button"
                                 disabled={!manualName.trim()}
                                 onClick={handleAddManualRecipient}
-                                className="px-3 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 Tambah
                               </button>
@@ -625,7 +610,7 @@ export function CreatePersonalPaymentModal({
                   >
                     Nominal
                   </label>
-                  <div className="flex items-stretch border border-slate-200 rounded-xl bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-brand-500 transition-shadow">
+                  <div className="flex items-stretch border border-slate-200 rounded-2xl bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-brand-500 transition-shadow">
                     <span className="px-3.5 py-2.5 text-sm font-medium text-slate-500 bg-slate-50 border-r border-slate-200 flex items-center select-none shrink-0">
                       Rp
                     </span>
@@ -660,14 +645,14 @@ export function CreatePersonalPaymentModal({
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="Tambahkan catatan jika diperlukan..."
-                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 resize-y min-h-[84px] transition-shadow"
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 resize-y min-h-[84px] transition-shadow"
                   />
                 </div>
               </div>
 
               {/* Right Column: Live Ringkasan Card */}
               <div className="md:col-span-5 flex flex-col">
-                <div className="flex-1 bg-brand-50/75 border border-brand-100 rounded-2xl p-5 flex flex-col justify-between gap-4">
+                <div className="flex-1 bg-brand-50/70 border border-brand-100 rounded-3xl p-5 flex flex-col justify-between gap-4">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-slate-900">
                       Ringkasan
@@ -704,13 +689,13 @@ export function CreatePersonalPaymentModal({
                         )}
 
                         {draftRecipients.length === 0 ? (
-                          <div className="py-5 text-center border border-dashed border-brand-200/80 rounded-xl bg-white/60 px-3">
+                          <div className="py-5 text-center border border-dashed border-brand-200 rounded-2xl bg-white/90 px-3">
                             <p className="text-xs text-slate-500">
                               Pilih satu atau beberapa penerima di kolom kiri.
                             </p>
                           </div>
                         ) : (
-                          <div className="bg-white border border-brand-100 rounded-xl divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                          <div className="bg-white border border-brand-100 rounded-2xl divide-y divide-slate-100 max-h-56 overflow-y-auto">
                             {draftRecipients.map((row) => (
                               <div
                                 key={row.id}
@@ -743,7 +728,7 @@ export function CreatePersonalPaymentModal({
                                           )
                                         }
                                         aria-label={`Nominal ${row.recipientName}`}
-                                        className="w-full pl-7 pr-2 py-1 text-xs font-mono tabular-nums text-right text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-500"
+                                        className="w-full pl-7 pr-2 py-1 text-xs font-mono tabular-nums text-right text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-500"
                                       />
                                     </div>
                                   ) : (
@@ -758,7 +743,7 @@ export function CreatePersonalPaymentModal({
                                       handleRemoveDraftRecipient(row.id)
                                     }
                                     aria-label={`Hapus ${row.recipientName}`}
-                                    className="p-1 text-slate-400 hover:text-red-600 rounded-lg transition-colors cursor-pointer"
+                                    className="inline-flex items-center justify-center min-w-9 min-h-9 sm:min-w-8 sm:min-h-8 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors cursor-pointer"
                                   >
                                     <X className="w-3.5 h-3.5" />
                                   </button>
@@ -769,7 +754,7 @@ export function CreatePersonalPaymentModal({
                         )}
                       </div>
 
-                      <div className="pt-3 border-t border-brand-200/70 flex items-center justify-between gap-2">
+                      <div className="pt-3 border-t border-brand-200 flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-slate-600">
                           Total Pembayaran
                         </span>
@@ -786,7 +771,7 @@ export function CreatePersonalPaymentModal({
             {errorMsg && (
               <div
                 role="alert"
-                className="mt-4 flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700"
+                className="mt-4 flex items-start gap-2 p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700"
               >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
@@ -799,15 +784,15 @@ export function CreatePersonalPaymentModal({
             <button
               type="button"
               disabled={submitting}
-              onClick={onClose}
-              className="w-full sm:w-auto px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+              onClick={handleAttemptClose}
+              className="w-full sm:w-auto min-h-11 sm:min-h-10 px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-full shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto min-h-11 sm:min-h-10 inline-flex items-center justify-center gap-2 px-6 py-2.5 text-xs sm:text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
             >
               {submitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -819,6 +804,52 @@ export function CreatePersonalPaymentModal({
           </div>
         </form>
       </div>
+
+      {confirmDiscardOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
+          <div
+            className="fixed inset-0"
+            onClick={() => setConfirmDiscardOpen(false)}
+            aria-hidden="true"
+          />
+          <div
+            ref={discardModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={discardTitleId}
+            tabIndex={-1}
+            className="relative z-10 bg-white rounded-3xl shadow-xl max-w-sm w-full p-6 border border-slate-200/80 space-y-4 outline-none fb-modal-panel"
+          >
+            <div className="space-y-1.5">
+              <h3 id={discardTitleId} className="text-base font-bold text-slate-900">
+                Buang Perubahan Pembayaran?
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Data pembayaran yang sudah Anda isi belum disimpan dan akan hilang jika modal ditutup.
+              </p>
+            </div>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDiscardOpen(false)}
+                className="min-h-11 sm:min-h-9 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer"
+              >
+                Lanjut Mengisi
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDiscardOpen(false);
+                  onClose();
+                }}
+                className="min-h-11 sm:min-h-9 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-full transition-colors cursor-pointer"
+              >
+                Buang Perubahan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -857,6 +888,12 @@ function AddPersonalRecipientsModal({
   const [manualAmount, setManualAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  useModalFocusTrap(true, modalRef, () => {
+    if (!submitting) onClose();
+  });
 
   const toggleUid = (uid: string) => {
     setSelectedUids((prev) =>
@@ -920,7 +957,7 @@ function AddPersonalRecipientsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
       <div
         className="fixed inset-0"
         onClick={() => {
@@ -928,26 +965,39 @@ function AddPersonalRecipientsModal({
         }}
         aria-hidden="true"
       />
-      <div className="relative z-10 bg-white rounded-2xl shadow-xl max-w-lg w-full border border-slate-200 max-h-[85vh] flex flex-col overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-900">
-            Tambah Penerima Pembayaran
-          </h3>
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="relative z-10 bg-white rounded-3xl shadow-xl max-w-lg w-full border border-slate-200/80 max-h-[85vh] flex flex-col overflow-hidden outline-none fb-modal-panel"
+      >
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-2xl bg-brand-50 border border-brand-100 text-brand-600 flex items-center justify-center shrink-0">
+              <UserPlus className="w-4 h-4" />
+            </span>
+            <h3 id={titleId} className="text-base font-bold text-slate-900 truncate">
+              Tambah Penerima Pembayaran
+            </h3>
+          </div>
           <button
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="p-1 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+            aria-label="Tutup modal"
+            className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer disabled:opacity-50"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
           <div>
             <label
               htmlFor="add-recipient-default-amount"
-              className="block text-xs font-medium text-slate-700 mb-1"
+              className="block text-xs font-medium text-slate-700 mb-1.5"
             >
               Nominal Awal per Penerima (Rp)
             </label>
@@ -959,7 +1009,7 @@ function AddPersonalRecipientsModal({
               value={defaultAmount}
               onChange={(e) => setDefaultAmount(e.target.value)}
               placeholder="Contoh: 100000"
-              className="w-full px-3 py-2 text-sm font-mono tabular-nums text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full min-h-10 px-3.5 py-2 text-sm font-mono tabular-nums text-slate-900 bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
 
@@ -968,13 +1018,13 @@ function AddPersonalRecipientsModal({
               <span className="block text-xs font-semibold text-slate-700">
                 Anggota &amp; Partner Tersedia
               </span>
-              <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+              <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 border border-slate-200/80 rounded-2xl">
                 {availableContacts.map((c) => {
                   const checked = selectedUids.includes(c.uid);
                   return (
                     <label
                       key={c.uid}
-                      className="flex items-center gap-2.5 px-3 py-2 cursor-pointer hover:bg-slate-50"
+                      className="min-h-11 flex items-center gap-2.5 px-3.5 py-2.5 cursor-pointer hover:bg-slate-50"
                     >
                       <input
                         type="checkbox"
@@ -986,7 +1036,7 @@ function AddPersonalRecipientsModal({
                         <p className="text-xs font-semibold text-slate-900 truncate">
                           {c.name}
                         </p>
-                        <p className="text-[11px] text-slate-500 truncate">
+                        <p className="text-xs text-slate-500 truncate">
                           {RECIPIENT_ROLE_LABELS[c.relationType]}
                           {c.teamName ? ` · ${c.teamName}` : ''}
                         </p>
@@ -998,18 +1048,19 @@ function AddPersonalRecipientsModal({
             </div>
           )}
 
-          <div className="space-y-1.5 pt-1 border-t border-slate-100">
+          <div className="space-y-1.5 pt-2 border-t border-slate-100">
             <span className="block text-xs font-medium text-slate-700">
               Atau Penerima Manual (Opsional)
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <input
                 type="text"
                 maxLength={80}
                 value={manualName}
                 onChange={(e) => setManualName(e.target.value)}
                 placeholder="Nama penerima"
-                className="px-3 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                aria-label="Nama penerima manual"
+                className="min-h-10 px-3.5 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               <input
                 type="number"
@@ -1018,24 +1069,29 @@ function AddPersonalRecipientsModal({
                 value={manualAmount}
                 onChange={(e) => setManualAmount(e.target.value)}
                 placeholder="Nominal (opsional)"
-                className="px-3 py-2 text-xs font-mono tabular-nums text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+                aria-label="Nominal penerima manual"
+                className="min-h-10 px-3.5 py-2 text-xs font-mono tabular-nums text-slate-900 bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
           </div>
 
           {errorMsg && (
-            <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
-              {errorMsg}
+            <div
+              role="alert"
+              className="flex items-start gap-2 p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
             </div>
           )}
         </div>
 
-        <div className="px-5 py-3.5 border-t border-slate-100 flex justify-end gap-2 bg-slate-50">
+        <div className="px-5 sm:px-6 py-4 border-t border-slate-100 flex justify-end gap-2 bg-slate-50">
           <button
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+            className="min-h-11 sm:min-h-9 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-full transition-colors cursor-pointer disabled:opacity-50"
           >
             Batal
           </button>
@@ -1043,7 +1099,7 @@ function AddPersonalRecipientsModal({
             type="button"
             disabled={submitting}
             onClick={() => void handleSave()}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
           >
             {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>Tambahkan</span>
@@ -1057,6 +1113,7 @@ function AddPersonalRecipientsModal({
 interface PersonalPaymentCardProps {
   payment: PersonalPaymentRecord;
   isTogglingCompletion: boolean;
+  disabled?: boolean;
   onOpen: (payment: PersonalPaymentRecord) => void;
   onToggleCompletion: (payment: PersonalPaymentRecord) => void;
 }
@@ -1064,6 +1121,7 @@ interface PersonalPaymentCardProps {
 export function PersonalPaymentCard({
   payment,
   isTogglingCompletion,
+  disabled = false,
   onOpen,
   onToggleCompletion,
 }: PersonalPaymentCardProps) {
@@ -1082,19 +1140,19 @@ export function PersonalPaymentCard({
 
   return (
     <div
-      className={`rounded-xl border shadow-xs transition-all flex flex-col justify-between ${
+      className={`rounded-3xl border shadow-xs transition-all duration-150 flex flex-col justify-between ${
         isCompleted
-          ? 'bg-emerald-50/25 border-emerald-200/80 hover:border-emerald-300'
-          : 'bg-white border-slate-200 hover:border-brand-300 hover:shadow-md'
+          ? 'bg-emerald-50/60 border-emerald-200/80 hover:border-emerald-300'
+          : 'fb-finance-surface border-slate-200/80 hover:border-brand-300 hover:shadow-md hover:-translate-y-0.5'
       }`}
     >
       <button
         type="button"
         onClick={() => onOpen(payment)}
-        className="w-full text-left p-5 pb-4 cursor-pointer flex-1 flex flex-col justify-between gap-3"
+        className="w-full text-left p-5 sm:p-6 pb-4 cursor-pointer flex-1 flex flex-col justify-between gap-3.5"
       >
         <div className="space-y-1.5">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start justify-between gap-2.5">
             <h3
               className={`font-semibold text-base line-clamp-1 ${
                 isCompleted ? 'text-slate-700' : 'text-slate-900'
@@ -1103,7 +1161,7 @@ export function PersonalPaymentCard({
               {payment.title}
             </h3>
             {isCompleted && (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 shrink-0 whitespace-nowrap pt-0.5">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full shrink-0 whitespace-nowrap">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Selesai
               </span>
@@ -1132,12 +1190,12 @@ export function PersonalPaymentCard({
         </div>
       </button>
 
-      <div className="px-5 py-3 border-t border-slate-100 flex items-center justify-between gap-3 text-xs">
+      <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 flex items-center justify-between gap-3 text-xs">
         <button
           type="button"
-          disabled={isTogglingCompletion}
+          disabled={isTogglingCompletion || disabled}
           onClick={() => onToggleCompletion(payment)}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 ${
+          className={`inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3.5 py-1.5 rounded-full border font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
             isCompleted
               ? 'bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               : 'bg-slate-50 border-slate-200 text-slate-700 hover:text-emerald-700 hover:bg-emerald-50 hover:border-emerald-200'
@@ -1156,7 +1214,7 @@ export function PersonalPaymentCard({
         <button
           type="button"
           onClick={() => onOpen(payment)}
-          className="inline-flex items-center gap-1 font-semibold text-brand-600 hover:text-brand-700 cursor-pointer whitespace-nowrap shrink-0 py-1"
+          className="inline-flex items-center gap-1 min-h-11 sm:min-h-9 font-semibold text-brand-600 hover:text-brand-700 cursor-pointer whitespace-nowrap shrink-0 py-1.5"
         >
           <span>Kelola Pembayaran</span>
           <ChevronRight className="w-4 h-4" />
@@ -1170,37 +1228,66 @@ interface PersonalPaymentDetailViewProps {
   payment: PersonalPaymentRecord;
   contacts: ConnectedPayeeOption[];
   isTogglingCompletion: boolean;
+  maintenanceLocked?: boolean;
   onBack: () => void;
   onUpdated: (payment: PersonalPaymentRecord) => void;
   onDeleted: (paymentId: string) => void;
   onToggleCompletion: (payment: PersonalPaymentRecord) => void;
+  onSuccessToast?: (message: string) => void;
 }
 
 export function PersonalPaymentDetailView({
   payment,
   contacts,
   isTogglingCompletion,
+  maintenanceLocked = false,
   onBack,
   onUpdated,
   onDeleted,
   onToggleCompletion,
+  onSuccessToast,
 }: PersonalPaymentDetailViewProps) {
   const [amountEdits, setAmountEdits] = useState<Record<string, string>>({});
   const [savingRecipients, setSavingRecipients] = useState(false);
   const [bulkStatusModalOpen, setBulkStatusModalOpen] = useState(false);
   const [bulkNoteInput, setBulkNoteInput] = useState('');
+  const [bulkOnlyUnpaid, setBulkOnlyUnpaid] = useState(true);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingMeta, setEditingMeta] = useState(false);
   const [titleInput, setTitleInput] = useState(payment.title);
   const [noteInput, setNoteInput] = useState(payment.note);
   const [savingMeta, setSavingMeta] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRemoveRecipientId, setConfirmRemoveRecipientId] = useState<
+    string | null
+  >(null);
+  const [confirmLeaveUnsaved, setConfirmLeaveUnsaved] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const bulkModalRef = useRef<HTMLDivElement>(null);
+  const bulkTitleId = useId();
+  const leaveModalRef = useRef<HTMLDivElement>(null);
+  const leaveTitleId = useId();
+
+  useModalFocusTrap(bulkStatusModalOpen, bulkModalRef, () =>
+    setBulkStatusModalOpen(false),
+  );
+  useModalFocusTrap(confirmLeaveUnsaved, leaveModalRef, () =>
+    setConfirmLeaveUnsaved(false),
+  );
+
   const recipients = payment.recipients ?? [];
   const hasUnsavedAmountChanges = Object.keys(amountEdits).length > 0;
+
+  const handleBackClick = () => {
+    if (hasUnsavedAmountChanges) {
+      setConfirmLeaveUnsaved(true);
+      return;
+    }
+    onBack();
+  };
 
   const resolvedRecipients = useMemo(
     () =>
@@ -1223,15 +1310,21 @@ export function PersonalPaymentDetailView({
     .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   const paidCount = resolvedRecipients.filter((r) => r.status === 'paid').length;
 
-  const persistRecipients = async (nextList: PersonalPaymentRecipient[]) => {
+  const persistRecipients = async (
+    nextList: PersonalPaymentRecipient[],
+    toastLabel = 'Perubahan pembayaran disimpan.',
+  ) => {
+    if (maintenanceLocked) return;
     setErrorMsg(null);
     setSuccessMsg(null);
     setSavingRecipients(true);
     try {
       const updated = await updatePersonalPaymentRecipients(payment.id, nextList);
       setAmountEdits({});
+      setConfirmRemoveRecipientId(null);
       onUpdated(updated);
-      setSuccessMsg('Perubahan pembayaran disimpan.');
+      setSuccessMsg(toastLabel);
+      onSuccessToast?.(toastLabel);
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -1244,7 +1337,7 @@ export function PersonalPaymentDetailView({
   };
 
   const handleSaveAmounts = async () => {
-    await persistRecipients(resolvedRecipients);
+    await persistRecipients(resolvedRecipients, 'Nominal pembayaran disimpan.');
   };
 
   const handleUpdateSingleStatus = (
@@ -1262,32 +1355,40 @@ export function PersonalPaymentDetailView({
           }
         : r,
     );
-    void persistRecipients(nextList);
+    void persistRecipients(nextList, 'Status pembayaran diperbarui.');
   };
 
   const handleBulkStatusApply = (nextStatus: RecapPaymentStatus) => {
+    if (maintenanceLocked) return;
     const cleanNote = bulkNoteInput.trim();
-    const nextList = resolvedRecipients.map((r) => ({
-      ...r,
-      status: nextStatus,
-      ...(cleanNote ? { note: cleanNote } : {}),
-      updatedAtMs: Date.now(),
-    }));
+    const nextList = resolvedRecipients.map((r) => {
+      if (bulkOnlyUnpaid && nextStatus !== 'unpaid' && r.status !== 'unpaid') {
+        return r;
+      }
+      return {
+        ...r,
+        status: nextStatus,
+        ...(cleanNote ? { note: cleanNote } : {}),
+        updatedAtMs: Date.now(),
+      };
+    });
     setBulkStatusModalOpen(false);
-    void persistRecipients(nextList);
+    void persistRecipients(nextList, 'Status penerima diperbarui sekaligus.');
   };
 
   const handleRemoveRecipientRow = (recipientId: string) => {
-    if (resolvedRecipients.length <= 1) return;
+    if (maintenanceLocked || resolvedRecipients.length <= 1) return;
     const nextList = resolvedRecipients.filter((r) => r.id !== recipientId);
-    void persistRecipients(nextList);
+    void persistRecipients(nextList, 'Penerima dihapus dari pembayaran.');
   };
 
   const handleAddMoreRecipients = async (added: PersonalPaymentRecipient[]) => {
+    if (maintenanceLocked) return;
     const nextList = [...resolvedRecipients, ...added];
     const updated = await updatePersonalPaymentRecipients(payment.id, nextList);
     setAmountEdits({});
     onUpdated(updated);
+    onSuccessToast?.('Penerima berhasil ditambahkan.');
   };
 
   const handleSaveMeta = async (e: FormEvent) => {
@@ -1303,6 +1404,7 @@ export function PersonalPaymentDetailView({
       });
       onUpdated(updated);
       setEditingMeta(false);
+      onSuccessToast?.('Informasi pembayaran diperbarui.');
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Gagal memperbarui info pembayaran.',
@@ -1313,11 +1415,12 @@ export function PersonalPaymentDetailView({
   };
 
   const handleDelete = async () => {
-    if (deleting) return;
+    if (deleting || maintenanceLocked) return;
     setErrorMsg(null);
     setDeleting(true);
     try {
       await deletePersonalPayment(payment.id);
+      onSuccessToast?.('Pembayaran berhasil dihapus.');
       onDeleted(payment.id);
     } catch (err) {
       setErrorMsg(
@@ -1328,30 +1431,31 @@ export function PersonalPaymentDetailView({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+    <>
+    <div className="space-y-6 fb-panel-enter">
+      <div className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
           <button
             type="button"
-            onClick={onBack}
+            onClick={handleBackClick}
             aria-label="Kembali ke daftar pembayaran"
-            className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-10 sm:min-h-10 text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 rounded-full transition-colors cursor-pointer shrink-0"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-4.5 h-4.5" />
           </button>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <h1 className="text-xl font-bold text-slate-900 truncate">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 truncate">
                 {payment.title}
               </h1>
               {payment.isCompleted && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 shrink-0 whitespace-nowrap">
-                  <CheckCircle2 className="w-4 h-4" />
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full shrink-0 whitespace-nowrap">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
                   Selesai
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
               {resolvedRecipients.length} penerima ·{' '}
               {formatIndonesianDateTime(payment.createdAt)}
               {payment.isCompleted && payment.completedAt
@@ -1359,7 +1463,7 @@ export function PersonalPaymentDetailView({
                 : ''}
             </p>
             {payment.note && (
-              <p className="text-xs text-slate-600 mt-0.5">{payment.note}</p>
+              <p className="text-xs text-slate-600 mt-1">{payment.note}</p>
             )}
           </div>
         </div>
@@ -1367,9 +1471,9 @@ export function PersonalPaymentDetailView({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            disabled={isTogglingCompletion}
+            disabled={isTogglingCompletion || maintenanceLocked}
             onClick={() => onToggleCompletion(payment)}
-            className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+            className={`inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 px-4 py-2 text-xs font-semibold rounded-full border transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
               payment.isCompleted
                 ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                 : 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700 shadow-xs'
@@ -1389,24 +1493,25 @@ export function PersonalPaymentDetailView({
 
           <button
             type="button"
+            disabled={maintenanceLocked}
             onClick={() => {
               setTitleInput(payment.title);
               setNoteInput(payment.note);
               setEditingMeta((prev) => !prev);
             }}
-            className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-11 sm:min-h-9 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Ubah Info
           </button>
 
           {confirmDelete ? (
-            <div className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-xl px-2.5 py-1.5">
+            <div className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-full px-3 py-1">
               <span className="text-xs text-red-700">Hapus?</span>
               <button
                 type="button"
-                disabled={deleting}
+                disabled={deleting || maintenanceLocked}
                 onClick={() => void handleDelete()}
-                className="px-2 py-0.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
+                className="min-h-8 px-2.5 py-1 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-full cursor-pointer"
               >
                 {deleting ? '...' : 'Ya'}
               </button>
@@ -1414,7 +1519,7 @@ export function PersonalPaymentDetailView({
                 type="button"
                 disabled={deleting}
                 onClick={() => setConfirmDelete(false)}
-                className="px-2 py-0.5 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                className="min-h-8 px-2 py-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
               >
                 Batal
               </button>
@@ -1422,9 +1527,10 @@ export function PersonalPaymentDetailView({
           ) : (
             <button
               type="button"
+              disabled={maintenanceLocked}
               onClick={() => setConfirmDelete(true)}
               aria-label="Hapus pembayaran"
-              className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-4 py-2 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Hapus</span>
@@ -1436,12 +1542,12 @@ export function PersonalPaymentDetailView({
       {editingMeta && (
         <form
           onSubmit={handleSaveMeta}
-          className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3"
+          className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 space-y-3"
         >
           <div>
             <label
               htmlFor="edit-personal-title"
-              className="block text-xs font-medium text-slate-700 mb-1"
+              className="block text-xs font-medium text-slate-700 mb-1.5"
             >
               Judul Pembayaran
             </label>
@@ -1450,15 +1556,16 @@ export function PersonalPaymentDetailView({
               type="text"
               required
               maxLength={150}
+              disabled={maintenanceLocked}
               value={titleInput}
               onChange={(e) => setTitleInput(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full min-h-10 px-3.5 py-2 text-sm text-slate-900 bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
           <div>
             <label
               htmlFor="edit-personal-note"
-              className="block text-xs font-medium text-slate-700 mb-1"
+              className="block text-xs font-medium text-slate-700 mb-1.5"
             >
               Catatan (opsional)
             </label>
@@ -1466,17 +1573,18 @@ export function PersonalPaymentDetailView({
               id="edit-personal-note"
               type="text"
               maxLength={300}
+              disabled={maintenanceLocked}
               value={noteInput}
               onChange={(e) => setNoteInput(e.target.value)}
               placeholder="Tambahkan catatan jika diperlukan..."
-              className="w-full px-3.5 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full min-h-10 px-3.5 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 pt-1">
             <button
               type="submit"
-              disabled={savingMeta}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-xl cursor-pointer"
+              disabled={savingMeta || maintenanceLocked}
+              className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-full cursor-pointer"
             >
               {savingMeta && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>Simpan Info</span>
@@ -1484,7 +1592,7 @@ export function PersonalPaymentDetailView({
             <button
               type="button"
               onClick={() => setEditingMeta(false)}
-              className="px-3.5 py-2 text-xs text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              className="min-h-10 sm:min-h-9 px-4 py-2 text-xs text-slate-600 hover:bg-slate-100 rounded-full cursor-pointer"
             >
               Batal
             </button>
@@ -1495,7 +1603,7 @@ export function PersonalPaymentDetailView({
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-center gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+          className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700"
         >
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorMsg}</span>
@@ -1503,7 +1611,7 @@ export function PersonalPaymentDetailView({
       )}
 
       {successMsg && (
-        <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+        <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
@@ -1511,60 +1619,81 @@ export function PersonalPaymentDetailView({
 
       {/* Metrics Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-xs font-medium text-slate-500">Total Penerima</p>
-          <p className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-1">
+        <div className="fb-finance-surface p-5 rounded-3xl border border-slate-200/80">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <span className="w-7 h-7 rounded-xl bg-brand-50 border border-brand-100 text-brand-600 flex items-center justify-center shrink-0">
+              <Users className="w-3.5 h-3.5" />
+            </span>
+            <span>Total Penerima</span>
+          </div>
+          <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-2">
             {resolvedRecipients.length}{' '}
             <span className="text-xs font-sans font-normal text-slate-500">
               ({paidCount} sudah dibayar)
             </span>
           </p>
         </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-xs font-medium text-slate-500">Total Nominal</p>
-          <p className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-1">
+        <div className="fb-finance-surface p-5 rounded-3xl border border-slate-200/80">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <span className="w-7 h-7 rounded-xl bg-brand-50 border border-brand-100 text-brand-600 flex items-center justify-center shrink-0">
+              <Wallet className="w-3.5 h-3.5" />
+            </span>
+            <span>Total Nominal</span>
+          </div>
+          <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-2">
             {formatRupiah(totalAmount)}
           </p>
         </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <p className="text-xs font-medium text-slate-500">Sudah Dicairkan</p>
-          <p className="text-xl font-bold font-mono tabular-nums text-emerald-700 mt-1">
+        <div className="fb-finance-surface p-5 rounded-3xl border border-slate-200/80">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <span className="w-7 h-7 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            </span>
+            <span>Sudah Dicairkan</span>
+          </div>
+          <p className="text-2xl font-bold font-mono tabular-nums text-emerald-700 mt-2">
             {formatRupiah(paidAmount)}
           </p>
         </div>
       </div>
 
-      {/* Recipients Table */}
-      <section className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      {/* Recipients Table / Mobile Cards */}
+      <section className="fb-finance-surface border border-slate-200/80 rounded-3xl overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-slate-900">
               Daftar Penerima Pembayaran
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Klik ikon pembayaran di sebelah kanan untuk melihat rekening penerima dan memperbarui status transfer.
+              Klik ikon pembayaran untuk melihat rekening penerima dan memperbarui status transfer.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {hasUnsavedAmountChanges && (
-              <button
-                type="button"
-                disabled={savingRecipients}
-                onClick={() => void handleSaveAmounts()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-              >
-                {savingRecipients && (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                )}
-                <span>Simpan Nominal</span>
-              </button>
+              <>
+                <span className="inline-flex items-center px-3 py-1 text-xs font-medium rounded-full bg-amber-50/80 text-amber-800 border border-amber-200/80">
+                  Belum disimpan
+                </span>
+                <button
+                  type="button"
+                  disabled={savingRecipients || maintenanceLocked}
+                  onClick={() => void handleSaveAmounts()}
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-4 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {savingRecipients && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  <span>Simpan Nominal</span>
+                </button>
+              </>
             )}
 
             <button
               type="button"
+              disabled={maintenanceLocked}
               onClick={() => setAddModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-4 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Tambah Penerima</span>
@@ -1572,12 +1701,17 @@ export function PersonalPaymentDetailView({
 
             <button
               type="button"
-              disabled={savingRecipients || resolvedRecipients.length === 0}
+              disabled={
+                savingRecipients ||
+                resolvedRecipients.length === 0 ||
+                maintenanceLocked
+              }
               onClick={() => {
                 setBulkNoteInput('');
+                setBulkOnlyUnpaid(true);
                 setBulkStatusModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-4 py-1.5 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:cursor-not-allowed"
             >
               <CheckCheck className="w-3.5 h-3.5" />
               <span>Ubah Status Sekaligus</span>
@@ -1585,14 +1719,125 @@ export function PersonalPaymentDetailView({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card View (< md) */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {resolvedRecipients.map((row) => {
+            const statusMeta = PAYMENT_STATUS_META[row.status];
+            const rawEditVal =
+              row.id in amountEdits ? amountEdits[row.id] : String(row.amount);
+            const isConfirmingRemove = confirmRemoveRecipientId === row.id;
+
+            return (
+              <div key={row.id} className="p-4 sm:p-5 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-slate-900 truncate">
+                      {row.recipientName}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {RECIPIENT_ROLE_LABELS[row.relationType]}
+                      {row.teamName ? ` · ${row.teamName}` : ''}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className={`text-xs font-semibold ${statusMeta.textClass}`}>
+                      {statusMeta.label}
+                    </p>
+                    {row.note && (
+                      <p className="text-xs text-slate-500 mt-0.5 max-w-[160px] truncate">
+                        {row.note}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="relative flex-1 max-w-[200px]">
+                    <span className="text-xs text-slate-400 absolute left-3 top-1/2 -translate-y-1/2">
+                      Rp
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={500}
+                      disabled={maintenanceLocked}
+                      value={rawEditVal}
+                      onChange={(e) => {
+                        const val = e.target.value.replace(/\D/g, '');
+                        setAmountEdits((prev) => ({
+                          ...prev,
+                          [row.id]: val,
+                        }));
+                      }}
+                      aria-label={`Nominal ${row.recipientName}`}
+                      className="w-full min-h-11 pl-9 pr-3 py-2 text-xs font-mono tabular-nums text-slate-900 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-500 disabled:opacity-60"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <PaymentActionCell
+                      userId={row.recipientUid}
+                      rowLabel={row.recipientName}
+                      subtotal={row.amount}
+                      disabled={maintenanceLocked}
+                      emptyInfoHint="Penerima manual tidak memiliki akun Forbuz terhubung."
+                      statusEntry={{
+                        status: row.status,
+                        note: row.note,
+                        updatedAtMs: row.updatedAtMs,
+                      }}
+                      onUpdateStatus={(status, rowNote) =>
+                        handleUpdateSingleStatus(row.id, status, rowNote)
+                      }
+                    />
+                    {resolvedRecipients.length > 1 &&
+                      (isConfirmingRemove ? (
+                        <div className="inline-flex items-center gap-1 bg-red-50 border border-red-200 rounded-full px-2.5 py-1">
+                          <button
+                            type="button"
+                            disabled={savingRecipients || maintenanceLocked}
+                            onClick={() => handleRemoveRecipientRow(row.id)}
+                            className="min-h-8 px-2.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-full cursor-pointer"
+                          >
+                            Hapus
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingRecipients}
+                            onClick={() => setConfirmRemoveRecipientId(null)}
+                            className="min-h-8 px-2 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={savingRecipients || maintenanceLocked}
+                          onClick={() => setConfirmRemoveRecipientId(row.id)}
+                          aria-label={`Hapus ${row.recipientName}`}
+                          title="Hapus penerima"
+                          className="inline-flex items-center justify-center min-w-11 min-h-11 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop Table View (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                <th className="py-3 px-4">Penerima</th>
-                <th className="py-3 px-4">Nominal (Rp)</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Aksi</th>
+                <th className="py-3.5 px-5">Penerima</th>
+                <th className="py-3.5 px-5">Nominal (Rp)</th>
+                <th className="py-3.5 px-5">Status</th>
+                <th className="py-3.5 px-5 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
@@ -1600,10 +1845,11 @@ export function PersonalPaymentDetailView({
                 const statusMeta = PAYMENT_STATUS_META[row.status];
                 const rawEditVal =
                   row.id in amountEdits ? amountEdits[row.id] : String(row.amount);
+                const isConfirmingRemove = confirmRemoveRecipientId === row.id;
 
                 return (
-                  <tr key={row.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-4">
+                  <tr key={row.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3.5 px-5">
                       <p className="font-medium text-slate-900">
                         {row.recipientName}
                       </p>
@@ -1612,15 +1858,16 @@ export function PersonalPaymentDetailView({
                         {row.teamName ? ` · ${row.teamName}` : ''}
                       </p>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-3.5 px-5">
                       <div className="relative w-36">
-                        <span className="text-xs text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2">
+                        <span className="text-xs text-slate-400 absolute left-3 top-1/2 -translate-y-1/2">
                           Rp
                         </span>
                         <input
                           type="number"
                           min={0}
                           step={500}
+                          disabled={maintenanceLocked}
                           value={rawEditVal}
                           onChange={(e) => {
                             const val = e.target.value.replace(/\D/g, '');
@@ -1630,28 +1877,29 @@ export function PersonalPaymentDetailView({
                             }));
                           }}
                           aria-label={`Nominal ${row.recipientName}`}
-                          className="w-full pl-8 pr-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-500"
+                          className="w-full pl-8.5 pr-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-900 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-500 disabled:opacity-60"
                         />
                       </div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-3.5 px-5">
                       <p
                         className={`text-xs font-semibold ${statusMeta.textClass}`}
                       >
                         {statusMeta.label}
                       </p>
                       {row.note && (
-                        <p className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[200px]">
+                        <p className="text-xs text-slate-500 mt-0.5 truncate max-w-[200px]">
                           {row.note}
                         </p>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3.5 px-5 text-right">
                       <div className="inline-flex items-center justify-end gap-1">
                         <PaymentActionCell
                           userId={row.recipientUid}
                           rowLabel={row.recipientName}
                           subtotal={row.amount}
+                          disabled={maintenanceLocked}
                           emptyInfoHint="Penerima manual tidak memiliki akun Forbuz terhubung."
                           statusEntry={{
                             status: row.status,
@@ -1662,18 +1910,38 @@ export function PersonalPaymentDetailView({
                             handleUpdateSingleStatus(row.id, status, rowNote)
                           }
                         />
-                        {resolvedRecipients.length > 1 && (
-                          <button
-                            type="button"
-                            disabled={savingRecipients}
-                            onClick={() => handleRemoveRecipientRow(row.id)}
-                            aria-label={`Hapus ${row.recipientName}`}
-                            title="Hapus penerima"
-                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                        {resolvedRecipients.length > 1 &&
+                          (isConfirmingRemove ? (
+                            <div className="inline-flex items-center gap-1 bg-red-50 border border-red-200 rounded-full px-2.5 py-1">
+                              <button
+                                type="button"
+                                disabled={savingRecipients || maintenanceLocked}
+                                onClick={() => handleRemoveRecipientRow(row.id)}
+                                className="px-2.5 py-0.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-full cursor-pointer"
+                              >
+                                Hapus
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingRecipients}
+                                onClick={() => setConfirmRemoveRecipientId(null)}
+                                className="px-2 py-0.5 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={savingRecipients || maintenanceLocked}
+                              onClick={() => setConfirmRemoveRecipientId(row.id)}
+                              aria-label={`Hapus ${row.recipientName}`}
+                              title="Hapus penerima"
+                              className="inline-flex items-center justify-center min-w-9 min-h-9 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          ))}
                       </div>
                     </td>
                   </tr>
@@ -1683,6 +1951,7 @@ export function PersonalPaymentDetailView({
           </table>
         </div>
       </section>
+    </div>
 
       {addModalOpen && (
         <AddPersonalRecipientsModal
@@ -1694,22 +1963,41 @@ export function PersonalPaymentDetailView({
       )}
 
       {bulkStatusModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 text-left">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[2px] text-left fb-modal-backdrop">
           <div
             className="fixed inset-0"
             onClick={() => setBulkStatusModalOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 bg-white rounded-xl shadow-xl max-w-sm w-full p-6 border border-slate-200 space-y-4">
+          <div
+            ref={bulkModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={bulkTitleId}
+            tabIndex={-1}
+            className="relative z-10 bg-white rounded-3xl shadow-xl max-w-sm w-full p-6 border border-slate-200/80 space-y-4 outline-none fb-modal-panel"
+          >
             <div>
-              <h3 className="text-base font-semibold text-slate-900">
+              <h3
+                id={bulkTitleId}
+                className="text-base font-semibold text-slate-900"
+              >
                 Ubah Status Pembayaran Sekaligus
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Terapkan status baru untuk semua {resolvedRecipients.length}{' '}
-                penerima pada pembayaran ini.
+                Terapkan status baru untuk penerima pada pembayaran ini.
               </p>
             </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={bulkOnlyUnpaid}
+                onChange={(e) => setBulkOnlyUnpaid(e.target.checked)}
+                className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer"
+              />
+              <span>Hanya yang masih Belum Dibayar</span>
+            </label>
 
             <input
               type="text"
@@ -1717,30 +2005,31 @@ export function PersonalPaymentDetailView({
               value={bulkNoteInput}
               onChange={(e) => setBulkNoteInput(e.target.value)}
               placeholder="Catatan bersama (opsional)"
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600"
+              aria-label="Catatan bersama status pembayaran"
+              className="w-full min-h-10 px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-2xl text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600"
             />
 
             <div className="space-y-2">
               <button
                 type="button"
                 onClick={() => handleBulkStatusApply('paid')}
-                className="w-full py-2 px-3 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full min-h-11 sm:min-h-10 py-2 px-4 text-xs font-semibold rounded-full bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Tandai Semua Sudah Dibayar</span>
+                <span>Tandai Sudah Dibayar</span>
               </button>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleBulkStatusApply('unpaid')}
-                  className="px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="min-h-10 sm:min-h-9 px-3 py-2 text-xs font-medium rounded-full border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   Belum Dibayar
                 </button>
                 <button
                   type="button"
                   onClick={() => handleBulkStatusApply('hold')}
-                  className="px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1 cursor-pointer"
+                  className="min-h-10 sm:min-h-9 px-3 py-2 text-xs font-medium rounded-full border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Clock className="w-3.5 h-3.5 text-amber-600" />
                   <span>Ditahan</span>
@@ -1752,7 +2041,7 @@ export function PersonalPaymentDetailView({
               <button
                 type="button"
                 onClick={() => setBulkStatusModalOpen(false)}
-                className="px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+                className="min-h-11 sm:min-h-9 px-4 py-2 text-xs font-medium bg-white border border-slate-200 text-slate-700 rounded-full hover:bg-slate-50 transition-colors cursor-pointer"
               >
                 Tutup
               </button>
@@ -1760,6 +2049,52 @@ export function PersonalPaymentDetailView({
           </div>
         </div>
       )}
-    </div>
+
+      {confirmLeaveUnsaved && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
+          <div
+            className="fixed inset-0"
+            onClick={() => setConfirmLeaveUnsaved(false)}
+            aria-hidden="true"
+          />
+          <div
+            ref={leaveModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={leaveTitleId}
+            tabIndex={-1}
+            className="relative z-10 bg-white rounded-3xl shadow-xl max-w-sm w-full p-6 border border-slate-200/80 space-y-4 outline-none fb-modal-panel"
+          >
+            <div className="space-y-1.5">
+              <h3 id={leaveTitleId} className="text-base font-bold text-slate-900">
+                Perubahan Nominal Belum Disimpan
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Anda mengubah nominal penerima namun belum menyimpannya. Keluar sekarang akan membuang perubahan tersebut.
+              </p>
+            </div>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmLeaveUnsaved(false)}
+                className="min-h-11 sm:min-h-9 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer"
+              >
+                Tetap di Halaman
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmLeaveUnsaved(false);
+                  onBack();
+                }}
+                className="min-h-11 sm:min-h-9 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-full transition-colors cursor-pointer"
+              >
+                Buang &amp; Kembali
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

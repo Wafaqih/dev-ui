@@ -107,16 +107,16 @@ export function AccountSecurityTab({
       id="account-panel-keamanan"
       role="tabpanel"
       aria-labelledby="account-tab-keamanan"
-      className="space-y-6"
+      className="space-y-6 fb-panel-enter"
     >
       <section
         id="keamanan"
         ref={securitySectionRef}
-        className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden scroll-mt-6"
+        className="fb-finance-surface border border-slate-200/80 rounded-3xl overflow-hidden scroll-mt-6"
       >
         <div className="px-5 sm:px-6 py-5 border-b border-slate-100 flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-4 h-4" />
+          <div className="w-10 h-10 rounded-2xl bg-brand-50 border border-brand-100 text-brand-600 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -162,7 +162,7 @@ export function AccountSecurityTab({
                   type="button"
                   disabled={linkingGoogle || authBusy}
                   onClick={() => void onLinkGoogle()}
-                  className="inline-flex items-center justify-center gap-2 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center gap-2 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {linkingGoogle && (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -175,7 +175,7 @@ export function AccountSecurityTab({
             {securityFeedback && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+                className="flex items-start gap-2.5 p-3.5 rounded-2xl border text-sm bg-red-50 border-red-200 text-red-700"
               >
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                 <span>{securityFeedback.message}</span>
@@ -212,7 +212,7 @@ export function AccountSecurityTab({
                 <button
                   type="button"
                   onClick={onOpenEditPassword}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center"
                 >
                   {profile.hasPassword ? (
                     <>
@@ -228,7 +228,7 @@ export function AccountSecurityTab({
               <form
                 noValidate
                 onSubmit={(e) => void onSavePassword(e)}
-                className="p-4 bg-slate-50/70 border border-slate-200 rounded-xl space-y-4"
+                className="p-4 sm:p-5 bg-slate-50/70 border border-slate-200 rounded-2xl space-y-4"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -241,7 +241,7 @@ export function AccountSecurityTab({
                   <button
                     type="button"
                     onClick={onToggleShowPasswords}
-                    className="inline-flex items-center gap-1.5 min-h-9 px-2 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-9 px-3 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-full cursor-pointer"
                   >
                     {showAccountPasswords ? (
                       <>
@@ -284,7 +284,7 @@ export function AccountSecurityTab({
                         value={currentPasswordInput}
                         onChange={(e) => onCurrentPasswordChange(e.target.value)}
                         placeholder="Password saat ini"
-                        className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-xl focus:outline-none focus:ring-2 ${
+                        className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-2xl focus:outline-none focus:ring-2 ${
                           passwordFieldErrors.currentPassword
                             ? 'border-red-300 focus:ring-red-500'
                             : 'border-slate-200 focus:ring-brand-500'
@@ -325,7 +325,7 @@ export function AccountSecurityTab({
                       value={newPasswordInput}
                       onChange={(e) => onNewPasswordChange(e.target.value)}
                       placeholder="Minimal 8 karakter"
-                      className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-xl focus:outline-none focus:ring-2 ${
+                      className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-2xl focus:outline-none focus:ring-2 ${
                         passwordFieldErrors.newPassword
                           ? 'border-red-300 focus:ring-red-500'
                           : 'border-slate-200 focus:ring-brand-500'
@@ -364,7 +364,7 @@ export function AccountSecurityTab({
                       value={confirmPasswordInput}
                       onChange={(e) => onConfirmPasswordChange(e.target.value)}
                       placeholder="Ulangi password baru"
-                      className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-xl focus:outline-none focus:ring-2 ${
+                      className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-2xl focus:outline-none focus:ring-2 ${
                         passwordFieldErrors.confirmPassword
                           ? 'border-red-300 focus:ring-red-500'
                           : 'border-slate-200 focus:ring-brand-500'
@@ -386,14 +386,14 @@ export function AccountSecurityTab({
                     type="button"
                     disabled={savingPassword}
                     onClick={onCancelEditPassword}
-                    className="px-4 min-h-11 sm:min-h-10 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-4 min-h-11 sm:min-h-10 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={savingPassword}
-                    className="inline-flex items-center justify-center gap-2 px-4 min-h-11 sm:min-h-10 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-2 px-5 min-h-11 sm:min-h-10 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
                   >
                     {savingPassword && (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -407,7 +407,7 @@ export function AccountSecurityTab({
             {passwordFeedback && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+                className="flex items-start gap-2.5 p-3.5 rounded-2xl border text-sm bg-red-50 border-red-200 text-red-700"
               >
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                 <span>{passwordFeedback.message}</span>
@@ -419,11 +419,11 @@ export function AccountSecurityTab({
 
       {/* Admin Maintenance Control */}
       {isMaintenanceAdmin && (
-        <section className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+        <section className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
@@ -440,7 +440,7 @@ export function AccountSecurityTab({
               </div>
             </div>
             <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium shrink-0 self-start sm:self-center tabular-nums ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium shrink-0 self-start sm:self-center tabular-nums ${
                 maintenancePhase === 'locked'
                   ? 'bg-red-50 text-red-700 border border-red-200'
                   : maintenancePhase === 'countdown'
@@ -478,7 +478,7 @@ export function AccountSecurityTab({
               value={maintenanceMessageInput}
               onChange={(e) => onMaintenanceMessageChange(e.target.value)}
               placeholder="Pembaruan sistem sedang dipersiapkan. Mohon selesaikan aktivitas Anda."
-              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
 
@@ -489,7 +489,7 @@ export function AccountSecurityTab({
                   type="button"
                   disabled={maintenanceBusy}
                   onClick={() => void onMaintenanceAction('start_countdown')}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer"
                 >
                   Mulai Countdown 15 Menit
                 </button>
@@ -497,7 +497,7 @@ export function AccountSecurityTab({
                   type="button"
                   disabled={maintenanceBusy}
                   onClick={() => void onMaintenanceAction('lock_now')}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer"
                 >
                   Kunci Sekarang
                 </button>
@@ -510,7 +510,7 @@ export function AccountSecurityTab({
                   type="button"
                   disabled={maintenanceBusy}
                   onClick={() => void onMaintenanceAction('disable')}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer"
                 >
                   Batalkan
                 </button>
@@ -518,7 +518,7 @@ export function AccountSecurityTab({
                   type="button"
                   disabled={maintenanceBusy}
                   onClick={() => void onMaintenanceAction('lock_now')}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer"
                 >
                   Kunci Sekarang
                 </button>
@@ -530,7 +530,7 @@ export function AccountSecurityTab({
                 type="button"
                 disabled={maintenanceBusy}
                 onClick={() => void onMaintenanceAction('disable')}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer"
               >
                 Buka Kunci Sistem
               </button>
@@ -547,11 +547,11 @@ export function AccountSecurityTab({
 
       {/* Admin Storage Monitor */}
       {isStorageAlertAdmin && (
-        <section className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+        <section className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                <HardDrive className="w-4 h-4" />
+              <div className="w-10 h-10 rounded-2xl bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center shrink-0">
+                <HardDrive className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
@@ -566,7 +566,7 @@ export function AccountSecurityTab({
               type="button"
               onClick={() => void onRecheckStorage()}
               disabled={storageLoading}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${storageLoading ? 'animate-spin' : ''}`}
@@ -586,7 +586,7 @@ export function AccountSecurityTab({
               {[1, 2].map((idx) => (
                 <div
                   key={idx}
-                  className="p-4 border border-slate-200 rounded-xl space-y-2.5"
+                  className="p-4 border border-slate-200 rounded-2xl space-y-2.5"
                 >
                   <div className="h-3.5 w-28 bg-slate-100 rounded animate-pulse" />
                   <div className="h-1.5 w-full bg-slate-100 rounded-full animate-pulse" />
@@ -623,12 +623,12 @@ export function AccountSecurityTab({
 
               return (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="p-4 border border-slate-200 rounded-xl space-y-2">
+                  <div className="p-4 border border-slate-200 rounded-2xl space-y-2 bg-slate-50/50">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-800">
                         Database SQL
                       </span>
-                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                      <span className="font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold text-slate-900 tabular-nums">
                         {sqlPct}%
                       </span>
                     </div>
@@ -638,14 +638,14 @@ export function AccountSecurityTab({
                         style={{ width: `${Math.min(100, Math.max(2, sqlPct))}%` }}
                       />
                     </div>
-                    <p className="text-xs font-mono text-slate-500 tabular-nums">
+                    <p className="text-xs font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-500 tabular-nums">
                       {storageStatus.sql.error
                         ? storageStatus.sql.error
                         : `${formatSize(storageStatus.sql.usedBytes)} / ${formatSize(storageStatus.sql.limitBytes)}`}
                     </p>
                   </div>
 
-                  <div className="p-4 border border-slate-200 rounded-xl space-y-2">
+                  <div className="p-4 border border-slate-200 rounded-2xl space-y-2 bg-slate-50/50">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-800">
                         Cloudinary
@@ -653,7 +653,7 @@ export function AccountSecurityTab({
                           ? ` (${storageStatus.cloudinary.plan})`
                           : ''}
                       </span>
-                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                      <span className="font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold text-slate-900 tabular-nums">
                         {cldCredits?.usedPercent !== null &&
                         cldCredits?.usedPercent !== undefined
                           ? `${cldCredits.usedPercent}%`
@@ -681,7 +681,7 @@ export function AccountSecurityTab({
                         }}
                       />
                     </div>
-                    <p className="text-xs font-mono text-slate-500 tabular-nums">
+                    <p className="text-xs font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-500 tabular-nums">
                       {storageStatus.cloudinary.error
                         ? storageStatus.cloudinary.error
                         : !storageStatus.cloudinary.configured

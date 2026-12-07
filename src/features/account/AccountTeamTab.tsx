@@ -144,26 +144,31 @@ export function AccountTeamTab({
       id="account-panel-tim"
       role="tabpanel"
       aria-labelledby="account-tab-tim"
-      className="space-y-6"
+      className="space-y-6 fb-panel-enter"
     >
-      <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
-        <div className="px-5 sm:px-6 pt-5 pb-0 border-b border-slate-200">
-          <div className="mb-4">
-            <h2 className="text-base font-semibold text-slate-900">
-              Tim &amp; Undangan
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {isCreator
-                ? 'Kelola Anggota dan Partner/Tim Anda, atau terima undangan dari Kreator lain.'
-                : `Undang hingga ${maxMembers ?? 10} Anggota, atau terima undangan sebagai Anggota maupun Partner/Tim.`}
-            </p>
+      <section className="fb-finance-surface border border-slate-200/80 rounded-3xl overflow-hidden">
+        <div className="px-5 sm:px-6 py-5 border-b border-slate-200/80 space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-brand-50 border border-brand-100 text-brand-600 flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Tim &amp; Undangan
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {isCreator
+                  ? 'Kelola Anggota dan Partner/Tim Anda, atau terima undangan dari Kreator lain.'
+                  : `Undang hingga ${maxMembers ?? 10} Anggota, atau terima undangan sebagai Anggota maupun Partner/Tim.`}
+              </p>
+            </div>
           </div>
 
           <div
             role="tablist"
             aria-label="Kategori tim dan undangan"
             onKeyDown={handleTabKeyDown}
-            className="flex items-center gap-5 overflow-x-auto"
+            className="inline-flex items-center p-1 bg-slate-100 border border-slate-200/80 rounded-full overflow-x-auto max-w-full"
           >
             {tabs.map((tab) => {
               const selected = activeTab === tab.id;
@@ -176,10 +181,10 @@ export function AccountTeamTab({
                   tabIndex={selected ? 0 : -1}
                   aria-selected={selected}
                   onClick={() => onSelectTab(tab.id)}
-                  className={`pb-3 pt-1 min-h-11 sm:min-h-0 text-sm border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                  className={`px-3.5 min-h-10 sm:min-h-8 text-xs sm:text-sm rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                     selected
-                      ? 'border-brand-600 text-brand-700 font-semibold'
-                      : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'
+                      ? 'bg-white text-brand-700 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 font-medium'
                   }`}
                 >
                   {tab.label}
@@ -193,7 +198,7 @@ export function AccountTeamTab({
           {teamLoadError && (
             <div
               role="alert"
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700"
             >
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -202,7 +207,7 @@ export function AccountTeamTab({
               <button
                 type="button"
                 onClick={onRetryTeamLoad}
-                className="inline-flex items-center justify-center gap-1.5 px-3 min-h-9 text-xs font-semibold text-red-700 bg-white hover:bg-red-100/70 border border-red-200 rounded-xl cursor-pointer shrink-0 self-start sm:self-auto"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-9 text-xs font-semibold text-red-700 bg-white hover:bg-red-100/70 border border-red-200 rounded-full cursor-pointer shrink-0 self-start sm:self-auto"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Coba Lagi
@@ -213,7 +218,7 @@ export function AccountTeamTab({
           {teamActionError && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+              className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700"
             >
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
               <span>{teamActionError}</span>
@@ -224,8 +229,8 @@ export function AccountTeamTab({
           {(activeTab === 'member' || activeTab === 'partner') && (
             <>
               {activeTab === 'partner' && maxPartners === 0 ? (
-                <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <p className="text-xs text-slate-600">
+                <div className="p-4 sm:p-5 bg-slate-50/70 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs text-slate-600 leading-relaxed">
                     Mengundang Partner/Tim memerlukan PIC Pass, Kreator Pass, atau Agensi Pass aktif. Pada paket Starter, Anda tetap dapat mengundang hingga {maxMembers ?? 10} Anggota di tab Anggota.
                   </p>
                   <button
@@ -236,7 +241,7 @@ export function AccountTeamTab({
                         'pic',
                       )
                     }
-                    className="inline-flex items-center justify-center px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+                    className="inline-flex items-center justify-center px-5 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full shadow-xs cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
                   >
                     Aktifkan Pass
                   </button>
@@ -244,7 +249,7 @@ export function AccountTeamTab({
               ) : (
                 <form
                   onSubmit={(e) => void onCreateInvite(e)}
-                  className="p-4 bg-slate-50/70 rounded-xl border border-slate-200/80 space-y-3"
+                  className="p-4 sm:p-5 bg-slate-50/70 rounded-2xl border border-slate-200/80 space-y-3.5"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -254,12 +259,12 @@ export function AccountTeamTab({
                           : 'Undang Anggota Baru'}
                       </span>
                       {activeTab === 'member' && maxMembers !== null && (
-                        <span className="text-[11px] text-slate-500 tabular-nums">
+                        <span className="text-[11px] font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-500 tabular-nums">
                           · {memberOnlyConnections.length}/{maxMembers} kuota anggota
                         </span>
                       )}
                       {activeTab === 'partner' && maxPartners !== null && (
-                        <span className="text-[11px] text-slate-500 tabular-nums">
+                        <span className="text-[11px] font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-500 tabular-nums">
                           · {partnerConnections.length}/{maxPartners} kuota partner
                         </span>
                       )}
@@ -269,13 +274,13 @@ export function AccountTeamTab({
                     <div
                       role="group"
                       aria-label="Metode undangan"
-                      className="grid grid-cols-2 sm:inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-xl self-start w-full sm:w-auto"
+                      className="grid grid-cols-2 sm:inline-flex items-center p-1 bg-slate-100 border border-slate-200 rounded-full self-start w-full sm:w-auto"
                     >
                       <button
                         type="button"
                         aria-pressed={inviteMode === 'email'}
                         onClick={() => onInviteModeChange('email')}
-                        className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-8 text-xs font-medium rounded-[10px] transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-8 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                           inviteMode === 'email'
                             ? 'bg-white text-slate-900 shadow-xs font-semibold'
                             : 'text-slate-600 hover:text-slate-900'
@@ -288,7 +293,7 @@ export function AccountTeamTab({
                         type="button"
                         aria-pressed={inviteMode === 'link'}
                         onClick={() => onInviteModeChange('link')}
-                        className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-8 text-xs font-medium rounded-[10px] transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-8 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                           inviteMode === 'link'
                             ? 'bg-white text-slate-900 shadow-xs font-semibold'
                             : 'text-slate-600 hover:text-slate-900'
@@ -309,7 +314,7 @@ export function AccountTeamTab({
                         onChange={(e) => onInviteEmailChange(e.target.value)}
                         placeholder="nama@email.com atau @username"
                         aria-label="Email atau username tujuan"
-                        className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+                        className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-brand-500"
                       />
 
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -322,7 +327,7 @@ export function AccountTeamTab({
                         <button
                           type="submit"
                           disabled={inviting}
-                          className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 self-stretch sm:self-auto"
+                          className="inline-flex items-center justify-center gap-1.5 px-5 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 self-stretch sm:self-auto"
                         >
                           {inviting ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -360,7 +365,7 @@ export function AccountTeamTab({
                       </div>
 
                       {activeLinkInvite && (
-                        <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5">
+                        <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-2xl px-3.5 py-1.5">
                           <span
                             className={`flex-1 min-w-0 truncate font-mono text-xs ${
                               activeLinkInvite.status === 'pending'
@@ -374,7 +379,7 @@ export function AccountTeamTab({
                             type="button"
                             disabled={activeLinkInvite.status !== 'pending'}
                             onClick={() => void onCopyInviteLink(activeLinkInvite)}
-                            className="inline-flex items-center justify-center gap-1 px-2.5 min-h-10 sm:min-h-8 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer shrink-0"
+                            className="inline-flex items-center justify-center gap-1 px-3 min-h-10 sm:min-h-8 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-full cursor-pointer shrink-0"
                           >
                             {copiedInviteId === activeLinkInvite.id ? (
                               <>
@@ -397,7 +402,7 @@ export function AccountTeamTab({
                             type="button"
                             disabled={linkActionBusy !== null}
                             onClick={() => void onRegenerateLinkInvite()}
-                            className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-60 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer whitespace-nowrap"
                           >
                             {linkActionBusy === 'regenerate' ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -413,7 +418,7 @@ export function AccountTeamTab({
                             type="button"
                             disabled={linkActionBusy !== null}
                             onClick={() => void onDisableLinkInvite()}
-                            className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-red-50 hover:text-red-700 hover:border-red-200 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-red-50 hover:text-red-700 hover:border-red-200 disabled:opacity-60 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer whitespace-nowrap"
                           >
                             {linkActionBusy === 'disable' ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -427,7 +432,7 @@ export function AccountTeamTab({
                             type="button"
                             disabled={linkActionBusy !== null}
                             onClick={() => void onActivateLinkInvite()}
-                            className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center justify-center gap-1.5 px-5 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
                           >
                             {linkActionBusy === 'activate' ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -451,7 +456,7 @@ export function AccountTeamTab({
 
               {/* Active Connections List */}
               {teamLoading ? (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
                   {[1, 2, 3].map((idx) => (
                     <div
                       key={idx}
@@ -467,7 +472,7 @@ export function AccountTeamTab({
                 </div>
               ) : visibleConnections.length === 0 ? (
                 <div className="py-10 text-center space-y-2">
-                  <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
                     <Users className="w-5 h-5" />
                   </div>
                   <p className="text-sm font-medium text-slate-700">
@@ -482,7 +487,7 @@ export function AccountTeamTab({
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
                   {visibleConnections.map((conn, index) => (
                     <button
                       key={conn.connectionId}
@@ -491,7 +496,7 @@ export function AccountTeamTab({
                       className="w-full px-4 py-3.5 min-h-12 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-xs font-mono font-medium text-slate-400 tabular-nums shrink-0 min-w-[1.5rem]">
+                        <span className="text-xs font-['Inter',ui-sans-serif,system-ui,sans-serif] font-semibold text-slate-400 tabular-nums shrink-0 min-w-[1.5rem]">
                           {index + 1}.
                         </span>
                         <span className="text-sm font-medium text-slate-900 truncate">
@@ -517,7 +522,7 @@ export function AccountTeamTab({
                   <p className="text-xs font-medium text-slate-500 tabular-nums">
                     Undangan Aktif ({pendingSentInvites.length})
                   </p>
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
                     {pendingSentInvites.map((inv) => (
                       <div
                         key={inv.id}
@@ -540,7 +545,7 @@ export function AccountTeamTab({
                           <button
                             type="button"
                             onClick={() => void onCopyInviteLink(inv)}
-                            className="inline-flex items-center justify-center gap-1 px-3 min-h-10 sm:min-h-8 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center justify-center gap-1 px-3.5 min-h-10 sm:min-h-8 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-full cursor-pointer whitespace-nowrap"
                           >
                             {copiedInviteId === inv.id ? (
                               <>
@@ -559,7 +564,7 @@ export function AccountTeamTab({
                             type="button"
                             disabled={busyActionId === inv.id}
                             onClick={() => void onRevokeInvite(inv.id)}
-                            className="inline-flex items-center justify-center px-3 min-h-10 sm:min-h-8 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                            className="inline-flex items-center justify-center px-3.5 min-h-10 sm:min-h-8 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-full cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                           >
                             Batalkan
                           </button>
@@ -578,7 +583,7 @@ export function AccountTeamTab({
               {incomingError && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+                  className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700"
                 >
                   <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                   <span>{incomingError}</span>
@@ -586,7 +591,7 @@ export function AccountTeamTab({
               )}
 
               {teamLoading ? (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
                   {[1, 2].map((idx) => (
                     <div
                       key={idx}
@@ -596,13 +601,13 @@ export function AccountTeamTab({
                         <div className="h-4 w-56 bg-slate-100 rounded animate-pulse" />
                         <div className="h-3 w-40 bg-slate-100 rounded animate-pulse" />
                       </div>
-                      <div className="h-9 w-24 bg-slate-100 rounded-xl animate-pulse shrink-0" />
+                      <div className="h-9 w-24 bg-slate-100 rounded-full animate-pulse shrink-0" />
                     </div>
                   ))}
                 </div>
               ) : incomingInvites.length === 0 ? (
                 <div className="py-10 text-center space-y-2">
-                  <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
                     <Mail className="w-5 h-5" />
                   </div>
                   <p className="text-sm font-medium text-slate-700">
@@ -615,7 +620,7 @@ export function AccountTeamTab({
                   )}
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
                   {incomingInvites.map((inv) => {
                     const blockedAsCreator =
                       inv.relationType === 'member' && isCreatorOrAgency;
@@ -658,7 +663,7 @@ export function AccountTeamTab({
                             type="button"
                             disabled={busyActionId === inv.id}
                             onClick={() => void onDeclineInvite(inv.id)}
-                            className="px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="px-4 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             Tolak
                           </button>
@@ -668,7 +673,7 @@ export function AccountTeamTab({
                               busyActionId === inv.id || Boolean(ineligibleNote)
                             }
                             onClick={() => void onAcceptInvite(inv)}
-                            className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-full shadow-xs cursor-pointer"
                           >
                             {busyActionId === inv.id && (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -688,7 +693,7 @@ export function AccountTeamTab({
           {activeTab === 'joined' && (
             <>
               {teamLoading ? (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
                   {[1, 2].map((idx) => (
                     <div
                       key={idx}
@@ -698,13 +703,13 @@ export function AccountTeamTab({
                         <div className="h-4 w-40 bg-slate-100 rounded animate-pulse" />
                         <div className="h-3 w-28 bg-slate-100 rounded animate-pulse" />
                       </div>
-                      <div className="h-9 w-16 bg-slate-100 rounded-xl animate-pulse shrink-0" />
+                      <div className="h-9 w-16 bg-slate-100 rounded-full animate-pulse shrink-0" />
                     </div>
                   ))}
                 </div>
               ) : joinedConnections.length === 0 ? (
                 <div className="py-10 text-center space-y-2">
-                  <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                  <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
                     <Users className="w-5 h-5" />
                   </div>
                   <p className="text-sm font-medium text-slate-700">
@@ -715,7 +720,7 @@ export function AccountTeamTab({
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
                   {joinedConnections.map((conn) => (
                     <div
                       key={conn.connectionId}
@@ -743,7 +748,7 @@ export function AccountTeamTab({
                         type="button"
                         disabled={busyActionId === conn.connectionId}
                         onClick={() => void onRemoveConnection(conn.connectionId)}
-                        className="px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-red-700 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                        className="px-4 min-h-11 sm:min-h-9 text-xs font-medium text-red-700 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                       >
                         Keluar
                       </button>

@@ -3,12 +3,14 @@ import { Link, useParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   ClipboardCheck,
   Download,
   ExternalLink,
   Eye,
   Loader2,
   Lock,
+  MessageCircle,
   Search,
   Table2,
 } from 'lucide-react';
@@ -29,10 +31,13 @@ import {
   exportBatchGroupToExcel,
   exportSubmissionsToCsv,
   formatAnswerAsText,
-  isSensitiveFileAnswer,
+  isConsentAnswer,
+  isMetricsRowAnswer,
+  isSensitiveFileObject,
   isSocialMediaAnswer,
   isTeamChoiceAnswer,
   isUploadedFileAnswer,
+  isUploadedFileAnswerArray,
 } from '@/src/services/liveSheetService';
 import { SocialAccountConfirmModal } from '@/src/components/SocialAccountConfirmModal';
 import {
@@ -58,6 +63,17 @@ import {
   normalizeApprovalStatus,
 } from '@/src/utils/approvement';
 import { formatIndonesianDateTime } from '@/src/utils/date';
+import {
+  buildWhatsAppUrl,
+  formatDateAnswer,
+  formatMetricsRowAsText,
+  formatNumberValue,
+  formatWhatsAppDisplay,
+} from '@/src/utils/formFieldUtils';
+import {
+  computeStageProgressSummary,
+  extractFormStages,
+} from '@/src/utils/stageWorkflow';
 
 type SortField = 'submittedAt' | 'userName';
 type SortDirection = 'asc' | 'desc';
@@ -83,14 +99,18 @@ export function SharedLiveSheetPage() {
   const [dataReady, setDataReady] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'responses' | 'take_item' | 'targets'>('responses');
+  const [activeStageKey, setActiveStageKey] = useState<'overview' | string>('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [approvalFilter, setApprovalFilter] = useState<'all' | ApprovalStatus>('all');
   const [sortField, setSortField] = useState<SortField>('submittedAt');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [selectedSubmission, setSelectedSubmission] =
     useState<SubmissionRecord | null>(null);
-  const [reviewSubmission, setReviewSubmission] =
-    useState<SubmissionRecord | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<{
+    submission: SubmissionRecord;
+    stageId?: string;
+    stageTitle?: string;
+  } | null>(null);
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [confirmSocial, setConfirmSocial] = useState<{
@@ -242,7 +262,8 @@ export function SharedLiveSheetPage() {
 
     setDataReady(false);
     setSelectedSubmission(null);
-    setReviewSubmission(null);
+    setReviewTarget(null);
+    setActiveStageKey('overview');
     setApprovalFilter('all');
     let questionsReady = false;
     let submissionsReady = false;
@@ -367,41 +388,103 @@ export function SharedLiveSheetPage() {
     });
   }, [isClientMode, submissions, teamChoiceQuestionIds]);
 
-  const columns = useMemo(
-    () => buildDynamicSheetColumns(visibleQuestions, visibleSubmissions),
-    [visibleQuestions, visibleSubmissions],
+  const stages = useMemo(
+    () => extractFormStages(form, visibleQuestions),
+    [form, visibleQuestions],
+  );
+  const isStagedForm = stages.length > 1;
+
+  useEffect(() => {
+    if (
+      activeStageKey !== 'overview' &&
+      !stages.some((st) => st.stageId === activeStageKey)
+    ) {
+      setActiveStageKey('overview');
+    }
+  }, [activeStageKey, stages]);
+
+  const activeStage = useMemo(
+    () =>
+      isStagedForm && activeStageKey !== 'overview'
+        ? stages.find((st) => st.stageId === activeStageKey) ?? null
+        : null,
+    [activeStageKey, isStagedForm, stages],
   );
 
-  const hasApprovementColumn = useMemo(
-    () =>
+  const columns = useMemo(() => {
+    if (activeStage) {
+      const stageScopedSubs = visibleSubmissions.map((sub) => ({
+        ...sub,
+        questionSnapshots: sub.stageStates?.[activeStage.stageId]?.questionSnapshots ?? [],
+      }));
+      return buildDynamicSheetColumns(activeStage.inputQuestions, stageScopedSubs);
+    }
+    return buildDynamicSheetColumns(visibleQuestions, visibleSubmissions);
+  }, [activeStage, visibleQuestions, visibleSubmissions]);
+
+  const hasApprovementColumn = useMemo(() => {
+    if (activeStage) {
+      return (
+        Boolean(activeStage.approvementEnabled) ||
+        visibleSubmissions.some((s) => {
+          const st = s.stageStates?.[activeStage.stageId];
+          return Boolean(st && st.approvalStatus !== 'pending');
+        })
+      );
+    }
+    return (
       Boolean(form?.approvementEnabled) ||
+      (isStagedForm && stages.some((st) => st.approvementEnabled)) ||
       visibleSubmissions.some(
         (s) => Boolean(s.approvalStatus) && s.approvalStatus !== 'pending',
-      ),
-    [form?.approvementEnabled, visibleSubmissions],
-  );
+      )
+    );
+  }, [activeStage, form?.approvementEnabled, isStagedForm, stages, visibleSubmissions]);
 
-  const canReview = Boolean(
-    (isClientMode || isPartnerMode) &&
-      form?.approvementEnabled &&
-      form.approvementRoles?.includes(accessMode),
-  );
+  const canReview = useMemo(() => {
+    if (!(isClientMode || isPartnerMode)) return false;
+    if (activeStage) {
+      return Boolean(
+        activeStage.approvementEnabled &&
+          activeStage.approvementRoles.includes(accessMode),
+      );
+    }
+    if (isStagedForm) return false;
+    return Boolean(
+      form?.approvementEnabled && form.approvementRoles?.includes(accessMode),
+    );
+  }, [
+    accessMode,
+    activeStage,
+    form?.approvementEnabled,
+    form?.approvementRoles,
+    isClientMode,
+    isPartnerMode,
+    isStagedForm,
+  ]);
 
   const filteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
     const byStatus =
       hasApprovementColumn && approvalFilter !== 'all'
-        ? visibleSubmissions.filter(
-            (sub) => normalizeApprovalStatus(sub.approvalStatus) === approvalFilter,
-          )
+        ? visibleSubmissions.filter((sub) => {
+            if (activeStage) {
+              const st = sub.stageStates?.[activeStage.stageId];
+              if (!st) return false;
+              return normalizeApprovalStatus(st.approvalStatus) === approvalFilter;
+            }
+            return normalizeApprovalStatus(sub.approvalStatus) === approvalFilter;
+          })
         : visibleSubmissions;
 
     const filtered = q
       ? byStatus.filter((sub) => {
           if (sub.userName.toLowerCase().includes(q)) return true;
           return columns.some((col) =>
-            formatAnswerAsText(sub.answers?.[col.id]).toLowerCase().includes(q),
+            formatAnswerAsText(sub.answers?.[col.id], col.question)
+              .toLowerCase()
+              .includes(q),
           );
         })
       : [...byStatus];
@@ -411,6 +494,16 @@ export function SharedLiveSheetPage() {
         const cmp = a.userName.localeCompare(b.userName, 'id');
         return sortDirection === 'asc' ? cmp : -cmp;
       }
+      if (activeStage) {
+        const aState = a.stageStates?.[activeStage.stageId];
+        const bState = b.stageStates?.[activeStage.stageId];
+        const aSubmitted = Boolean(aState?.status === 'submitted');
+        const bSubmitted = Boolean(bState?.status === 'submitted');
+        if (aSubmitted !== bSubmitted) return aSubmitted ? -1 : 1;
+        const aTime = aState?.submittedAt ? Date.parse(aState.submittedAt) || 0 : 0;
+        const bTime = bState?.submittedAt ? Date.parse(bState.submittedAt) || 0 : 0;
+        return sortDirection === 'asc' ? aTime - bTime : bTime - aTime;
+      }
       const aTime = a.submittedAt?.toMillis?.() ?? 0;
       const bTime = b.submittedAt?.toMillis?.() ?? 0;
       return sortDirection === 'asc' ? aTime - bTime : bTime - aTime;
@@ -418,6 +511,7 @@ export function SharedLiveSheetPage() {
 
     return filtered;
   }, [
+    activeStage,
     approvalFilter,
     columns,
     hasApprovementColumn,
@@ -439,15 +533,22 @@ export function SharedLiveSheetPage() {
   const handleSubmitReview = async (
     decision: 'approved' | 'revision' | 'rejected',
     note: string,
+    stageId?: string,
   ) => {
-    if (!shareToken || !reviewSubmission || reviewSaving) return;
+    if (!shareToken || !reviewTarget || reviewSaving) return;
     setReviewSaving(true);
     setReviewError(null);
     try {
       const updated = await updateSharedSubmissionApproval(
         shareToken,
-        reviewSubmission.id,
-        { decision, note },
+        reviewTarget.submission.id,
+        {
+          decision,
+          note,
+          ...(stageId ?? reviewTarget.stageId
+            ? { stageId: stageId ?? reviewTarget.stageId }
+            : {}),
+        },
       );
       setSubmissions((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item)),
@@ -455,7 +556,7 @@ export function SharedLiveSheetPage() {
       setSelectedSubmission((prev) =>
         prev?.id === updated.id ? updated : prev,
       );
-      setReviewSubmission(null);
+      setReviewTarget(null);
     } catch (error) {
       setReviewError(
         error instanceof Error
@@ -574,9 +675,30 @@ export function SharedLiveSheetPage() {
                       }
                     } else {
                       const baseTitle = form?.title ?? formTitleFallback;
-                      exportSubmissionsToCsv(baseTitle, columns, filteredAndSorted, {
-                        includeApprovement: hasApprovementColumn,
-                      });
+                      if (activeStage) {
+                        const exportRows = filteredAndSorted.map((sub) => {
+                          const stState = sub.stageStates?.[activeStage.stageId];
+                          return {
+                            ...sub,
+                            submittedAt: (stState?.submittedAt ?? null) as unknown as SubmissionRecord['submittedAt'],
+                            approvementEnabled: activeStage.approvementEnabled,
+                            approvalStatus: stState?.approvalStatus ?? 'pending',
+                            approvalByRole: stState?.approvalByRole ?? null,
+                            approvalByName: stState?.approvalByName ?? null,
+                            approvalNote: stState?.approvalNote ?? '',
+                          };
+                        });
+                        exportSubmissionsToCsv(
+                          `${baseTitle}-${activeStage.title}`,
+                          columns,
+                          exportRows,
+                          { includeApprovement: hasApprovementColumn },
+                        );
+                      } else {
+                        exportSubmissionsToCsv(baseTitle, columns, filteredAndSorted, {
+                          includeApprovement: hasApprovementColumn,
+                        });
+                      }
                     }
                   }}
                   className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
@@ -692,6 +814,59 @@ export function SharedLiveSheetPage() {
                   <SubmissionTargetStatusView formId={form.id} shareToken={shareToken} />
                 ) : (
                   <>
+                  {isStagedForm && (
+                    <div
+                      role="tablist"
+                      aria-label="Tahap Pengiriman Formulir"
+                      className="flex items-center gap-1.5 overflow-x-auto pb-1 max-md:[scrollbar-width:none] max-md:[-ms-overflow-style:none] max-md:[&::-webkit-scrollbar]:hidden"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeStageKey === 'overview'}
+                        onClick={() => setActiveStageKey('overview')}
+                        className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
+                          activeStageKey === 'overview'
+                            ? 'bg-brand-50 text-brand-700 border-brand-200'
+                            : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>Ringkasan Peserta</span>
+                        <span className="text-[11px] font-mono tabular-nums opacity-75">
+                          {visibleSubmissions.length}
+                        </span>
+                      </button>
+                      {stages.map((st, idx) => {
+                        const isSelected = activeStageKey === st.stageId;
+                        const submittedCount = visibleSubmissions.filter(
+                          (sub) => sub.stageStates?.[st.stageId]?.status === 'submitted',
+                        ).length;
+                        return (
+                          <button
+                            key={st.stageId}
+                            type="button"
+                            role="tab"
+                            aria-selected={isSelected}
+                            onClick={() => setActiveStageKey(st.stageId)}
+                            className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
+                              isSelected
+                                ? 'bg-brand-50 text-brand-700 border-brand-200'
+                                : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                              T{idx + 1}
+                            </span>
+                            <span>{st.title}</span>
+                            <span className="text-[11px] font-mono tabular-nums opacity-75">
+                              {submittedCount}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                   <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
@@ -747,213 +922,534 @@ export function SharedLiveSheetPage() {
                       Tidak ada respons yang cocok dengan filter saat ini.
                     </div>
                   ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
-                            <th className="py-3 px-4 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSort('userName')}
-                                className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
-                              >
-                                <span>Nama Pengguna</span>
-                                {sortField === 'userName' &&
-                                  (sortDirection === 'asc' ? (
-                                    <ArrowUp className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <ArrowDown className="w-3.5 h-3.5" />
-                                  ))}
-                              </button>
-                            </th>
-                            <th className="py-3 px-4 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSort('submittedAt')}
-                                className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
-                              >
-                                <span>Waktu Pengiriman</span>
-                                {sortField === 'submittedAt' &&
-                                  (sortDirection === 'asc' ? (
-                                    <ArrowUp className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <ArrowDown className="w-3.5 h-3.5" />
-                                  ))}
-                              </button>
-                            </th>
-                            {columns.map((col) => (
-                              <th
-                                key={col.id}
-                                className="py-3 px-4 whitespace-nowrap max-w-[220px] truncate"
-                                title={
-                                  col.isArchived ? `${col.title} (Versi Lama)` : col.title
-                                }
-                              >
-                                {col.title}
-                                {col.isArchived && (
-                                  <span className="ml-1 text-slate-400 font-normal">
-                                    (Lama)
+                    <>
+                      {/* Mobile Cards View (< md) */}
+                      <div className="md:hidden divide-y divide-slate-100">
+                        {filteredAndSorted.map((sub) => {
+                          const isOverviewMode = isStagedForm && !activeStage;
+                          const stageState = activeStage
+                            ? sub.stageStates?.[activeStage.stageId] ?? null
+                            : null;
+                          const progress = isStagedForm
+                            ? computeStageProgressSummary(stages, sub.stageStates)
+                            : null;
+                          const rawStatus = activeStage
+                            ? stageState?.approvalStatus
+                            : sub.approvalStatus;
+                          const status = normalizeApprovalStatus(rawStatus);
+                          const statusMeta = APPROVAL_STATUS_META[status];
+                          const showStatusBadge = activeStage
+                            ? Boolean(stageState) && hasApprovementColumn
+                            : hasApprovementColumn;
+                          const canReviewRow = activeStage
+                            ? canReview && stageState?.status === 'submitted'
+                            : canReview;
+
+                          return (
+                            <div key={sub.id} className="p-4 space-y-3">
+                              <div className="flex items-start justify-between gap-2.5">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-slate-900 truncate">
+                                    {sub.userName}
+                                  </p>
+                                  <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
+                                    {activeStage
+                                      ? stageState?.submittedAt
+                                        ? formatIndonesianDateTime(stageState.submittedAt)
+                                        : 'Belum mengisi tahap ini'
+                                      : formatIndonesianDateTime(sub.submittedAt)}
+                                  </p>
+                                </div>
+                                {showStatusBadge && (
+                                  <span
+                                    className={`inline-flex items-center px-2 py-0.5 text-[11px] font-medium border rounded-md shrink-0 whitespace-nowrap ${statusMeta.badgeClass}`}
+                                  >
+                                    {statusMeta.shortLabel}
                                   </span>
                                 )}
-                              </th>
-                            ))}
-                            {hasApprovementColumn && (
-                              <th className="py-3 px-4 whitespace-nowrap">
-                                Status Review &amp; Approval
-                              </th>
-                            )}
-                            <th className="py-3 px-4 text-right whitespace-nowrap">
-                              {canReview ? 'Aksi' : 'Detail'}
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 text-sm">
-                          {filteredAndSorted.map((sub) => {
-                            return (
-                              <tr
-                                key={sub.id}
-                                className="hover:bg-slate-50 transition-colors align-top"
-                              >
-                                <td className="py-3 px-4 font-medium text-slate-900 whitespace-nowrap">
-                                  {sub.userName}
-                                </td>
-                                <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap font-mono tabular-nums">
-                                  {formatIndonesianDateTime(sub.submittedAt)}
-                                </td>
-                                {columns.map((col) => {
-                                  const val = sub.answers?.[col.id];
-                                  return (
-                                    <td
-                                      key={col.id}
-                                      className="py-3 px-4 text-slate-700 max-w-[240px]"
-                                    >
-                                      {val === undefined || val === '' ? (
-                                        <span className="text-slate-400">-</span>
-                                      ) : Array.isArray(val) ? (
-                                        <span className="line-clamp-2">
-                                          {val.join(', ')}
+                              </div>
+
+                              {isOverviewMode && progress ? (
+                                <div className="space-y-1.5">
+                                  <p className="text-xs text-slate-600 tabular-nums">
+                                    Progres: {progress.submittedCount}/{progress.totalStages} tahap
+                                  </p>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {stages.map((st, idx) => {
+                                      const stState = sub.stageStates?.[st.stageId];
+                                      if (!stState) {
+                                        return (
+                                          <span
+                                            key={st.stageId}
+                                            className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium rounded-md border bg-slate-50 text-slate-500 border-slate-200"
+                                          >
+                                            T{idx + 1}: Belum
+                                          </span>
+                                        );
+                                      }
+                                      const stNorm = normalizeApprovalStatus(stState.approvalStatus);
+                                      const stMeta = APPROVAL_STATUS_META[stNorm];
+                                      return (
+                                        <span
+                                          key={st.stageId}
+                                          className={`inline-flex items-center px-2 py-0.5 text-[11px] font-medium rounded-md border ${
+                                            st.approvementEnabled || stNorm !== 'pending'
+                                              ? stMeta.badgeClass
+                                              : 'bg-brand-50 text-brand-700 border-brand-200'
+                                          }`}
+                                        >
+                                          T{idx + 1}:{' '}
+                                          {st.approvementEnabled || stNorm !== 'pending'
+                                            ? stMeta.shortLabel
+                                            : 'Terkirim'}
                                         </span>
-                                      ) : isUploadedFileAnswer(val) ? (
-                                        isSensitiveFileAnswer(val) ? (
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ) : (
+                                columns.slice(0, 2).length > 0 && (
+                                  <div className="space-y-1 text-xs text-slate-600">
+                                    {columns.slice(0, 2).map((col) => {
+                                      const text = formatAnswerAsText(sub.answers?.[col.id], col.question);
+                                      return (
+                                        <p key={col.id} className="truncate">
+                                          <span className="text-slate-400">{col.title}: </span>
+                                          <span className="text-slate-800">{text || '-'}</span>
+                                        </p>
+                                      );
+                                    })}
+                                  </div>
+                                )
+                              )}
+
+                              <div className="flex items-center justify-end gap-3 pt-1">
+                                {canReviewRow && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setReviewError(null);
+                                      setReviewTarget({
+                                        submission: sub,
+                                        ...(activeStage
+                                          ? {
+                                              stageId: activeStage.stageId,
+                                              stageTitle: activeStage.title,
+                                            }
+                                          : {}),
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 min-h-9 px-2.5 text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                                  >
+                                    <ClipboardCheck className="w-3.5 h-3.5" />
+                                    Review
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedSubmission(sub)}
+                                  className="inline-flex items-center gap-1 min-h-9 px-2.5 text-xs font-medium text-brand-600 hover:text-brand-700 cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  Detail
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Desktop Table View (>= md) */}
+                      <div className="hidden md:block overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+                              <th className="py-3 px-4 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSort('userName')}
+                                  className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+                                >
+                                  <span>Nama Pengguna</span>
+                                  {sortField === 'userName' &&
+                                    (sortDirection === 'asc' ? (
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    ))}
+                                </button>
+                              </th>
+                              <th className="py-3 px-4 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSort('submittedAt')}
+                                  className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+                                >
+                                  <span>
+                                    {activeStage
+                                      ? 'Waktu Kirim Tahap'
+                                      : isStagedForm
+                                        ? 'Mulai Mengisi'
+                                        : 'Waktu Pengiriman'}
+                                  </span>
+                                  {sortField === 'submittedAt' &&
+                                    (sortDirection === 'asc' ? (
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    ))}
+                                </button>
+                              </th>
+                              {isStagedForm && !activeStage ? (
+                                <>
+                                  <th className="py-3 px-4 whitespace-nowrap">Progres</th>
+                                  {stages.map((st, idx) => (
+                                    <th
+                                      key={st.stageId}
+                                      className="py-3 px-4 whitespace-nowrap max-w-[180px] truncate"
+                                      title={st.title}
+                                    >
+                                      T{idx + 1}: {st.title}
+                                    </th>
+                                  ))}
+                                </>
+                              ) : (
+                                columns.map((col) => (
+                                  <th
+                                    key={col.id}
+                                    className="py-3 px-4 whitespace-nowrap max-w-[220px] truncate"
+                                    title={
+                                      col.isArchived ? `${col.title} (Versi Lama)` : col.title
+                                    }
+                                  >
+                                    {col.title}
+                                    {col.isArchived && (
+                                      <span className="ml-1 text-slate-400 font-normal">
+                                        (Lama)
+                                      </span>
+                                    )}
+                                  </th>
+                                ))
+                              )}
+                              {hasApprovementColumn && (
+                                <th className="py-3 px-4 whitespace-nowrap">
+                                  Status Review &amp; Approval
+                                </th>
+                              )}
+                              <th className="py-3 px-4 text-right whitespace-nowrap">
+                                {canReview ? 'Aksi' : 'Detail'}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 text-sm">
+                            {filteredAndSorted.map((sub) => {
+                              const isOverviewMode = isStagedForm && !activeStage;
+                              const stageState = activeStage
+                                ? sub.stageStates?.[activeStage.stageId] ?? null
+                                : null;
+                              const progress = isOverviewMode
+                                ? computeStageProgressSummary(stages, sub.stageStates)
+                                : null;
+                              const canReviewRow = activeStage
+                                ? canReview && stageState?.status === 'submitted'
+                                : canReview;
+
+                              return (
+                                <tr
+                                  key={sub.id}
+                                  className="hover:bg-slate-50 transition-colors align-top"
+                                >
+                                  <td className="py-3 px-4 font-medium text-slate-900 whitespace-nowrap">
+                                    {sub.userName}
+                                  </td>
+                                  <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap font-mono tabular-nums">
+                                    {activeStage
+                                      ? stageState?.submittedAt
+                                        ? formatIndonesianDateTime(stageState.submittedAt)
+                                        : 'Belum mengisi'
+                                      : formatIndonesianDateTime(sub.submittedAt)}
+                                  </td>
+                                  {isOverviewMode && progress ? (
+                                    <>
+                                      <td className="py-3 px-4 text-xs font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                                        {progress.submittedCount}/{progress.totalStages} tahap
+                                      </td>
+                                      {stages.map((st) => {
+                                        const stState = sub.stageStates?.[st.stageId];
+                                        if (!stState) {
+                                          return (
+                                            <td key={st.stageId} className="py-3 px-4 whitespace-nowrap">
+                                              <span className="text-xs text-slate-400">Belum</span>
+                                            </td>
+                                          );
+                                        }
+                                        const stNorm = normalizeApprovalStatus(stState.approvalStatus);
+                                        const stMeta = APPROVAL_STATUS_META[stNorm];
+                                        return (
+                                          <td key={st.stageId} className="py-3 px-4 whitespace-nowrap">
+                                            <button
+                                              type="button"
+                                              onClick={() => setActiveStageKey(st.stageId)}
+                                              className={`inline-flex items-center px-2 py-0.5 text-xs font-medium border rounded-md cursor-pointer ${
+                                                st.approvementEnabled || stNorm !== 'pending'
+                                                  ? stMeta.badgeClass
+                                                  : 'bg-brand-50 text-brand-700 border-brand-200'
+                                              }`}
+                                            >
+                                              {st.approvementEnabled || stNorm !== 'pending'
+                                                ? stMeta.shortLabel
+                                                : 'Terkirim'}
+                                            </button>
+                                          </td>
+                                        );
+                                      })}
+                                    </>
+                                  ) : (
+                                    columns.map((col) => {
+                                      const val = sub.answers?.[col.id];
+                                      const renderFileCell = (
+                                        fileItem: { fileName: string; downloadURL: string; isSensitive?: boolean; locked?: boolean },
+                                      ) =>
+                                        isSensitiveFileObject(fileItem) ? (
                                           <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
                                             <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                                             <span>Sensitif Content · Hanya Owner</span>
                                           </span>
                                         ) : (
                                           <a
-                                            href={val.downloadURL}
+                                            href={fileItem.downloadURL}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className="inline-flex items-center gap-1 text-brand-600 hover:text-brand-700 font-medium truncate max-w-[200px]"
                                           >
-                                            <span className="truncate">{val.fileName}</span>
+                                            <span className="truncate">{fileItem.fileName}</span>
                                             <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                                           </a>
-                                        )
-                                      ) : isTeamChoiceAnswer(val) ? (
-                                        <span className="line-clamp-2">
-                                          {val.teamName}
-                                        </span>
-                                      ) : isSocialMediaAnswer(val) ? (
-                                        <div className="space-y-1">
-                                          {Object.values(val).map((item, idx) => (
-                                            <div key={idx} className="flex items-center gap-1.5 flex-wrap text-xs">
-                                              <span className="font-semibold text-slate-700">{item.platform}:</span>
-                                              {item.accountUrl ? (
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    setConfirmSocial({
-                                                      platform: item.platform,
-                                                      username: item.username,
-                                                      accountUrl: item.accountUrl ?? '',
-                                                    })
-                                                  }
-                                                  className="font-medium text-brand-600 hover:text-brand-700 underline cursor-pointer"
-                                                >
-                                                  @{item.username}
-                                                </button>
-                                              ) : (
-                                                <span className="text-slate-800">@{item.username}</span>
-                                              )}
-                                              {item.followersCount !== null &&
-                                                item.followersCount !== undefined && (
-                                                  <span className="text-slate-500 tabular-nums">
-                                                    ({formatFollowersCount(item.followersCount)})
-                                                  </span>
-                                                )}
-                                            </div>
-                                          ))}
-                                        </div>
-                                      ) : (
-                                        <span className="line-clamp-2">{val}</span>
-                                      )}
-                                    </td>
-                                  );
-                                })}
-                                {hasApprovementColumn && (() => {
-                                  const appStatus = normalizeApprovalStatus(sub.approvalStatus);
-                                  const meta = APPROVAL_STATUS_META[appStatus];
-                                  const actionLabel = formatApprovalActionLabel(
-                                    sub.approvalStatus,
-                                    sub.approvalByRole,
-                                    sub.approvalByName,
-                                  );
-                                  return (
-                                    <td className="py-3 px-4 max-w-[240px]">
-                                      <span
-                                        className={`inline-flex items-center px-2 py-0.5 text-xs font-medium border rounded-md whitespace-nowrap ${meta.badgeClass}`}
-                                      >
-                                        {actionLabel}
-                                      </span>
-                                      {sub.approvalNote && (
-                                        <p
-                                          className="mt-1 text-xs text-slate-500 line-clamp-1"
-                                          title={sub.approvalNote}
+                                        );
+
+                                      return (
+                                        <td
+                                          key={col.id}
+                                          className="py-3 px-4 text-slate-700 max-w-[240px]"
                                         >
-                                          {sub.approvalNote}
-                                        </p>
+                                          {val === undefined ||
+                                          val === null ||
+                                          val === '' ||
+                                          (Array.isArray(val) && val.length === 0) ? (
+                                            <span className="text-slate-400">-</span>
+                                          ) : isUploadedFileAnswerArray(val) ? (
+                                            <div className="flex flex-col items-start gap-1">
+                                              {val.map((fileItem, fileIdx) => (
+                                                <div key={`${fileItem.fileName}-${fileIdx}`}>
+                                                  {renderFileCell(fileItem)}
+                                                </div>
+                                              ))}
+                                            </div>
+                                          ) : Array.isArray(val) ? (
+                                            <span className="line-clamp-2">
+                                              {val.join(', ')}
+                                            </span>
+                                          ) : isUploadedFileAnswer(val) ? (
+                                            renderFileCell(val)
+                                          ) : isTeamChoiceAnswer(val) ? (
+                                            <span className="line-clamp-2">
+                                              {val.teamName}
+                                            </span>
+                                          ) : isMetricsRowAnswer(val) ? (
+                                            <span
+                                              className="line-clamp-2 text-xs text-slate-700"
+                                              title={formatMetricsRowAsText(
+                                                val,
+                                                col.question?.metricsSettings,
+                                              )}
+                                            >
+                                              {formatMetricsRowAsText(
+                                                val,
+                                                col.question?.metricsSettings,
+                                              ) || '-'}
+                                            </span>
+                                          ) : isConsentAnswer(val) ? (
+                                            <span
+                                              className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-md border ${
+                                                val.agreed
+                                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                  : 'bg-slate-50 text-slate-600 border-slate-200'
+                                              }`}
+                                            >
+                                              {val.agreed && <Check className="w-3 h-3" />}
+                                              {val.agreed ? 'Disetujui' : 'Tidak dicentang'}
+                                            </span>
+                                          ) : isSocialMediaAnswer(val) ? (
+                                            <div className="space-y-1">
+                                              {Object.values(val).map((item, idx) => (
+                                                <div key={idx} className="flex items-center gap-1.5 flex-wrap text-xs">
+                                                  <span className="font-semibold text-slate-700">{item.platform}:</span>
+                                                  {item.accountUrl ? (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        setConfirmSocial({
+                                                          platform: item.platform,
+                                                          username: item.username,
+                                                          accountUrl: item.accountUrl ?? '',
+                                                        })
+                                                      }
+                                                      className="font-medium text-brand-600 hover:text-brand-700 underline cursor-pointer"
+                                                    >
+                                                      @{item.username}
+                                                    </button>
+                                                  ) : (
+                                                    <span className="text-slate-800">@{item.username}</span>
+                                                  )}
+                                                  {item.followersCount !== null &&
+                                                    item.followersCount !== undefined && (
+                                                      <span className="text-slate-500 tabular-nums">
+                                                        ({formatFollowersCount(item.followersCount)})
+                                                      </span>
+                                                    )}
+                                                </div>
+                                              ))}
+                                            </div>
+                                          ) : col.question?.type === 'whatsapp' &&
+                                            typeof val === 'string' ? (
+                                            (() => {
+                                              const waUrl = buildWhatsAppUrl(val);
+                                              const display =
+                                                formatWhatsAppDisplay(val) || val;
+                                              return (
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                  <span className="font-mono tabular-nums text-xs text-slate-900">
+                                                    {display}
+                                                  </span>
+                                                  {waUrl && (
+                                                    <a
+                                                      href={waUrl}
+                                                      target="_blank"
+                                                      rel="noopener noreferrer"
+                                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition-colors"
+                                                    >
+                                                      <MessageCircle className="w-3 h-3" />
+                                                      <span>Chat WA</span>
+                                                    </a>
+                                                  )}
+                                                </div>
+                                              );
+                                            })()
+                                          ) : col.question?.type === 'number' ? (
+                                            <span className="font-mono tabular-nums font-medium text-slate-900">
+                                              {formatNumberValue(
+                                                val,
+                                                col.question.numberSettings,
+                                              )}
+                                            </span>
+                                          ) : col.question?.type === 'date' ? (
+                                            <span className="line-clamp-2">
+                                              {formatDateAnswer(
+                                                val,
+                                                col.question.dateSettings,
+                                              )}
+                                            </span>
+                                          ) : (
+                                            <span className="line-clamp-2">
+                                              {String(val)}
+                                            </span>
+                                          )}
+                                        </td>
+                                      );
+                                    })
+                                  )}
+                                  {hasApprovementColumn && (() => {
+                                    if (activeStage && !stageState) {
+                                      return (
+                                        <td className="py-3 px-4 text-xs text-slate-400 whitespace-nowrap">
+                                          -
+                                        </td>
+                                      );
+                                    }
+                                    const targetStatus = activeStage
+                                      ? stageState?.approvalStatus
+                                      : sub.approvalStatus;
+                                    const targetRole = activeStage
+                                      ? stageState?.approvalByRole
+                                      : sub.approvalByRole;
+                                    const targetName = activeStage
+                                      ? stageState?.approvalByName
+                                      : sub.approvalByName;
+                                    const targetNote = activeStage
+                                      ? stageState?.approvalNote
+                                      : sub.approvalNote;
+                                    const appStatus = normalizeApprovalStatus(targetStatus);
+                                    const meta = APPROVAL_STATUS_META[appStatus];
+                                    const actionLabel = formatApprovalActionLabel(
+                                      targetStatus,
+                                      targetRole,
+                                      targetName,
+                                    );
+                                    return (
+                                      <td className="py-3 px-4 max-w-[240px]">
+                                        <span
+                                          className={`inline-flex items-center px-2 py-0.5 text-xs font-medium border rounded-md whitespace-nowrap ${meta.badgeClass}`}
+                                        >
+                                          {actionLabel}
+                                        </span>
+                                        {targetNote && (
+                                          <p
+                                            className="mt-1 text-xs text-slate-500 line-clamp-1"
+                                            title={targetNote}
+                                          >
+                                            {targetNote}
+                                          </p>
+                                        )}
+                                      </td>
+                                    );
+                                  })()}
+                                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-3">
+                                      {canReviewRow && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setReviewError(null);
+                                            setReviewTarget({
+                                              submission: sub,
+                                              ...(activeStage
+                                                ? {
+                                                    stageId: activeStage.stageId,
+                                                    stageTitle: activeStage.title,
+                                                  }
+                                                : {}),
+                                            });
+                                          }}
+                                          className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                                        >
+                                          <ClipboardCheck className="w-3.5 h-3.5" />
+                                          Review
+                                        </button>
                                       )}
-                                    </td>
-                                  );
-                                })()}
-                                <td className="py-3 px-4 text-right whitespace-nowrap">
-                                  <div className="inline-flex items-center gap-3">
-                                    {canReview && (
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          setReviewError(null);
-                                          setReviewSubmission(sub);
-                                        }}
-                                        className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                                        onClick={() => setSelectedSubmission(sub)}
+                                        className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 cursor-pointer"
                                       >
-                                        <ClipboardCheck className="w-3.5 h-3.5" />
-                                        Review
+                                        <Eye className="w-3.5 h-3.5" />
+                                        Detail
                                       </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => setSelectedSubmission(sub)}
-                                      className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 cursor-pointer"
-                                    >
-                                      <Eye className="w-3.5 h-3.5" />
-                                      Detail
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
                   )}
                 </div>
 
                 <LiveSheetSummaryCard
                   submissions={filteredAndSorted}
                   columns={columns}
+                  questions={activeStage ? activeStage.inputQuestions : visibleQuestions}
                 />
                 </>
               )}
@@ -965,15 +1461,33 @@ export function SharedLiveSheetPage() {
 
       <SubmissionInspectorModal
         submission={selectedSubmission}
+        questions={visibleQuestions}
+        stages={isStagedForm ? stages : undefined}
+        canReviewStage={(stageId) => {
+          if (!(isClientMode || isPartnerMode)) return false;
+          const st = stages.find((item) => item.stageId === stageId);
+          return Boolean(st?.approvementEnabled && st.approvementRoles.includes(accessMode));
+        }}
+        onReviewStage={(sub, stageId, stageTitle) => {
+          setReviewError(null);
+          setReviewTarget({ submission: sub, stageId, stageTitle });
+        }}
         onClose={() => setSelectedSubmission(null)}
       />
 
       <ApprovementReviewModal
-        submission={reviewSubmission}
+        submission={reviewTarget?.submission ?? null}
+        stageId={reviewTarget?.stageId}
+        stageTitle={reviewTarget?.stageTitle}
+        existingStageState={
+          reviewTarget?.stageId
+            ? (reviewTarget.submission.stageStates?.[reviewTarget.stageId] ?? null)
+            : null
+        }
         saving={reviewSaving}
         error={reviewError}
         onClose={() => {
-          setReviewSubmission(null);
+          setReviewTarget(null);
           setReviewError(null);
         }}
         onSubmit={handleSubmitReview}

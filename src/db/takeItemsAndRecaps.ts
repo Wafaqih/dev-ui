@@ -20,6 +20,10 @@ import {
 } from './formsAndSubmissions.ts';
 import { db } from './index.ts';
 import {
+  isNonInputQuestionType,
+  NON_INPUT_QUESTION_TYPES,
+} from '../types/form.ts';
+import {
   createNotificationDb,
   createNotificationsBatchDb,
 } from './notifications.ts';
@@ -48,6 +52,12 @@ import {
   takeItems,
   teamConnections,
 } from './schema.ts';
+import {
+  buildRecapStageProgress,
+  extractFormStages,
+  hydrateStageStatesWithFallback,
+  type FormStageDefinition,
+} from '../utils/stageWorkflow.ts';
 import type { ApprovalStatus, ApprovementRole } from '../types/form.ts';
 import type {
   RecapApprovalFilter,
@@ -55,6 +65,7 @@ import type {
   RecapFeeConfig,
   RecapPaymentStatus,
   RecapPaymentStatusEntry,
+  RecapRecord,
   RecapShareStatus,
   RecapSubmissionItem,
 } from '../types/recap.ts';
@@ -1256,9 +1267,9 @@ export async function getSharedFormQuestionsDb(
       .orderBy(asc(formQuestions.order));
     const activeRows = rows.filter(
       (row) =>
-        row.type !== 'read_only_text' &&
-        row.type !== 'content_block' &&
-        row.type !== 'separator',
+        !isNonInputQuestionType(row.type) ||
+        (row.type === 'page_break' &&
+          (row.pageBreakSettings as { mode?: string } | null)?.mode === 'stage'),
     );
     const filteredRows =
       accessMode === 'client'
@@ -1316,10 +1327,7 @@ export async function getSharedFormSubmissionsDb(
           ...serialized,
           answers: maskSensitiveAnswersMap(serialized.answers, sensitiveQuestionIds),
           questionSnapshots: rawSnapshots.filter(
-            (snap) =>
-              snap?.type !== 'read_only_text' &&
-              snap?.type !== 'content_block' &&
-              snap?.type !== 'separator',
+            (snap) => !snap?.type || !isNonInputQuestionType(snap.type),
           ),
         };
       });
@@ -1333,9 +1341,7 @@ export async function getSharedFormSubmissionsDb(
           eq(formQuestions.formId, formId),
           or(
             eq(formQuestions.type, 'choice_team'),
-            eq(formQuestions.type, 'read_only_text'),
-            eq(formQuestions.type, 'content_block'),
-            eq(formQuestions.type, 'separator'),
+            inArray(formQuestions.type, Array.from(NON_INPUT_QUESTION_TYPES)),
           ),
         ),
       );
@@ -1350,9 +1356,7 @@ export async function getSharedFormSubmissionsDb(
       for (const snap of rawSnapshots) {
         if (
           (snap?.type === 'choice_team' ||
-            snap?.type === 'read_only_text' ||
-            snap?.type === 'content_block' ||
-            snap?.type === 'separator') &&
+            (typeof snap?.type === 'string' && isNonInputQuestionType(snap.type))) &&
           typeof snap.id === 'string'
         ) {
           hiddenIds.add(snap.id);
@@ -1375,9 +1379,7 @@ export async function getSharedFormSubmissionsDb(
         questionSnapshots: rawSnapshots.filter(
           (snap) =>
             snap?.type !== 'choice_team' &&
-            snap?.type !== 'read_only_text' &&
-            snap?.type !== 'content_block' &&
-            snap?.type !== 'separator',
+            (!snap?.type || !isNonInputQuestionType(snap.type)),
         ),
       };
     });
@@ -1393,6 +1395,7 @@ export async function updateSharedSubmissionApprovalDb(input: {
   submissionId: string;
   decision: unknown;
   note?: unknown;
+  stageId?: unknown;
   actorUid?: string;
   actorName?: string;
 }) {
@@ -1412,6 +1415,7 @@ export async function updateSharedSubmissionApprovalDb(input: {
     submissionId: input.submissionId,
     decision: input.decision,
     note: input.note,
+    stageId: input.stageId,
     actorRole: accessMode,
     actorUid: accessMode === 'partner' ? input.actorUid : null,
     actorName: accessMode === 'partner' ? input.actorName : 'Klien',
@@ -1874,17 +1878,7 @@ function serializeRecap(row: typeof recaps.$inferSelect) {
     ...(row.ownerName ? { ownerName: row.ownerName } : {}),
     title: row.title,
     selectedFormIds: row.selectedFormIds ?? [],
-    summaryData: row.summaryData as {
-      recapBasis?: RecapBasis;
-      totalForms: number;
-      totalSubmissions: number;
-      totalQuota?: number;
-      submissionsByForm: Record<
-        string,
-        { formTitle: string; count: number; quota?: number | null }
-      >;
-      submissions: RecapSubmissionItem[];
-    },
+    summaryData: row.summaryData as RecapRecord['summaryData'],
     ...(row.feeConfig ? { feeConfig: row.feeConfig as RecapFeeConfig } : {}),
     ...(row.paymentStatuses
       ? {
@@ -2707,16 +2701,44 @@ export async function createRecapDb(input: {
       );
     }
 
+    const allQuestionRows = await db
+      .select({
+        id: formQuestions.id,
+        formId: formQuestions.formId,
+        type: formQuestions.type,
+        title: formQuestions.title,
+        description: formQuestions.description,
+        order: formQuestions.order,
+        pageBreakSettings: formQuestions.pageBreakSettings,
+      })
+      .from(formQuestions)
+      .where(inArray(formQuestions.formId, selectedFormIds))
+      .orderBy(asc(formQuestions.order));
+
+    const questionsByFormId = new Map<string, typeof allQuestionRows>();
+    for (const q of allQuestionRows) {
+      const list = questionsByFormId.get(q.formId) ?? [];
+      list.push(q);
+      questionsByFormId.set(q.formId, list);
+    }
+
     const formMap: Record<string, string> = {};
     const formFeeMap: Record<string, number> = {};
     const formQuotaMap: Record<string, number> = {};
     const formApprovementMap: Record<string, boolean> = {};
+    const formStagesMap: Record<string, FormStageDefinition[]> = {};
     let hasApprovement = false;
+    let hasStagedForms = false;
     let totalQuota = 0;
 
     for (const f of ownedForms) {
       formMap[f.id] = f.title || 'Formulir Tanpa Judul';
-      if (f.approvementEnabled) {
+      const stages = extractFormStages(f, questionsByFormId.get(f.id) ?? []);
+      formStagesMap[f.id] = stages;
+      if (stages.length > 1) {
+        hasStagedForms = true;
+      }
+      if (f.approvementEnabled || stages.some((s) => s.approvementEnabled)) {
         formApprovementMap[f.id] = true;
         hasApprovement = true;
       }
@@ -2802,6 +2824,11 @@ export async function createRecapDb(input: {
         submissionsByForm[row.formId].count += 1;
       }
       const approvalStatus = (row.approvalStatus || 'pending') as ApprovalStatus;
+      const stages = formStagesMap[row.formId] ?? [];
+      const stageProgress =
+        stages.length > 1
+          ? buildRecapStageProgress(stages, hydrateStageStatesWithFallback(row, stages))
+          : undefined;
       return {
         submissionId: row.id,
         formId: row.formId,
@@ -2818,6 +2845,7 @@ export async function createRecapDb(input: {
               approvalByName: row.approvalByName ?? null,
             }
           : {}),
+        ...(stageProgress ? { stageProgress } : {}),
         questionSnapshots:
           (row.questionSnapshots as RecapSubmissionItem['questionSnapshots']) ?? [],
         takeItems: (row.takeItems as RecapSubmissionItem['takeItems']) ?? [],
@@ -2860,6 +2888,7 @@ export async function createRecapDb(input: {
         ...(hasApprovement
           ? { hasApprovement: true, approvalFilter: effectiveFilter }
           : {}),
+        ...(hasStagedForms ? { hasStagedForms: true } : {}),
         totalForms: selectedFormIds.length,
         totalSubmissions: allSubmissions.length,
         submissionsByForm,
@@ -2967,6 +2996,14 @@ export async function getRecapByIdDb(recapId: string, viewerUid: string) {
         (share.paymentStatuses as Record<string, RecapPaymentStatusEntry> | null) ??
         undefined,
       summaryData: {
+        ...(serialized.summaryData?.hasApprovement ? { hasApprovement: true } : {}),
+        ...(serialized.summaryData?.approvalFilter
+          ? { approvalFilter: serialized.summaryData.approvalFilter }
+          : {}),
+        ...(serialized.summaryData?.hasStagedForms &&
+        filteredSubs.some((s) => Boolean(s.stageProgress && s.stageProgress.totalStages > 1))
+          ? { hasStagedForms: true }
+          : {}),
         totalForms: Object.keys(partnerSubmissionsByForm).length,
         totalSubmissions: filteredSubs.length,
         submissionsByForm: partnerSubmissionsByForm,

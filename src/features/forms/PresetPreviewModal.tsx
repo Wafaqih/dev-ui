@@ -13,13 +13,27 @@ interface PresetPreviewModalProps {
 const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   short_text: 'Teks Singkat',
   long_text: 'Teks Panjang',
+  number: 'Angka & Nominal',
+  date: 'Tanggal',
   choice: 'Pilihan',
+  dropdown: 'Dropdown',
+  checkbox: 'Checkbox',
   choice_team: 'Pilih Tim',
   upload_file: 'Unggah File',
+  metrics_row: 'Baris Metrik',
+  consent: 'Konfirmasi',
+  whatsapp: 'WhatsApp',
   social_media: 'Media Sosial',
   read_only_text: 'Teks Informasi',
   content_block: 'Blok Konten',
+  image: 'Gambar',
+  copy_snippet: 'Teks Salin Cepat',
+  file_attachment: 'File Unduhan',
+  video_embed: 'Video / Media',
+  link_card: 'Kartu Tautan',
+  section: 'Section',
   separator: 'Pemisah',
+  page_break: 'Page Break',
 };
 
 export function PresetPreviewModal({

@@ -118,10 +118,10 @@ export function AccountProfileTab({
       id="account-panel-profil"
       role="tabpanel"
       aria-labelledby="account-tab-profil"
-      className="space-y-6"
+      className="space-y-6 fb-panel-enter"
     >
       {/* Detail Profil */}
-      <section className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
+      <section className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -135,7 +135,7 @@ export function AccountProfileTab({
             <button
               type="button"
               onClick={onOpenEditProfile}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <Pencil className="w-3.5 h-3.5" />
               Ubah Profil
@@ -194,7 +194,7 @@ export function AccountProfileTab({
                   type="button"
                   onClick={() => void onCopyText('profile-url', profileShareUrl)}
                   aria-label="Salin tautan profil"
-                  className="inline-flex items-center justify-center gap-1.5 px-3 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {copiedContactKey === 'profile-url' ? (
                     <>
@@ -210,7 +210,7 @@ export function AccountProfileTab({
                 </button>
                 <Link
                   to={`/u/${profile.username}`}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 min-h-11 sm:min-h-9 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-full transition-colors whitespace-nowrap"
                 >
                   <span>Lihat Profil</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -244,7 +244,7 @@ export function AccountProfileTab({
                   }
                   value={nameInput}
                   onChange={(e) => onNameInputChange(e.target.value)}
-                  className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-xl focus:outline-none focus:ring-2 shadow-xs ${
+                  className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-2xl focus:outline-none focus:ring-2 shadow-xs ${
                     profileFieldErrors.name
                       ? 'border-red-300 focus:ring-red-500'
                       : 'border-slate-200 focus:ring-brand-500'
@@ -285,7 +285,7 @@ export function AccountProfileTab({
                     onChange={(e) =>
                       onAccountUsernameInputChange(e.target.value.replace(/^@+/, ''))
                     }
-                    className={`w-full pl-8 pr-3.5 py-2.5 text-sm font-mono text-slate-900 bg-white border rounded-xl focus:outline-none focus:ring-2 shadow-xs ${
+                    className={`w-full pl-8 pr-3.5 py-2.5 text-sm font-mono text-slate-900 bg-white border rounded-2xl focus:outline-none focus:ring-2 shadow-xs ${
                       profileFieldErrors.username
                         ? 'border-red-300 focus:ring-red-500'
                         : 'border-slate-200 focus:ring-brand-500'
@@ -319,7 +319,7 @@ export function AccountProfileTab({
                   value={emailInput}
                   onChange={(e) => onEmailInputChange(e.target.value)}
                   placeholder="nama@email.com"
-                  className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-xl focus:outline-none focus:ring-2 shadow-xs ${
+                  className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-2xl focus:outline-none focus:ring-2 shadow-xs ${
                     profileFieldErrors.email
                       ? 'border-red-300 focus:ring-red-500'
                       : 'border-slate-200 focus:ring-brand-500'
@@ -341,14 +341,14 @@ export function AccountProfileTab({
                 type="button"
                 disabled={savingProfile}
                 onClick={onCancelEditProfile}
-                className="px-4 min-h-11 sm:min-h-10 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 min-h-11 sm:min-h-10 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={savingProfile || isProfileUnchanged}
-                className="inline-flex items-center justify-center gap-2 px-4 min-h-11 sm:min-h-10 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 px-5 min-h-11 sm:min-h-10 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
               >
                 {savingProfile && <Loader2 className="w-4 h-4 animate-spin" />}
                 Simpan Profil
@@ -360,7 +360,7 @@ export function AccountProfileTab({
         {profileFeedback && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+            className="flex items-start gap-2.5 p-3.5 rounded-2xl border text-sm bg-red-50 border-red-200 text-red-700"
           >
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
             <span>{profileFeedback.message}</span>
@@ -369,14 +369,14 @@ export function AccountProfileTab({
       </section>
 
       {/* Informasi Kontak: WhatsApp & Telegram */}
-      <section className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
+      <section className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-base font-semibold text-slate-900">
                 Informasi Kontak
               </h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded-lg">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded-full">
                 {profile.contactVisibility === 'private' ? (
                   <>
                     <Lock className="w-3 h-3" />
@@ -403,7 +403,7 @@ export function AccountProfileTab({
             <button
               type="button"
               onClick={onOpenEditContact}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <Pencil className="w-3.5 h-3.5" />
               Ubah Kontak
@@ -413,7 +413,7 @@ export function AccountProfileTab({
 
         {!editingContact ? (
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
-            <div className="p-3.5 bg-slate-50/70 border border-slate-200 rounded-xl flex items-center justify-between gap-3 min-w-0">
+            <div className="p-4 bg-slate-50/70 border border-slate-200/80 rounded-2xl flex items-center justify-between gap-3 min-w-0">
               <div className="min-w-0">
                 <dt className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
                   <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -445,7 +445,7 @@ export function AccountProfileTab({
                   onClick={() => void onCopyText('my-wa', profile.whatsapp)}
                   aria-label="Salin nomor WhatsApp"
                   title="Salin nomor WhatsApp"
-                  className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 text-slate-500 hover:text-slate-900 hover:bg-white rounded-xl border border-transparent hover:border-slate-200 transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 text-slate-500 hover:text-slate-900 hover:bg-white rounded-full border border-transparent hover:border-slate-200 transition-colors cursor-pointer shrink-0"
                 >
                   {copiedContactKey === 'my-wa' ? (
                     <Check className="w-4 h-4 text-emerald-600" />
@@ -456,7 +456,7 @@ export function AccountProfileTab({
               )}
             </div>
 
-            <div className="p-3.5 bg-slate-50/70 border border-slate-200 rounded-xl flex items-center justify-between gap-3 min-w-0">
+            <div className="p-4 bg-slate-50/70 border border-slate-200/80 rounded-2xl flex items-center justify-between gap-3 min-w-0">
               <div className="min-w-0">
                 <dt className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
                   <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
@@ -488,7 +488,7 @@ export function AccountProfileTab({
                   onClick={() => void onCopyText('my-tg', `@${profile.telegram}`)}
                   aria-label="Salin username Telegram"
                   title="Salin username Telegram"
-                  className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 text-slate-500 hover:text-slate-900 hover:bg-white rounded-xl border border-transparent hover:border-slate-200 transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 text-slate-500 hover:text-slate-900 hover:bg-white rounded-full border border-transparent hover:border-slate-200 transition-colors cursor-pointer shrink-0"
                 >
                   {copiedContactKey === 'my-tg' ? (
                     <Check className="w-4 h-4 text-emerald-600" />
@@ -524,7 +524,7 @@ export function AccountProfileTab({
                   value={whatsappInput}
                   onChange={(e) => onWhatsappInputChange(e.target.value)}
                   placeholder="081234567890 atau +6281234567890"
-                  className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-xl focus:outline-none focus:ring-2 shadow-xs ${
+                  className={`w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border rounded-2xl focus:outline-none focus:ring-2 shadow-xs ${
                     contactFieldErrors.whatsapp
                       ? 'border-red-300 focus:ring-red-500'
                       : 'border-slate-200 focus:ring-brand-500'
@@ -564,7 +564,7 @@ export function AccountProfileTab({
                       onTelegramInputChange(e.target.value.replace(/^@+/, ''))
                     }
                     placeholder="username_telegram"
-                    className={`w-full pl-8 pr-3.5 py-2.5 text-sm font-mono text-slate-900 bg-white border rounded-xl focus:outline-none focus:ring-2 shadow-xs ${
+                    className={`w-full pl-8 pr-3.5 py-2.5 text-sm font-mono text-slate-900 bg-white border rounded-2xl focus:outline-none focus:ring-2 shadow-xs ${
                       contactFieldErrors.telegram
                         ? 'border-red-300 focus:ring-red-500'
                         : 'border-slate-200 focus:ring-brand-500'
@@ -587,14 +587,14 @@ export function AccountProfileTab({
                 type="button"
                 disabled={savingContact}
                 onClick={onCancelEditContact}
-                className="px-4 min-h-11 sm:min-h-10 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-4 min-h-11 sm:min-h-10 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={savingContact}
-                className="inline-flex items-center justify-center gap-2 px-4 min-h-11 sm:min-h-10 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 px-5 min-h-11 sm:min-h-10 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
               >
                 {savingContact && <Loader2 className="w-4 h-4 animate-spin" />}
                 Simpan Kontak
@@ -606,7 +606,7 @@ export function AccountProfileTab({
         {contactFeedback && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+            className="flex items-start gap-2.5 p-3.5 rounded-2xl border text-sm bg-red-50 border-red-200 text-red-700"
           >
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
             <span>{contactFeedback.message}</span>
@@ -615,7 +615,7 @@ export function AccountProfileTab({
       </section>
 
       {/* Privasi & Visibilitas Informasi */}
-      <section className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
+      <section className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -631,7 +631,7 @@ export function AccountProfileTab({
               type="button"
               disabled={savingVisibilityField !== null}
               onClick={() => void onMakeAllPrivate()}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {savingVisibilityField === 'all' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -646,14 +646,14 @@ export function AccountProfileTab({
         {visibilityFeedback && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 p-3.5 rounded-xl border text-sm bg-red-50 border-red-200 text-red-700"
+            className="flex items-start gap-2.5 p-3.5 rounded-2xl border text-sm bg-red-50 border-red-200 text-red-700"
           >
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
             <span>{visibilityFeedback.message}</span>
           </div>
         )}
 
-        <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+        <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
           {(
             [
               {
@@ -701,7 +701,7 @@ export function AccountProfileTab({
                 <div
                   role="group"
                   aria-label={item.ariaLabel}
-                  className="grid grid-cols-3 sm:inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-xl shrink-0 w-full sm:w-auto"
+                  className="grid grid-cols-3 sm:inline-flex items-center p-1 bg-slate-100 border border-slate-200 rounded-full shrink-0 w-full sm:w-auto"
                 >
                   <button
                     type="button"
@@ -710,7 +710,7 @@ export function AccountProfileTab({
                     onClick={() =>
                       void onChangeVisibility(item.field, 'private')
                     }
-                    className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-8 text-xs font-medium rounded-[10px] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-8 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
                       item.value === 'private'
                         ? 'bg-white text-slate-900 shadow-xs font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
@@ -724,7 +724,7 @@ export function AccountProfileTab({
                     disabled={isBusy}
                     aria-pressed={item.value === 'team'}
                     onClick={() => void onChangeVisibility(item.field, 'team')}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-8 text-xs font-medium rounded-[10px] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-8 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
                       item.value === 'team'
                         ? 'bg-white text-slate-900 shadow-xs font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
@@ -740,7 +740,7 @@ export function AccountProfileTab({
                     onClick={() =>
                       void onChangeVisibility(item.field, 'public')
                     }
-                    className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-8 text-xs font-medium rounded-[10px] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-8 text-xs font-medium rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
                       item.value === 'public'
                         ? 'bg-white text-brand-700 shadow-xs font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
@@ -763,7 +763,7 @@ export function AccountProfileTab({
                 Selalu disembunyikan dan tidak dapat dilihat oleh siapa pun.
               </p>
             </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl shrink-0 self-start sm:self-center">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-full shrink-0 self-start sm:self-center">
               <Lock className="w-3.5 h-3.5 text-slate-500" />
               Privat
             </span>

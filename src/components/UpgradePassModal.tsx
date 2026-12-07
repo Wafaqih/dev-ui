@@ -194,7 +194,7 @@ export function UpgradePassModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="upgrade-pass-title"
-      className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 overflow-hidden"
     >
       <div
         className="fixed inset-0"
@@ -204,7 +204,7 @@ export function UpgradePassModal({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className={`relative z-10 w-full bg-white border-0 sm:border sm:border-slate-200 rounded-none sm:rounded-[20px] shadow-xl overflow-hidden flex flex-col h-full sm:h-auto sm:max-h-[88vh] sm:my-auto focus:outline-none ${
+        className={`relative z-10 w-full bg-white border-0 sm:border sm:border-slate-200 rounded-none sm:rounded-[20px] shadow-xl overflow-hidden flex flex-col h-dvh sm:h-auto sm:max-h-[88dvh] sm:my-auto focus:outline-none ${
           step === 'select' && !entitlement.isPermanent ? 'sm:max-w-4xl' : 'sm:max-w-lg'
         }`}
       >

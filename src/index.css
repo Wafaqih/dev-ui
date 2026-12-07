@@ -100,6 +100,20 @@ html.theme-dark .bg-white\/90 {
   background-color: rgba(15, 23, 42, 0.9);
 }
 
+html.dark .bg-white\/60,
+html.dark .bg-white\/70,
+html.dark .bg-white\/80,
+html.theme-dark .bg-white\/60,
+html.theme-dark .bg-white\/70,
+html.theme-dark .bg-white\/80 {
+  background-color: rgba(15, 23, 42, 0.72);
+}
+
+html.dark .focus\:bg-white:focus,
+html.theme-dark .focus\:bg-white:focus {
+  background-color: var(--fb-bg-surface);
+}
+
 html.dark .bg-slate-50,
 html.theme-dark .bg-slate-50 {
   background-color: var(--fb-bg-subtle);
@@ -109,15 +123,23 @@ html.dark .bg-slate-50\/50,
 html.dark .bg-slate-50\/60,
 html.dark .bg-slate-50\/70,
 html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/90,
 html.theme-dark .bg-slate-50\/50,
 html.theme-dark .bg-slate-50\/60,
 html.theme-dark .bg-slate-50\/70,
-html.theme-dark .bg-slate-50\/80 {
+html.theme-dark .bg-slate-50\/80,
+html.theme-dark .bg-slate-50\/90 {
   background-color: rgba(30, 41, 59, 0.62);
 }
 
 html.dark .bg-slate-100,
-html.theme-dark .bg-slate-100 {
+html.dark .bg-slate-100\/60,
+html.dark .bg-slate-100\/80,
+html.dark .bg-slate-100\/90,
+html.theme-dark .bg-slate-100,
+html.theme-dark .bg-slate-100\/60,
+html.theme-dark .bg-slate-100\/80,
+html.theme-dark .bg-slate-100\/90 {
   background-color: var(--fb-bg-muted);
 }
 
@@ -161,16 +183,29 @@ html.dark .hover\:bg-white:hover,
 html.dark .hover\:bg-slate-50:hover,
 html.dark .hover\:bg-slate-50\/50:hover,
 html.dark .hover\:bg-slate-50\/60:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-50\/80:hover,
 html.theme-dark .hover\:bg-white:hover,
 html.theme-dark .hover\:bg-slate-50:hover,
 html.theme-dark .hover\:bg-slate-50\/50:hover,
-html.theme-dark .hover\:bg-slate-50\/60:hover {
+html.theme-dark .hover\:bg-slate-50\/60:hover,
+html.theme-dark .hover\:bg-slate-50\/70:hover,
+html.theme-dark .hover\:bg-slate-50\/80:hover {
   background-color: #1e293b;
 }
 
 html.dark .hover\:bg-slate-100:hover,
 html.theme-dark .hover\:bg-slate-100:hover {
   background-color: #263348;
+}
+
+html.dark .hover\:bg-slate-200:hover,
+html.dark .hover\:bg-slate-200\/60:hover,
+html.dark .hover\:bg-slate-200\/80:hover,
+html.theme-dark .hover\:bg-slate-200:hover,
+html.theme-dark .hover\:bg-slate-200\/60:hover,
+html.theme-dark .hover\:bg-slate-200\/80:hover {
+  background-color: #334155;
 }
 
 html.dark .hover\:bg-slate-800:hover,
@@ -229,8 +264,10 @@ html.theme-dark .text-slate-700 {
 
 html.dark .text-slate-600,
 html.dark .text-slate-500,
+html.dark .disabled\:text-slate-600:disabled,
 html.theme-dark .text-slate-600,
-html.theme-dark .text-slate-500 {
+html.theme-dark .text-slate-500,
+html.theme-dark .disabled\:text-slate-600:disabled {
   color: var(--fb-text-muted);
 }
 
@@ -271,8 +308,10 @@ html.dark .bg-brand-50\/25,
 html.dark .bg-brand-50\/30,
 html.dark .bg-brand-50\/40,
 html.dark .bg-brand-50\/50,
+html.dark .bg-brand-50\/55,
 html.dark .bg-brand-50\/60,
 html.dark .bg-brand-50\/70,
+html.dark .bg-brand-50\/80,
 html.dark .bg-blue-50,
 html.dark .bg-blue-50\/40,
 html.dark .bg-blue-50\/60,
@@ -282,8 +321,10 @@ html.theme-dark .bg-brand-50\/25,
 html.theme-dark .bg-brand-50\/30,
 html.theme-dark .bg-brand-50\/40,
 html.theme-dark .bg-brand-50\/50,
+html.theme-dark .bg-brand-50\/55,
 html.theme-dark .bg-brand-50\/60,
 html.theme-dark .bg-brand-50\/70,
+html.theme-dark .bg-brand-50\/80,
 html.theme-dark .bg-blue-50,
 html.theme-dark .bg-blue-50\/40,
 html.theme-dark .bg-blue-50\/60,
@@ -332,25 +373,31 @@ html.theme-dark .divide-brand-200\/70 > :not(:last-child) {
 }
 
 html.dark .border-brand-300,
-html.theme-dark .border-brand-300 {
+html.dark .hover\:border-brand-300:hover,
+html.theme-dark .border-brand-300,
+html.theme-dark .hover\:border-brand-300:hover {
   border-color: rgba(59, 130, 246, 0.45);
 }
 
 html.dark .text-brand-600,
 html.dark .text-blue-600,
 html.dark .hover\:text-brand-600:hover,
+html.dark .group:hover .group-hover\:text-brand-600,
 html.theme-dark .text-brand-600,
 html.theme-dark .text-blue-600,
-html.theme-dark .hover\:text-brand-600:hover {
+html.theme-dark .hover\:text-brand-600:hover,
+html.theme-dark .group:hover .group-hover\:text-brand-600 {
   color: #60a5fa;
 }
 
 html.dark .text-brand-700,
 html.dark .text-blue-700,
 html.dark .hover\:text-brand-700:hover,
+html.dark .group:hover .group-hover\:text-brand-700,
 html.theme-dark .text-brand-700,
 html.theme-dark .text-blue-700,
-html.theme-dark .hover\:text-brand-700:hover {
+html.theme-dark .hover\:text-brand-700:hover,
+html.theme-dark .group:hover .group-hover\:text-brand-700 {
   color: #93c5fd;
 }
 
@@ -399,9 +446,13 @@ html.theme-dark .text-emerald-600 {
 html.dark .text-emerald-700,
 html.dark .text-emerald-800,
 html.dark .text-emerald-900,
+html.dark .hover\:text-emerald-800:hover,
+html.dark .hover\:text-emerald-900:hover,
 html.theme-dark .text-emerald-700,
 html.theme-dark .text-emerald-800,
-html.theme-dark .text-emerald-900 {
+html.theme-dark .text-emerald-900,
+html.theme-dark .hover\:text-emerald-800:hover,
+html.theme-dark .hover\:text-emerald-900:hover {
   color: #6ee7b7;
 }
 
@@ -685,3 +736,175 @@ html.theme-dark .theme-light .text-violet-700 {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* =================================
+   FINANCE VISUAL SYSTEM & MOTION
+================================= */
+
+.fb-finance-canvas {
+  background:
+    radial-gradient(62% 38% at 88% 4%, rgba(191, 219, 254, 0.55) 0%, rgba(239, 246, 255, 0) 70%),
+    radial-gradient(50% 35% at 10% 18%, rgba(219, 234, 254, 0.45) 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, #f3f7ff 0%, #ffffff 34%, #f6f9ff 100%);
+}
+
+html.dark .fb-finance-canvas,
+html.theme-dark .fb-finance-canvas {
+  background:
+    radial-gradient(60% 38% at 88% 4%, rgba(37, 99, 235, 0.16) 0%, rgba(15, 23, 42, 0) 72%),
+    radial-gradient(48% 35% at 10% 18%, rgba(59, 130, 246, 0.11) 0%, rgba(15, 23, 42, 0) 72%),
+    linear-gradient(180deg, #0d162a 0%, #0b1120 42%, #0d1527 100%);
+}
+
+.fb-finance-surface {
+  background-color: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 6px 28px rgba(20, 40, 80, 0.045);
+}
+
+html.dark .fb-finance-surface,
+html.theme-dark .fb-finance-surface {
+  background-color: rgba(15, 23, 42, 0.94);
+  box-shadow: 0 10px 30px rgba(2, 6, 23, 0.36);
+}
+
+.fb-finance-highlight {
+  background: linear-gradient(128deg, #1d5cff 0%, #3b7bff 54%, #6a6dff 100%);
+  box-shadow: 0 18px 38px -14px rgba(37, 99, 235, 0.42);
+}
+
+html.dark .fb-finance-highlight,
+html.theme-dark .fb-finance-highlight {
+  background: linear-gradient(128deg, #1d4ed8 0%, #2563eb 54%, #4f46e5 100%);
+  box-shadow: 0 18px 40px -14px rgba(15, 23, 42, 0.72);
+}
+
+.fb-highlight-pill-cta {
+  background-color: #ffffff;
+  color: #1d4ed8;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+}
+
+.fb-highlight-pill-cta:hover {
+  background-color: #eff6ff;
+}
+
+.fb-highlight-pill-ghost {
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.fb-highlight-pill-ghost:hover {
+  background-color: rgba(255, 255, 255, 0.24);
+}
+
+@keyframes fbFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fbModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fbPanelIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fb-modal-backdrop {
+  animation: fbFadeIn 160ms ease-out backwards;
+}
+
+.fb-modal-panel {
+  animation: fbModalIn 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.fb-panel-enter {
+  animation: fbPanelIn 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-modal-backdrop,
+  .fb-modal-panel,
+  .fb-panel-enter {
+    animation: none !important;
+  }
+}
+
+/* =================================
+   FLOATING COMPONENT PICKER SCROLL MASK
+================================= */
+
+.fb-no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.fb-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.fb-picker-mask-bottom {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 44px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 44px),
+    transparent 100%
+  );
+}
+
+.fb-picker-mask-both {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 22px,
+    #000 calc(100% - 44px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 22px,
+    #000 calc(100% - 44px),
+    transparent 100%
+  );
+}
+
+.fb-picker-mask-top {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 22px,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 22px,
+    #000 100%
+  );
+}
+
+

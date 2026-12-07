@@ -25,6 +25,7 @@ export const PERSONAL_PAYMENT_CATEGORY_LABELS: Record<
 export function subscribeUserPersonalPayments(
   ownerId: string,
   onData: (payments: PersonalPaymentRecord[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   return createPollingSubscription(
     ['personal-payments:mine', `personal-payments:mine:${ownerId}`],
@@ -40,7 +41,7 @@ export function subscribeUserPersonalPayments(
       return items;
     },
     onData,
-    undefined,
+    onError,
     6000,
   );
 }

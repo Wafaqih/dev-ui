@@ -81,6 +81,7 @@ import {
   getSubmissionSensitiveFileForOwnerDb,
   getUserFormSubmissionCountDb,
   getUserRevisionSubmissionForFormDb,
+  getUserStageProgressForFormDb,
   listFormQuestionsDb,
   listFormSubmissionsDb,
   listSensitiveFileAccessLogsDb,
@@ -100,6 +101,7 @@ import {
   importFormSubmissionsDb,
   updateBatchGroupTitleDb,
   updateFormApprovementDb,
+  updateFormEditAnswersDb,
   updateFormMetadataDb,
   updateFormPrivateFeeDb,
   updateFormResponseLimitDb,
@@ -1264,6 +1266,29 @@ export function createAppRoutes(): Router {
   );
 
   router.patch(
+    '/forms/:formId/edit-answers',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const formId = String(req.params.formId || '');
+        await updateFormEditAnswersDb(
+          formId,
+          req.user!.uid,
+          Boolean(req.body?.allowEditAnswers),
+        );
+        broadcastTopics(
+          `form:${formId}`,
+          `forms:mine:${req.user!.uid}`,
+          `dashboard:performance:${req.user!.uid}`,
+        );
+        res.json({ ok: true });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memperbarui pengaturan edit jawaban formulir.');
+      }
+    },
+  );
+
+  router.patch(
     '/forms/:formId/submission-target-config',
     requireAuth,
     async (req: AuthRequest, res: Response) => {
@@ -1622,6 +1647,13 @@ export function createAppRoutes(): Router {
 
         const submissionId = String(req.body?.submissionId ?? '');
         const questionId = String(req.body?.questionId ?? '');
+        const rawFileIndex = req.body?.fileIndex;
+        const fileIndex =
+          typeof rawFileIndex === 'number' &&
+          Number.isInteger(rawFileIndex) &&
+          rawFileIndex >= 0
+            ? rawFileIndex
+            : undefined;
         const mode = req.body?.mode === 'download' ? 'download' : 'view';
 
         const fileMeta = await getSubmissionSensitiveFileForOwnerDb(
@@ -1629,6 +1661,7 @@ export function createAppRoutes(): Router {
           submissionId,
           questionId,
           ownerId,
+          fileIndex,
         );
         const plaintext = await readAndDecryptSensitiveFile(fileMeta.storagePath);
 
@@ -2087,6 +2120,7 @@ export function createAppRoutes(): Router {
         userName: String(req.body?.userName ?? req.user!.name ?? 'Pengguna'),
         answers: req.body?.answers,
         questionSnapshots: req.body?.questionSnapshots,
+        stageId: req.body?.stageId,
       });
       broadcastTopics(
         `submissions:form:${result.formId}`,
@@ -2155,6 +2189,22 @@ export function createAppRoutes(): Router {
   );
 
   router.get(
+    '/forms/:formId/my-stage-progress',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const progress = await getUserStageProgressForFormDb(
+          String(req.params.formId || ''),
+          req.user!.uid,
+        );
+        res.json(progress);
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memeriksa progres pengisian bertahap.');
+      }
+    },
+  );
+
+  router.get(
     '/forms/:formId/my-submission-count',
     requireAuth,
     async (req: AuthRequest, res: Response) => {
@@ -2181,6 +2231,7 @@ export function createAppRoutes(): Router {
           userName: String(req.body?.userName ?? req.user!.name ?? 'Pengguna'),
           answers: req.body?.answers,
           questionSnapshots: req.body?.questionSnapshots,
+          stageId: req.body?.stageId,
         });
         broadcastTopics(
           `submissions:form:${result.formId}`,
@@ -2208,6 +2259,7 @@ export function createAppRoutes(): Router {
           submissionId: String(req.params.submissionId || ''),
           decision: req.body?.decision,
           note: req.body?.note,
+          stageId: req.body?.stageId,
           actorRole: 'owner',
           actorUid: req.user!.uid,
           actorName: req.user!.name,
@@ -2228,6 +2280,7 @@ export function createAppRoutes(): Router {
                 `my-submission-target:${result.formId}:${result.respondentUid}`,
               ]
             : []),
+          ...(result.releasedListIds ?? []).map((listId) => `take-item:${listId}:items`),
         );
         res.json({ submission: result.submission });
       } catch (error) {
@@ -2894,6 +2947,7 @@ export function createAppRoutes(): Router {
           submissionId: String(req.params.submissionId || ''),
           decision: req.body?.decision,
           note: req.body?.note,
+          stageId: req.body?.stageId,
           actorUid: viewer?.uid,
           actorName: viewer?.name,
         });
@@ -2913,6 +2967,7 @@ export function createAppRoutes(): Router {
                 `my-submission-target:${result.formId}:${result.respondentUid}`,
               ]
             : []),
+          ...(result.releasedListIds ?? []).map((listId) => `take-item:${listId}:items`),
         );
         res.json({ submission: result.submission });
       } catch (error) {

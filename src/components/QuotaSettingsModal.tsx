@@ -116,7 +116,7 @@ export function QuotaSettingsModal({
         aria-labelledby={titleId}
         aria-describedby={descId}
         tabIndex={-1}
-        className="relative z-10 w-full sm:max-w-md bg-white border border-slate-200 rounded-t-[20px] sm:rounded-[20px] shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-h-[92vh] flex flex-col overflow-hidden focus:outline-none"
+        className="relative z-10 w-full sm:max-w-md bg-white border border-slate-200 rounded-t-[20px] sm:rounded-[20px] shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-h-[92dvh] flex flex-col overflow-hidden focus:outline-none"
       >
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">

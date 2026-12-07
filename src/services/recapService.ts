@@ -23,6 +23,13 @@ import {
   APPROVAL_STATUS_META,
   normalizeApprovalStatus,
 } from '@/src/utils/approvement';
+import {
+  formatMetricsRowAsText,
+  isConsentAnswer,
+  isMetricsRowAnswer,
+  isSocialMediaAnswer,
+  isUploadedFileAnswerArray,
+} from '@/src/utils/formFieldUtils';
 
 export async function getUserForms(_ownerId: string): Promise<FormSummary[]> {
   const res = await apiFetch<{ forms: FormSummary[] }>('/api/forms/mine');
@@ -271,20 +278,38 @@ export function buildMultiFormSummary(
 
   const buckets = new Map<
     string,
-    { label: string; count: number; isEmpty: boolean }
+    {
+      label: string;
+      count: number;
+      isEmpty: boolean;
+      sortRank?: number;
+      stagedItems: NonNullable<RecapSubmissionItem['stageProgress']>[];
+    }
   >();
 
-  const addEntry = (rawLabel: string, isEmpty = false, explicitKey?: string) => {
+  const addEntry = (
+    rawLabel: string,
+    isEmpty = false,
+    explicitKey?: string,
+    stageProgress?: RecapSubmissionItem['stageProgress'],
+    sortRank?: number,
+  ) => {
     const cleanLabel = rawLabel.trim();
     const key = explicitKey ?? (isEmpty ? '__empty__' : cleanLabel.toLowerCase());
     const existing = buckets.get(key);
     if (existing) {
       existing.count += 1;
+      if (stageProgress && stageProgress.totalStages > 1) {
+        existing.stagedItems.push(stageProgress);
+      }
     } else {
       buckets.set(key, {
         label: isEmpty ? '(Kosong)' : cleanLabel,
         count: 1,
         isEmpty,
+        sortRank,
+        stagedItems:
+          stageProgress && stageProgress.totalStages > 1 ? [stageProgress] : [],
       });
     }
   };
@@ -295,9 +320,9 @@ export function buildMultiFormSummary(
     if (groupBy === '__userName__') {
       const name = (sub.userName ?? '').trim();
       if (!name) {
-        addEntry('', true);
+        addEntry('', true, undefined, sub.stageProgress);
       } else {
-        addEntry(name);
+        addEntry(name, false, undefined, sub.stageProgress);
       }
       totalMatches += 1;
       continue;
@@ -313,9 +338,9 @@ export function buildMultiFormSummary(
           month: 'short',
           year: 'numeric',
         }).format(d);
-        addEntry(formatted, false, dateKey);
+        addEntry(formatted, false, dateKey, sub.stageProgress);
       } else {
-        addEntry('-', true, '__no_date__');
+        addEntry('-', true, '__no_date__', sub.stageProgress);
       }
       totalMatches += 1;
       continue;
@@ -323,7 +348,7 @@ export function buildMultiFormSummary(
 
     if (groupBy === '__formTitle__') {
       const title = (sub.formTitle ?? '').trim() || 'Formulir';
-      addEntry(title);
+      addEntry(title, false, undefined, sub.stageProgress);
       totalMatches += 1;
       continue;
     }
@@ -331,9 +356,9 @@ export function buildMultiFormSummary(
     if (groupBy === '__teamName__') {
       const foundTeam = extractSubmissionTeamName(sub);
       if (!foundTeam) {
-        addEntry('(Tanpa Tim)', true);
+        addEntry('(Tanpa Tim)', true, undefined, sub.stageProgress);
       } else {
-        addEntry(foundTeam);
+        addEntry(foundTeam, false, undefined, sub.stageProgress);
       }
       totalMatches += 1;
       continue;
@@ -341,7 +366,23 @@ export function buildMultiFormSummary(
 
     if (groupBy === '__approvalStatus__') {
       const status = normalizeApprovalStatus(sub.approvalStatus);
-      addEntry(APPROVAL_STATUS_META[status].label, false, status);
+      addEntry(APPROVAL_STATUS_META[status].label, false, status, sub.stageProgress);
+      totalMatches += 1;
+      continue;
+    }
+
+    if (groupBy === '__stageProgress__') {
+      const sp = sub.stageProgress;
+      if (sp && sp.totalStages > 1) {
+        const tierKey = `__stage_${sp.submittedCount}_${sp.totalStages}__`;
+        const label = sp.isFullySubmitted
+          ? `Selesai Semua (${sp.submittedCount}/${sp.totalStages} tahap)`
+          : `${sp.submittedCount}/${sp.totalStages} tahap dikirim`;
+        const ratioRank = (sp.submittedCount / sp.totalStages) * 10000 + sp.totalStages;
+        addEntry(label, false, tierKey, sp, ratioRank);
+      } else {
+        addEntry('Non-Bertahap (1 Tahap)', true, '__stage_non_staged__', undefined, -1);
+      }
       totalMatches += 1;
       continue;
     }
@@ -362,6 +403,11 @@ export function buildMultiFormSummary(
     ) {
       addEntry('', true);
       totalMatches += 1;
+    } else if (isUploadedFileAnswerArray(val)) {
+      for (const fileItem of val) {
+        addEntry(fileItem.fileName || 'File terlampir');
+        totalMatches += 1;
+      }
     } else if (Array.isArray(val)) {
       let added = 0;
       for (const item of val) {
@@ -376,6 +422,27 @@ export function buildMultiFormSummary(
         addEntry('', true);
         totalMatches += 1;
       }
+    } else if (isMetricsRowAnswer(val)) {
+      const text = formatMetricsRowAsText(val).trim();
+      if (!text) {
+        addEntry('', true);
+      } else {
+        addEntry(text);
+      }
+      totalMatches += 1;
+    } else if (isConsentAnswer(val)) {
+      addEntry(val.agreed ? 'Disetujui' : 'Tidak dicentang');
+      totalMatches += 1;
+    } else if (isSocialMediaAnswer(val)) {
+      const text = Object.values(val)
+        .map((item) => `${item.platform}: @${item.username}`)
+        .join(', ');
+      if (!text.trim()) {
+        addEntry('', true);
+      } else {
+        addEntry(text);
+      }
+      totalMatches += 1;
     } else if (typeof val === 'object' && val !== null) {
       const obj = val as Record<string, unknown>;
       if ('teamName' in obj) {
@@ -407,26 +474,75 @@ export function buildMultiFormSummary(
       label: '(Sisa Kuota)',
       count: remaining,
       isEmpty: true,
+      stagedItems: [],
     });
     totalMatches = computedTotalQuota;
   }
 
+  const formatBucketSupportingText = (
+    stagedItems: NonNullable<RecapSubmissionItem['stageProgress']>[],
+  ): string | undefined => {
+    if (stagedItems.length === 0) return undefined;
+    if (groupBy === '__stageProgress__') {
+      const fullyApprovedCount = stagedItems.filter((s) => s.isFullyApproved).length;
+      if (fullyApprovedCount === stagedItems.length) {
+        return 'Semua tahap disetujui';
+      }
+      if (fullyApprovedCount > 0) {
+        return `${fullyApprovedCount}/${stagedItems.length} disetujui penuh`;
+      }
+      const totalApproved = stagedItems.reduce((acc, s) => acc + s.approvedCount, 0);
+      if (totalApproved > 0) {
+        return `${totalApproved} tahap disetujui`;
+      }
+      return undefined;
+    }
+    if (stagedItems.length === 1) {
+      const sp = stagedItems[0];
+      if (sp.isFullySubmitted && sp.isFullyApproved) {
+        return `Selesai ${sp.submittedCount}/${sp.totalStages} tahap`;
+      }
+      if (sp.approvedCount > 0 && sp.approvedCount !== sp.submittedCount) {
+        return `${sp.submittedCount}/${sp.totalStages} tahap dikirim · ${sp.approvedCount} disetujui`;
+      }
+      return `${sp.submittedCount}/${sp.totalStages} tahap dikirim`;
+    }
+    const fullyCount = stagedItems.filter((s) => s.isFullySubmitted).length;
+    const sumSubmitted = stagedItems.reduce((acc, s) => acc + s.submittedCount, 0);
+    const sumTotal = stagedItems.reduce((acc, s) => acc + s.totalStages, 0);
+    return `${sumSubmitted}/${sumTotal} tahap · ${fullyCount}/${stagedItems.length} selesai penuh`;
+  };
+
   const rows: RecapSummaryRow[] = Array.from(buckets.entries())
-    .map(([key, item]) => ({
-      key,
-      label: item.label,
-      count: item.count,
-      isEmpty: item.isEmpty,
-    }))
+    .map(([key, item]) => {
+      const supportingText = formatBucketSupportingText(item.stagedItems);
+      return {
+        key,
+        label: item.label,
+        count: item.count,
+        isEmpty: item.isEmpty,
+        ...(supportingText ? { supportingText } : {}),
+        _sortRank: item.sortRank,
+      };
+    })
     .sort((a, b) => {
       if (a.isEmpty !== b.isEmpty) {
         return a.isEmpty ? 1 : -1;
+      }
+      if (
+        groupBy === '__stageProgress__' &&
+        typeof a._sortRank === 'number' &&
+        typeof b._sortRank === 'number' &&
+        b._sortRank !== a._sortRank
+      ) {
+        return b._sortRank - a._sortRank;
       }
       if (b.count !== a.count) {
         return b.count - a.count;
       }
       return a.label.localeCompare(b.label, 'id');
-    });
+    })
+    .map(({ _sortRank: _ignored, ...row }) => row);
 
   return { rows, totalMatches };
 }
@@ -434,6 +550,7 @@ export function buildMultiFormSummary(
 export function subscribeUserRecaps(
   ownerId: string,
   onData: (recaps: RecapRecord[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   return createPollingSubscription(
     ['recaps:mine', `recaps:mine:${ownerId}`],
@@ -447,7 +564,7 @@ export function subscribeUserRecaps(
       return items;
     },
     onData,
-    undefined,
+    onError,
     6000,
   );
 }
@@ -573,11 +690,19 @@ function resolveSubmissionFeeFromGroups(
   const formFee = findFeeInGroupMap(feesByGroup.__formTitle__, formKey);
   if (formFee !== undefined) return formFee;
 
+  const stageKey =
+    sub.stageProgress && sub.stageProgress.totalStages > 1
+      ? `__stage_${sub.stageProgress.submittedCount}_${sub.stageProgress.totalStages}__`
+      : '__stage_non_staged__';
+  const stageFee = findFeeInGroupMap(feesByGroup.__stageProgress__, stageKey);
+  if (stageFee !== undefined) return stageFee;
+
   for (const [groupKey, groupFees] of Object.entries(feesByGroup)) {
     if (
       groupKey === '__userName__' ||
       groupKey === '__teamName__' ||
-      groupKey === '__formTitle__'
+      groupKey === '__formTitle__' ||
+      groupKey === '__stageProgress__'
     ) {
       continue;
     }
@@ -589,11 +714,21 @@ function resolveSubmissionFeeFromGroups(
     const candidateKeys: string[] = [];
     if (val === undefined || val === null || val === '') {
       candidateKeys.push('__empty__');
+    } else if (isUploadedFileAnswerArray(val)) {
+      for (const fileItem of val) {
+        const key = String(fileItem.fileName || 'File terlampir').trim().toLowerCase();
+        if (key) candidateKeys.push(key);
+      }
     } else if (Array.isArray(val)) {
       for (const item of val) {
         const text = String(item ?? '').trim().toLowerCase();
         if (text) candidateKeys.push(text);
       }
+    } else if (isMetricsRowAnswer(val)) {
+      const text = formatMetricsRowAsText(val).trim().toLowerCase();
+      candidateKeys.push(text || '__empty__');
+    } else if (isConsentAnswer(val)) {
+      candidateKeys.push(val.agreed ? 'disetujui' : 'tidak dicentang');
     } else if (typeof val === 'object' && val !== null) {
       const obj = val as Record<string, unknown>;
       if ('teamName' in obj) {
@@ -1185,6 +1320,7 @@ export function subscribeOwnedRecapShares(
 export function subscribeIncomingRecapShares(
   partnerId: string,
   onData: (shares: RecapShareRecord[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   return createPollingSubscription(
     ['recap-shares:incoming', `recap-shares:incoming:${partnerId}`],
@@ -1201,7 +1337,7 @@ export function subscribeIncomingRecapShares(
       return items;
     },
     onData,
-    undefined,
+    onError,
     6000,
   );
 }

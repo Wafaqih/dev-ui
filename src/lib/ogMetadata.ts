@@ -12,6 +12,7 @@ import {
   users,
 } from '../db/schema.ts';
 import { sanitizeExternalUrl } from '../db/errors.ts';
+import { isNonInputQuestionType } from '../types/form.ts';
 
 export type SharePreviewType =
   | 'take'
@@ -146,7 +147,7 @@ function buildFormDescription(
   },
   questions: Array<{ type: string; title: string; required: boolean }>,
 ): string {
-  const inputQuestions = questions.filter((q) => q.type !== 'separator');
+  const inputQuestions = questions.filter((q) => !isNonInputQuestionType(q.type));
   const questionPreview = formatNumberedPreviewList(
     inputQuestions.map((q) => ({ label: q.title, required: q.required })),
     'pertanyaan',
@@ -396,7 +397,7 @@ export async function resolveSharePageMetadata(
 
       columnsPreview = formatNumberedPreviewList(
         questions
-          .filter((q) => q.type !== 'separator')
+          .filter((q) => !isNonInputQuestionType(q.type))
           .map((q) => ({ label: q.title })),
         'kolom',
         5,

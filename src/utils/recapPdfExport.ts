@@ -16,6 +16,7 @@ export interface RecapPdfExportInput {
   teamFilterLabel?: string;
   rows: Array<{
     label: string;
+    supportingText?: string;
     count: number;
     unitFee: number;
     subtotal: number;
@@ -258,7 +259,10 @@ export async function exportRecapToPdf(
   }
 
   const bodyRows = input.rows.map((row) => {
-    const cells = [row.label, formatNumberPlain(row.count)];
+    const labelCell = row.supportingText
+      ? `${row.label}\n${row.supportingText}`
+      : row.label;
+    const cells = [labelCell, formatNumberPlain(row.count)];
     if (input.includePayment) {
       cells.push(formatRupiahPlain(row.unitFee), formatRupiahPlain(row.subtotal));
     }

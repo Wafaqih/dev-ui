@@ -286,6 +286,7 @@ export const forms = pgTable(
     sensitiveVaultUpdatedAt: timestamp('sensitive_vault_updated_at', {
       withTimezone: true,
     }),
+    allowEditAnswers: boolean('allow_edit_answers').notNull().default(false),
     bannerUrl: text('banner_url').notNull().default(''),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -335,10 +336,22 @@ export const formQuestions = pgTable(
     order: integer('order').notNull().default(0),
     choiceSettings: jsonb('choice_settings'),
     uploadSettings: jsonb('upload_settings'),
+    numberSettings: jsonb('number_settings'),
+    dateSettings: jsonb('date_settings'),
+    metricsSettings: jsonb('metrics_settings'),
+    consentSettings: jsonb('consent_settings'),
+    whatsappSettings: jsonb('whatsapp_settings'),
     teamChoiceSettings: jsonb('team_choice_settings'),
     socialMediaSettings: jsonb('social_media_settings'),
     readOnlyTextSettings: jsonb('read_only_text_settings'),
     contentBlockSettings: jsonb('content_block_settings'),
+    imageSettings: jsonb('image_settings'),
+    copySnippetSettings: jsonb('copy_snippet_settings'),
+    fileAttachmentSettings: jsonb('file_attachment_settings'),
+    videoEmbedSettings: jsonb('video_embed_settings'),
+    linkCardSettings: jsonb('link_card_settings'),
+    sectionSettings: jsonb('section_settings'),
+    pageBreakSettings: jsonb('page_break_settings'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -360,6 +373,7 @@ export interface FormTemplateSettingsSnapshot {
   submissionTargetDeadlineEnabled?: boolean;
   submissionTargetDeadlineMode?: 'respondent' | 'owner';
   submissionTargetFixedDeadlineAt?: string | null;
+  allowEditAnswers?: boolean;
   bannerUrl?: string;
 }
 
@@ -371,10 +385,22 @@ export interface FormTemplateQuestionSnapshot {
   order: number;
   choiceSettings?: unknown;
   uploadSettings?: unknown;
+  numberSettings?: unknown;
+  dateSettings?: unknown;
+  metricsSettings?: unknown;
+  consentSettings?: unknown;
+  whatsappSettings?: unknown;
   teamChoiceSettings?: unknown;
   socialMediaSettings?: unknown;
   readOnlyTextSettings?: unknown;
   contentBlockSettings?: unknown;
+  imageSettings?: unknown;
+  copySnippetSettings?: unknown;
+  fileAttachmentSettings?: unknown;
+  videoEmbedSettings?: unknown;
+  linkCardSettings?: unknown;
+  sectionSettings?: unknown;
+  pageBreakSettings?: unknown;
 }
 
 export const formTemplates = pgTable(
@@ -423,6 +449,7 @@ export const submissions = pgTable(
     approvalUpdatedAt: timestamp('approval_updated_at', { withTimezone: true }),
     revisionSubmittedAt: timestamp('revision_submitted_at', { withTimezone: true }),
     submissionTargetId: text('submission_target_id'),
+    stageStates: jsonb('stage_states').$type<Record<string, unknown>>(),
     submittedAt: timestamp('submitted_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [

@@ -674,8 +674,21 @@ export function AccountPage() {
 
   if (!profile) {
     return (
-      <div className="max-w-md mx-auto py-8">
-        <AuthFormCard reason="Masuk atau daftar akun Forbuz untuk mengelola profil, keamanan, dan tim Anda." />
+      <div className="-mx-4 sm:-mx-8 -my-8 px-4 sm:px-8 py-10 min-h-[calc(100vh-3.5rem)] md:min-h-screen fb-finance-canvas relative overflow-x-clip flex items-center justify-center">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1200 220"
+          preserveAspectRatio="none"
+          className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+        >
+          <path
+            fill="currentColor"
+            d="M0,120 C240,190 480,70 760,125 C960,165 1090,115 1200,85 L1200,220 L0,220 Z"
+          />
+        </svg>
+        <div className="w-full max-w-md relative z-10 fb-panel-enter">
+          <AuthFormCard reason="Masuk atau daftar akun Forbuz untuk mengelola profil, keamanan, dan tim Anda." />
+        </div>
       </div>
     );
   }
@@ -702,23 +715,27 @@ export function AccountPage() {
     ? {
         label: 'Aktif Permanen',
         tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+        dotClass: 'bg-emerald-300',
         detail: 'Akses penuh Agensi tanpa masa berlaku.',
       }
     : entitlement.isActivePass && entitlement.planExpiresAtMs
       ? {
           label: 'Pass Aktif',
           tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+          dotClass: 'bg-emerald-300',
           detail: `Berlaku hingga ${formatShortPassDate(entitlement.planExpiresAtMs)}`,
         }
       : entitlement.isExpired && entitlement.planExpiresAtMs
         ? {
             label: 'Berakhir',
             tone: 'text-amber-700 bg-amber-50 border-amber-200',
+            dotClass: 'bg-amber-300',
             detail: `Berakhir ${formatShortPassDate(entitlement.planExpiresAtMs)} · Formulir lama tetap menerima respons`,
           }
         : {
             label: 'Gratis',
             tone: 'text-slate-600 bg-slate-100 border-slate-200',
+            dotClass: 'bg-sky-200',
             detail: 'Terima undangan & isi form tanpa batas.',
           };
 
@@ -1656,226 +1673,240 @@ export function AccountPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* 1. Page Header */}
-      <div className="pb-1">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Akun
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Kelola profil, keamanan akses, media sosial, dan jaringan tim Anda.
-        </p>
-      </div>
+    <>
+    <div className="-mx-4 sm:-mx-8 -my-8 px-4 sm:px-8 py-7 sm:py-9 min-h-[calc(100vh-3.5rem)] md:min-h-screen fb-finance-canvas relative overflow-x-clip">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1200 220"
+        preserveAspectRatio="none"
+        className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+      >
+        <path
+          fill="currentColor"
+          d="M0,120 C240,190 480,70 760,125 C960,165 1090,115 1200,85 L1200,220 L0,220 Z"
+        />
+      </svg>
 
-      {/* Security Warning Banner (only if browser-local account is unsecured) */}
-      {!isAccountSecured && (
-        <div className="p-4 sm:p-5 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3 min-w-0">
-            <ShieldAlert className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-            <div className="space-y-0.5">
-              <h2 className="text-sm font-semibold text-amber-950">
-                Akun ini baru tersimpan di browser Anda
-              </h2>
-              <p className="text-xs text-amber-800 leading-relaxed">
-                Buat password atau kaitkan akun Google agar data formulir dan akun Anda tetap aman saat pindah perangkat.
-              </p>
+      <div className="max-w-5xl mx-auto relative z-10 space-y-6 sm:space-y-7 fb-panel-enter">
+        {/* 1. Page Header */}
+        <header>
+          <h1 className="text-[26px] sm:text-[32px] font-bold tracking-tight text-slate-900 leading-tight">
+            Akun
+          </h1>
+          <p className="mt-1.5 text-sm sm:text-[15px] text-slate-600 leading-relaxed">
+            Kelola profil, keamanan akses, media sosial, dan jaringan tim Anda.
+          </p>
+        </header>
+
+        {/* Security Warning Banner (only if browser-local account is unsecured) */}
+        {!isAccountSecured && (
+          <div className="p-4 sm:p-5 bg-amber-50 border border-amber-200 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <span className="w-10 h-10 rounded-2xl bg-white border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-5 h-5" />
+              </span>
+              <div className="space-y-0.5">
+                <h2 className="text-sm font-semibold text-amber-950">
+                  Akun ini baru tersimpan di browser Anda
+                </h2>
+                <p className="text-xs text-amber-800 leading-relaxed">
+                  Buat password atau kaitkan akun Google agar data formulir dan akun Anda tetap aman saat pindah perangkat.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={linkingGoogle || authBusy}
+                onClick={() => void handleLinkGoogle()}
+                className="inline-flex items-center justify-center px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-amber-950 bg-white hover:bg-amber-100/70 border border-amber-300 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                Kaitkan Google
+              </button>
+              <button
+                type="button"
+                onClick={scrollToSecuritySection}
+                className="inline-flex items-center justify-center px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Buat Password
+              </button>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={linkingGoogle || authBusy}
-              onClick={() => void handleLinkGoogle()}
-              className="inline-flex items-center justify-center px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold text-amber-950 bg-white hover:bg-amber-100/70 border border-amber-300 rounded-xl transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              Kaitkan Google
-            </button>
-            <button
-              type="button"
-              onClick={scrollToSecuritySection}
-              className="inline-flex items-center justify-center px-3.5 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-            >
-              Buat Password
-            </button>
-          </div>
-        </div>
-      )}
+        )}
 
-      {/* 2 & 3. Top Overview Grid: Profile Identity + Membership / Pass */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Profile Overview */}
-        <section className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-5">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              <UserAvatar name={profile.name} photoURL={profile.photoURL} size="lg" />
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-lg font-bold tracking-tight text-slate-900 truncate">
-                    {profile.name}
-                  </h2>
-                  <AccountRoleBadge
-                    accountType={accountType}
-                    planTier={entitlement.effectiveTier}
-                  />
+        {/* 2 & 3. Top Overview Grid: Profile Identity + Membership / Pass */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+          {/* Profile Overview */}
+          <section className="lg:col-span-7 fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="flex items-center gap-4 min-w-0">
+                <UserAvatar name={profile.name} photoURL={profile.photoURL} size="lg" />
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-lg font-bold tracking-tight text-slate-900 truncate">
+                      {profile.name}
+                    </h2>
+                    <AccountRoleBadge
+                      accountType={accountType}
+                      planTier={entitlement.effectiveTier}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap text-sm text-slate-500">
+                    <span className="font-mono text-slate-700">@{profile.username}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Bergabung {formatIndonesianDate(profile.createdAt)}</span>
+                  </div>
+                  {profile.email && (
+                    <p className="text-xs text-slate-500 truncate">
+                      {profile.email}
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 flex-wrap text-sm text-slate-500">
-                  <span className="font-mono text-slate-700">@{profile.username}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Bergabung {formatIndonesianDate(profile.createdAt)}</span>
+              </div>
+
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => void logout()}
+                className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Keluar
+              </button>
+            </div>
+
+            <div className="pt-4 border-t border-slate-200/70 flex items-center justify-between gap-4 text-xs text-slate-500 flex-wrap">
+              <span className="inline-flex items-center gap-1.5">
+                {isAccountSecured ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="text-slate-700 font-medium">Akun terproteksi</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span className="text-amber-700 font-medium">Belum ada password / Google</span>
+                  </>
+                )}
+              </span>
+              <span className="font-['Inter',ui-sans-serif,system-ui,sans-serif] tabular-nums font-medium">
+                {myConnections.length} Tim Terhubung · {socialAccounts.length} Media Sosial
+              </span>
+            </div>
+          </section>
+
+          {/* Membership / Pass Overview (Signature Blue Highlight Card) */}
+          <section className="lg:col-span-5 fb-finance-highlight rounded-[26px] p-5 sm:p-6 text-white relative overflow-hidden flex flex-col justify-between gap-4">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 260 200"
+              className="pointer-events-none select-none absolute -right-4 -bottom-6 w-48 h-auto text-white opacity-[0.09]"
+            >
+              <circle cx="170" cy="130" r="95" fill="currentColor" />
+              <circle cx="105" cy="155" r="62" fill="currentColor" />
+            </svg>
+
+            <div className="relative z-10 space-y-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-11 h-11 rounded-2xl bg-white/85 border border-white/40 shadow-xs flex items-center justify-center shrink-0">
+                    <TierBadgeIcon tier={entitlement.effectiveTier} className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-base font-bold text-white truncate">
+                        {activePlanDef.name}
+                      </h3>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-white bg-white/18 border border-white/25 rounded-full">
+                        <span className={`w-1.5 h-1.5 rounded-full ${passStatusMeta.dotClass}`} />
+                        <span>{passStatusMeta.label}</span>
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-blue-50/90 leading-relaxed">
+                      {passStatusMeta.detail}
+                    </p>
+                  </div>
                 </div>
-                {profile.email && (
-                  <p className="text-xs text-slate-500 truncate">
-                    {profile.email}
-                  </p>
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-blue-50/90">Kuota Formulir</span>
+                  <span className="font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold text-white tabular-nums">
+                    {maxFormsTotal === null
+                      ? `${entitlement.formsCreatedTotal} (Unlimited)`
+                      : `${entitlement.formsCreatedTotal} / ${maxFormsTotal}`}
+                  </span>
+                </div>
+                {formQuotaPercent !== null && (
+                  <div className="h-2 w-full bg-white/20 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        formQuotaPercent >= 100
+                          ? 'bg-amber-300'
+                          : 'bg-white/85'
+                      }`}
+                      style={{ width: `${Math.max(4, formQuotaPercent)}%` }}
+                    />
+                  </div>
                 )}
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={authBusy}
-              onClick={() => void logout()}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Keluar
-            </button>
-          </div>
-
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-4 text-xs text-slate-500 flex-wrap">
-            <span className="inline-flex items-center gap-1.5">
-              {isAccountSecured ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span className="text-slate-700 font-medium">Akun terproteksi</span>
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span className="text-amber-700 font-medium">Belum ada password / Google</span>
-                </>
-              )}
-            </span>
-            <span className="tabular-nums">
-              {myConnections.length} Tim Terhubung · {socialAccounts.length} Media Sosial
-            </span>
-          </div>
-        </section>
-
-        {/* Membership / Pass Overview */}
-        <section className="lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-                    entitlement.effectiveTier === 'agency'
-                      ? 'bg-slate-900 border-slate-800'
-                      : entitlement.effectiveTier === 'pic'
-                        ? 'bg-emerald-50 border-emerald-200'
-                        : entitlement.effectiveTier === 'creator'
-                          ? 'bg-brand-50 border-brand-200'
-                          : 'bg-slate-50 border-slate-200'
-                  }`}
+            {!entitlement.isPermanent && (
+              <div className="relative z-10 pt-1">
+                <button
+                  type="button"
+                  onClick={() => openUpgradeModal()}
+                  className="fb-highlight-pill-cta w-full inline-flex items-center justify-center gap-2 px-5 min-h-11 sm:min-h-10 text-sm font-semibold rounded-full transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
                 >
-                  <TierBadgeIcon tier={entitlement.effectiveTier} className="w-6 h-6" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-base font-bold text-slate-900 truncate">
-                      {activePlanDef.name}
-                    </h3>
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 text-xs font-medium border rounded-lg ${passStatusMeta.tone}`}
-                    >
-                      {passStatusMeta.label}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {passStatusMeta.detail}
-                  </p>
-                </div>
+                  <span>
+                    {entitlement.isActivePass ? 'Perpanjang / Upgrade' : 'Aktifkan Pass'}
+                  </span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
-            </div>
+            )}
+          </section>
+        </div>
 
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500">Kuota Formulir</span>
-                <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                  {maxFormsTotal === null
-                    ? `${entitlement.formsCreatedTotal} (Unlimited)`
-                    : `${entitlement.formsCreatedTotal} / ${maxFormsTotal}`}
-                </span>
-              </div>
-              {formQuotaPercent !== null && (
-                <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      formQuotaPercent >= 100
-                        ? 'bg-amber-500'
-                        : 'bg-brand-600'
-                    }`}
-                    style={{ width: `${Math.max(4, formQuotaPercent)}%` }}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-
-          {!entitlement.isPermanent && (
-            <div className="pt-1">
+        {/* 4. Account Settings Navigation (Unified Segmented Pill Bar without underline) */}
+        <div
+          role="tablist"
+          aria-label="Pengaturan Akun"
+          onKeyDown={handleSettingsTabKeyDown}
+          className="grid grid-cols-2 sm:inline-grid sm:grid-cols-4 w-full sm:w-auto p-1.5 fb-finance-surface border border-slate-200/80 rounded-3xl sm:rounded-full gap-1"
+        >
+          {settingsTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = settingsTab === tab.id;
+            return (
               <button
+                key={tab.id}
+                id={`account-tab-${tab.id}`}
                 type="button"
-                onClick={() => openUpgradeModal()}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 min-h-11 sm:min-h-10 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                role="tab"
+                tabIndex={isActive ? 0 : -1}
+                aria-selected={isActive}
+                aria-controls={`account-panel-${tab.id}`}
+                onClick={() => setSettingsTab(tab.id)}
+                className={`inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 min-h-11 text-xs sm:text-sm rounded-2xl sm:rounded-full transition-all duration-200 motion-reduce:transition-none cursor-pointer whitespace-nowrap shrink-0 ${
+                  isActive
+                    ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 font-medium'
+                }`}
               >
-                <span>
-                  {entitlement.isActivePass ? 'Perpanjang / Upgrade' : 'Aktifkan Pass'}
-                </span>
-                <ChevronRight className="w-4 h-4" />
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{tab.label}</span>
+                {tab.badge !== undefined && (
+                  <span className="px-1.5 py-0.5 text-[11px] font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold text-brand-700 bg-brand-100 border border-brand-200 rounded-full tabular-nums">
+                    {tab.badge}
+                  </span>
+                )}
               </button>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* 4. Account Settings Navigation (2x2 grid on small mobile, underline tabs on sm+) */}
-      <div
-        role="tablist"
-        aria-label="Pengaturan Akun"
-        onKeyDown={handleSettingsTabKeyDown}
-        className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-6 sm:border-b sm:border-slate-200"
-      >
-        {settingsTabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = settingsTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              id={`account-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              tabIndex={isActive ? 0 : -1}
-              aria-selected={isActive}
-              aria-controls={`account-panel-${tab.id}`}
-              onClick={() => setSettingsTab(tab.id)}
-              className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-0 min-h-11 sm:min-h-0 sm:pb-3 text-xs sm:text-sm rounded-xl sm:rounded-none border sm:border-0 sm:border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                isActive
-                  ? 'bg-brand-50 border-brand-200 text-brand-700 sm:bg-transparent sm:border-brand-600 font-semibold'
-                  : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900 sm:bg-transparent sm:border-transparent sm:text-slate-500 font-medium'
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span className="truncate">{tab.label}</span>
-              {tab.badge !== undefined && (
-                <span className="px-1.5 py-0.5 text-xs font-mono font-semibold text-brand-700 bg-brand-50 border border-brand-200 rounded-md tabular-nums">
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
 
       {/* 5. TAB PROFIL */}
       {settingsTab === 'profil' && (
@@ -2109,6 +2140,8 @@ export function AccountPage() {
           onOpenUpgradeModal={openUpgradeModal}
         />
       )}
+      </div>
+    </div>
 
       <UpgradePassModal
         open={upgradeModalOpen}
@@ -2150,6 +2183,6 @@ export function AccountPage() {
         toast={successToast}
         onDismiss={() => setSuccessToast(null)}
       />
-    </div>
+    </>
   );
 }

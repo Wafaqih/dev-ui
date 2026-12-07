@@ -118,7 +118,7 @@ export function ConnectionDetailModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="connection-detail-title"
-      className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40"
+      className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop"
     >
       <div
         className="fixed inset-0"
@@ -129,7 +129,7 @@ export function ConnectionDetailModal({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="relative z-10 w-full sm:max-w-md bg-white border-0 sm:border sm:border-slate-200 rounded-none sm:rounded-[20px] shadow-xl overflow-hidden h-full sm:h-auto sm:max-h-[90vh] flex flex-col focus:outline-none"
+        className="relative z-10 w-full sm:max-w-md bg-white border-0 sm:border sm:border-slate-200 rounded-none sm:rounded-3xl shadow-xl overflow-hidden h-dvh sm:h-auto sm:max-h-[90dvh] flex flex-col focus:outline-none fb-modal-panel"
       >
         {/* Header */}
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
@@ -147,7 +147,7 @@ export function ConnectionDetailModal({
               }
             />
             {conn.relationType === 'partner' && (
-              <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium text-brand-700 bg-brand-50 border border-brand-200 rounded-lg shrink-0">
+              <span className="inline-flex items-center px-2.5 py-0.5 text-xs font-medium text-brand-700 bg-brand-50 border border-brand-200 rounded-full shrink-0">
                 Partner
               </span>
             )}
@@ -157,7 +157,7 @@ export function ConnectionDetailModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup detail koneksi"
-            className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-full transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -168,7 +168,7 @@ export function ConnectionDetailModal({
           {modalError && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+              className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700"
             >
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
               <span>{modalError}</span>
@@ -181,17 +181,17 @@ export function ConnectionDetailModal({
               Informasi Kontak
             </h3>
             {loadingInspectedProfile ? (
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 text-xs text-slate-500">
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex items-center gap-2 text-xs text-slate-500">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 <span>Memuat kontak...</span>
               </div>
             ) : inspectedPublicProfile && inspectedPublicProfile.contact === null ? (
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 text-xs text-slate-600">
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex items-center gap-2 text-xs text-slate-600">
                 <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <span>Informasi kontak bersifat privat</span>
               </div>
             ) : (
-              <dl className="divide-y divide-slate-100 border border-slate-200 rounded-xl text-xs">
+              <dl className="divide-y divide-slate-100 border border-slate-200 rounded-2xl text-xs">
                 <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                   <dt className="text-slate-500 shrink-0 flex items-center gap-1.5">
                     <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
@@ -252,13 +252,13 @@ export function ConnectionDetailModal({
               Informasi Pembayaran
             </h3>
             {payment ? (
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-start justify-between gap-3">
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex items-start justify-between gap-3">
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
                     <CreditCard className="w-4 h-4 text-brand-600 shrink-0" />
                     <span>{payment.providerName}</span>
                   </div>
-                  <p className="text-sm font-mono tabular-nums text-slate-800">
+                  <p className="text-sm font-['Inter',ui-sans-serif,system-ui,sans-serif] font-semibold tabular-nums text-slate-800">
                     {payment.accountNumber}
                   </p>
                   <p className="text-xs text-slate-500 truncate">
@@ -270,7 +270,7 @@ export function ConnectionDetailModal({
                   type="button"
                   onClick={() => void onCopyPayment(targetUid, payment)}
                   aria-label="Salin nomor rekening pembayaran"
-                  className="inline-flex items-center justify-center gap-1 px-3 min-h-10 sm:min-h-8 text-xs font-medium text-brand-700 bg-white hover:bg-brand-50 border border-slate-200 rounded-xl transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center justify-center gap-1 px-3.5 min-h-10 sm:min-h-8 text-xs font-semibold text-brand-700 bg-white hover:bg-brand-50 border border-slate-200 rounded-full transition-colors cursor-pointer shrink-0"
                 >
                   {copiedPaymentUid === targetUid ? (
                     <>
@@ -286,12 +286,12 @@ export function ConnectionDetailModal({
                 </button>
               </div>
             ) : inspectedPublicProfile?.paymentVisibility === 'private' ? (
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 text-xs text-slate-600">
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex items-center gap-2 text-xs text-slate-600">
                 <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <span>Informasi pembayaran bersifat privat</span>
               </div>
             ) : (
-              <p className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500">
+              <p className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-500">
                 Belum mengisi informasi pembayaran
               </p>
             )}
@@ -302,7 +302,7 @@ export function ConnectionDetailModal({
             <h3 className="text-xs font-semibold text-slate-500">
               Info Lainnya
             </h3>
-            <dl className="divide-y divide-slate-100 border border-slate-200 rounded-xl text-xs">
+            <dl className="divide-y divide-slate-100 border border-slate-200 rounded-2xl text-xs">
               {targetUsername && (
                 <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                   <dt className="text-slate-500 shrink-0">Username</dt>
@@ -349,7 +349,7 @@ export function ConnectionDetailModal({
         {/* Footer Aksi */}
         <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50/70 space-y-2.5 shrink-0">
           {pendingPartnerInvite && (
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-3">
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-between gap-3">
               <span className="text-xs font-medium text-amber-800">
                 Menunggu konfirmasi Partner
               </span>
@@ -375,7 +375,7 @@ export function ConnectionDetailModal({
                     type="button"
                     disabled={busyActionId === conn.connectionId}
                     onClick={() => onSetConfirmPromoteId(null)}
-                    className="px-3.5 min-h-10 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-4 min-h-10 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-full cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Batal
                   </button>
@@ -383,7 +383,7 @@ export function ConnectionDetailModal({
                     type="button"
                     disabled={busyActionId === conn.connectionId}
                     onClick={() => void onPromoteToPartner(conn)}
-                    className="inline-flex items-center gap-1.5 px-3.5 min-h-10 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-4 min-h-10 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {busyActionId === conn.connectionId && (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -398,7 +398,7 @@ export function ConnectionDetailModal({
                     onSetConfirmRemoveId(null);
                     onSetConfirmPromoteId(conn.connectionId);
                   }}
-                  className="px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-brand-700 bg-white hover:bg-brand-50 border border-brand-200 rounded-xl transition-colors cursor-pointer"
+                  className="px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-brand-700 bg-white hover:bg-brand-50 border border-brand-200 rounded-full transition-colors cursor-pointer"
                 >
                   Jadikan Partner
                 </button>
@@ -414,7 +414,7 @@ export function ConnectionDetailModal({
                     type="button"
                     disabled={busyActionId === conn.connectionId}
                     onClick={() => onSetConfirmDemoteId(null)}
-                    className="px-3.5 min-h-10 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-4 min-h-10 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-full cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Batal
                   </button>
@@ -422,7 +422,7 @@ export function ConnectionDetailModal({
                     type="button"
                     disabled={busyActionId === conn.connectionId}
                     onClick={() => void onDemotePartner(conn.connectionId)}
-                    className="inline-flex items-center gap-1.5 px-3.5 min-h-10 sm:min-h-9 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-4 min-h-10 sm:min-h-9 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-full cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {busyActionId === conn.connectionId && (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -434,7 +434,7 @@ export function ConnectionDetailModal({
                 <button
                   type="button"
                   onClick={() => onSetConfirmDemoteId(conn.connectionId)}
-                  className="px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-xl transition-colors cursor-pointer"
+                  className="px-4 min-h-11 sm:min-h-9 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-full transition-colors cursor-pointer"
                 >
                   Lepas Partner
                 </button>
@@ -448,7 +448,7 @@ export function ConnectionDetailModal({
                   type="button"
                   disabled={busyActionId === conn.connectionId}
                   onClick={() => onSetConfirmRemoveId(null)}
-                  className="px-3.5 min-h-10 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 min-h-10 sm:min-h-9 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-full cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Batal
                 </button>
@@ -456,7 +456,7 @@ export function ConnectionDetailModal({
                   type="button"
                   disabled={busyActionId === conn.connectionId}
                   onClick={() => void onRemoveConnection(conn.connectionId)}
-                  className="inline-flex items-center gap-1.5 px-3.5 min-h-10 sm:min-h-9 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 px-4 min-h-10 sm:min-h-9 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-full cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {busyActionId === conn.connectionId && (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -471,7 +471,7 @@ export function ConnectionDetailModal({
                   onSetConfirmPromoteId(null);
                   onSetConfirmRemoveId(conn.connectionId);
                 }}
-                className="px-3.5 min-h-11 sm:min-h-9 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-xl transition-colors cursor-pointer"
+                className="px-4 min-h-11 sm:min-h-9 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-full transition-colors cursor-pointer"
               >
                 {isOwned ? 'Keluarkan' : 'Keluar'}
               </button>
