@@ -438,12 +438,17 @@ export function UpgradePassModal({
       ? PAYG_ITEMS[transaction.paygItemId]
       : null;
 
+  const highlightedTier: PaidPlanTier =
+    entitlement.isActivePass && entitlement.effectiveTier === 'agency'
+      ? 'agency'
+      : 'creator';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="upgrade-pass-title"
-      className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 overflow-hidden"
+      className="fixed inset-0 z-50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 lg:p-6 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop overflow-hidden"
     >
       <div
         className="fixed inset-0"
@@ -453,16 +458,18 @@ export function UpgradePassModal({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className={`relative z-10 w-full bg-white border-0 sm:border sm:border-slate-200 rounded-none sm:rounded-[20px] shadow-xl overflow-hidden flex flex-col h-dvh sm:h-auto sm:max-h-[88dvh] sm:my-auto focus:outline-none ${
-          step === 'select' && !entitlement.isPermanent ? 'sm:max-w-4xl' : 'sm:max-w-lg'
+        className={`relative z-10 w-full fb-finance-canvas border-0 sm:border sm:border-slate-200/80 rounded-none sm:rounded-[28px] shadow-2xl overflow-hidden flex flex-col h-dvh sm:h-auto sm:max-h-[90dvh] sm:my-auto focus:outline-none fb-modal-panel ${
+          step === 'select' && !entitlement.isPermanent
+            ? 'sm:max-w-2xl lg:max-w-5xl'
+            : 'sm:max-w-lg'
         }`}
       >
         {/* Header */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0">
-          <div>
+        <div className="px-4 sm:px-6 py-4 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 flex items-center justify-between gap-4 shrink-0">
+          <div className="min-w-0">
             <h2
               id="upgrade-pass-title"
-              className="text-base font-bold text-slate-900"
+              className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 truncate"
             >
               {step === 'qris'
                 ? 'Pembayaran QRIS'
@@ -477,7 +484,7 @@ export function UpgradePassModal({
                       : 'Aktifkan Pass'}
             </h2>
             {step === 'select' && (
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-snug">
                 {checkoutTab === 'payg'
                   ? 'Beli kuota atau fitur satuan sesuai kebutuhan, tanpa perlu paket Pass.'
                   : 'Sekali bayar tanpa auto-debit. Pilih durasi 30, 90, atau 180 hari.'}
@@ -488,15 +495,15 @@ export function UpgradePassModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup dialog"
-            className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-9 sm:min-h-9 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center min-w-11 min-h-11 sm:min-w-10 sm:min-h-10 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-full transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-4 sm:p-6 space-y-5 flex-1 overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 flex-1 overflow-y-auto">
           {reason && step === 'select' && (
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+            <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs sm:text-[13px] text-amber-900 leading-relaxed">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
               <span>{reason}</span>
             </div>
@@ -505,7 +512,7 @@ export function UpgradePassModal({
           {errorMsg && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+              className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs sm:text-[13px] text-red-700 leading-relaxed"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
@@ -513,22 +520,22 @@ export function UpgradePassModal({
           )}
 
           {entitlement.isPermanent ? (
-            <div className="py-4 text-center max-w-sm mx-auto space-y-4">
+            <div className="fb-finance-surface border border-slate-200/80 rounded-3xl p-6 text-center max-w-md mx-auto space-y-4">
               <div className="w-14 h-14 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto">
                 <TierBadgeIcon tier="agency" className="w-9 h-9" />
               </div>
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-bold tracking-tight text-slate-900">
                   Agensi Aktif Permanen
                 </h3>
-                <p className="mt-1 text-sm text-slate-600">
+                <p className="text-sm text-slate-600 leading-relaxed">
                   Akun Anda sudah memiliki akses penuh Agensi secara permanen tanpa perlu berlangganan.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl cursor-pointer"
+                className="w-full min-h-11 px-5 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
               >
                 Tutup
               </button>
@@ -536,12 +543,12 @@ export function UpgradePassModal({
           ) : step === 'select' && (
             <>
               {!isAccountSecured && (
-                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
-                  <div className="flex items-start gap-2.5 text-sm text-amber-950">
-                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <div className="p-4 sm:p-5 rounded-3xl bg-amber-50 border border-amber-200 space-y-3">
+                  <div className="flex items-start gap-3 text-sm text-amber-950">
+                    <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5 text-amber-700" />
                     <div>
                       <p className="font-semibold">Amankan akun sebelum berlangganan</p>
-                      <p className="mt-0.5 text-xs text-amber-800">
+                      <p className="mt-0.5 text-xs sm:text-[13px] text-amber-800 leading-relaxed">
                         Buat password atau kaitkan akun Google terlebih dahulu agar paket Anda tetap aman saat berganti perangkat.
                       </p>
                     </div>
@@ -551,7 +558,7 @@ export function UpgradePassModal({
                       type="button"
                       disabled={authBusy}
                       onClick={() => void handleLinkGoogleFromModal()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-amber-300 rounded-xl cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-amber-300 rounded-full transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
                     >
                       {authBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       Kaitkan Akun Google
@@ -562,7 +569,7 @@ export function UpgradePassModal({
                         onClose();
                         navigate('/account#keamanan');
                       }}
-                      className="px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 rounded-xl cursor-pointer"
+                      className="inline-flex items-center justify-center min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold text-amber-900 hover:bg-amber-100 rounded-full transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Buat Password di Menu Akun
                     </button>
@@ -571,15 +578,15 @@ export function UpgradePassModal({
               )}
 
               {activePendingTx && (
-                <div className="p-3.5 rounded-xl bg-brand-50/70 border border-brand-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="min-w-0 text-xs text-slate-700 space-y-0.5">
-                    <p className="font-semibold text-slate-900">
+                <div className="p-4 rounded-3xl bg-brand-50/80 border border-brand-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs sm:text-sm font-semibold text-slate-900">
                       {activePendingTx.itemKind === 'payg' &&
                       isValidPaygItemId(activePendingTx.paygItemId)
                         ? `Pembayaran QRIS ${PAYG_ITEMS[activePendingTx.paygItemId].name} menunggu penyelesaian`
                         : `Pembayaran QRIS ${PLAN_DEFINITIONS[toPaidPlanTier(activePendingTx.planTier, 'pic')].name} (${activePendingTx.durationDays} hari) menunggu penyelesaian`}
                     </p>
-                    <p className="text-slate-600 font-mono tabular-nums">
+                    <p className="text-xs sm:text-[13px] text-slate-600 font-mono tabular-nums">
                       {formatIdrCurrency(activePendingTx.amount)}
                       {activePendingTx.expiresAtMs
                         ? ` · Sisa waktu ${formatRemainingCountdown(activePendingTx.expiresAtMs, nowMs)}`
@@ -589,30 +596,30 @@ export function UpgradePassModal({
                   <button
                     type="button"
                     onClick={() => handleResumePending(activePendingTx)}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
                   >
-                    <QrCode className="w-3.5 h-3.5" />
+                    <QrCode className="w-4 h-4" />
                     <span>Lanjutkan QRIS</span>
                   </button>
                 </div>
               )}
 
               {/* Mode Switcher + Pass Duration */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div
                   role="tablist"
                   aria-label="Pilih tipe pembelian"
-                  className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80"
+                  className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-1 fb-finance-surface border border-slate-200/80 rounded-full gap-1"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={checkoutTab === 'pass'}
                     onClick={() => setCheckoutTab('pass')}
-                    className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-10 px-4 sm:px-5 text-xs sm:text-sm rounded-full transition-all duration-200 motion-reduce:transition-none cursor-pointer whitespace-nowrap ${
                       checkoutTab === 'pass'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 font-medium'
                     }`}
                   >
                     Paket Pass
@@ -622,10 +629,10 @@ export function UpgradePassModal({
                     role="tab"
                     aria-selected={checkoutTab === 'payg'}
                     onClick={() => setCheckoutTab('payg')}
-                    className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-10 px-4 sm:px-5 text-xs sm:text-sm rounded-full transition-all duration-200 motion-reduce:transition-none cursor-pointer whitespace-nowrap ${
                       checkoutTab === 'payg'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 font-medium'
                     }`}
                   >
                     Ketengan
@@ -636,7 +643,7 @@ export function UpgradePassModal({
                   <div
                     role="group"
                     aria-label="Pilih durasi Pass"
-                    className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80"
+                    className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto p-1 fb-finance-surface border border-slate-200/80 rounded-full gap-1"
                   >
                     {PASS_DURATION_OPTIONS.map((opt) => {
                       const active = selectedDuration === opt.days;
@@ -645,17 +652,22 @@ export function UpgradePassModal({
                           key={opt.days}
                           type="button"
                           onClick={() => setSelectedDuration(opt.days)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`min-h-10 inline-flex items-center justify-center gap-1 px-2.5 sm:px-4 text-xs sm:text-[13px] rounded-full transition-all duration-200 motion-reduce:transition-none cursor-pointer whitespace-nowrap ${
                             active
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900 font-medium'
                           }`}
                         >
                           <span>{opt.label}</span>
                           {opt.discountLabel && (
-                            <span className={active ? 'text-emerald-700' : 'text-emerald-600'}>
-                              · {opt.discountLabel}
-                            </span>
+                            <>
+                              <span className="hidden sm:inline text-emerald-700 font-medium">
+                                · {opt.discountLabel}
+                              </span>
+                              <span className="sm:hidden text-emerald-700 font-semibold">
+                                -{opt.days === 90 ? '15%' : '25%'}
+                              </span>
+                            </>
                           )}
                         </button>
                       );
@@ -668,9 +680,9 @@ export function UpgradePassModal({
               {((checkoutTab === 'pass' && canUseReferralDiscount) ||
                 availableCreditIdr > 0 ||
                 reservedCreditIdr > 0) && (
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="fb-finance-surface border border-slate-200/80 rounded-2xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
                   {checkoutTab === 'pass' && canUseReferralDiscount && (
-                    <div className="flex-1 space-y-1">
+                    <div className="flex-1 space-y-1.5">
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
@@ -682,7 +694,7 @@ export function UpgradePassModal({
                           placeholder="Kode referral (diskon 10%)"
                           maxLength={24}
                           disabled={Boolean(appliedReferralCode) || validatingReferral}
-                          className="w-full sm:w-56 px-3 py-1.5 text-xs font-mono uppercase text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-600 disabled:bg-slate-100"
+                          className="flex-1 sm:flex-none sm:w-56 min-h-10 px-3.5 py-2 text-xs sm:text-[13px] font-mono uppercase text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-600 disabled:bg-slate-100"
                         />
                         {appliedReferralCode ? (
                           <button
@@ -692,7 +704,7 @@ export function UpgradePassModal({
                               setReferralStatusMsg(null);
                               setReferralInput('');
                             }}
-                            className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl cursor-pointer whitespace-nowrap"
+                            className="min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                           >
                             Ganti
                           </button>
@@ -701,7 +713,7 @@ export function UpgradePassModal({
                             type="button"
                             disabled={!referralInput.trim() || validatingReferral}
                             onClick={() => void handleValidateReferral()}
-                            className="px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-xl cursor-pointer whitespace-nowrap"
+                            className="min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
                           >
                             {validatingReferral ? 'Memeriksa...' : 'Terapkan'}
                           </button>
@@ -719,14 +731,14 @@ export function UpgradePassModal({
                   )}
 
                   {(availableCreditIdr > 0 || reservedCreditIdr > 0) && (
-                    <div className="text-xs text-slate-700 space-y-0.5">
+                    <div className="text-xs sm:text-[13px] text-slate-700">
                       {availableCreditIdr > 0 ? (
-                        <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
+                        <label className="inline-flex items-center gap-2.5 cursor-pointer font-medium min-h-9">
                           <input
                             type="checkbox"
                             checked={useCredit}
                             onChange={(e) => setUseCredit(e.target.checked)}
-                            className="rounded border-slate-300 text-brand-600 focus:ring-brand-600"
+                            className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 shrink-0"
                           />
                           <span>
                             Gunakan kredit saldo{' '}
@@ -747,7 +759,7 @@ export function UpgradePassModal({
               )}
 
               {checkoutTab === 'pass' ? (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 items-stretch">
                   {PAID_PLANS.map((tier) => {
                     const def = PLAN_DEFINITIONS[tier];
                     const basePrice = getPlanDurationPrice(
@@ -776,30 +788,61 @@ export function UpgradePassModal({
                       !entitlement.isPermanent &&
                       PLAN_TIER_RANK[tier] > PLAN_TIER_RANK[entitlement.effectiveTier];
                     const isBusyThis = creatingTx && selectedTier === tier;
+                    const isFeaturedHighlight =
+                      tier === highlightedTier && !isLowerThanActive;
 
                     return (
                       <div
                         key={tier}
-                        className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${
-                          tier === 'creator'
-                            ? 'border-brand-300 bg-brand-50/25'
-                            : tier === 'pic'
-                              ? 'border-emerald-300 bg-emerald-50/25'
-                              : 'border-slate-200 bg-white'
+                        className={`rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-5 relative overflow-hidden ${
+                          isFeaturedHighlight
+                            ? 'fb-finance-highlight text-white'
+                            : `fb-finance-surface border ${
+                                isCurrentActive
+                                  ? 'border-brand-300'
+                                  : 'border-slate-200/80'
+                              }`
                         }`}
                       >
-                        <div className="space-y-3">
+                        {isFeaturedHighlight && (
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 260 200"
+                            className="pointer-events-none select-none absolute -right-4 -bottom-6 w-48 h-auto text-white opacity-[0.09]"
+                          >
+                            <circle cx="170" cy="130" r="95" fill="currentColor" />
+                            <circle cx="105" cy="155" r="62" fill="currentColor" />
+                          </svg>
+                        )}
+
+                        <div className="relative z-10 space-y-3.5">
                           <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <TierBadgeIcon tier={tier} className="w-6 h-6 shrink-0" />
-                              <h3 className="text-base font-bold text-slate-900 truncate">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                                  isFeaturedHighlight
+                                    ? 'bg-white/90 border border-white/40 shadow-xs'
+                                    : 'bg-slate-50 border border-slate-200/80'
+                                }`}
+                              >
+                                <TierBadgeIcon tier={tier} className="w-5 h-5 shrink-0" />
+                              </div>
+                              <h3
+                                className={`text-base sm:text-lg font-bold tracking-tight truncate ${
+                                  isFeaturedHighlight ? 'text-white' : 'text-slate-900'
+                                }`}
+                              >
                                 {def.name}
                               </h3>
                             </div>
                             {isCurrentActive && (
                               <span
-                                className={`text-xs font-medium shrink-0 ${
-                                  tier === 'pic' ? 'text-emerald-700' : 'text-brand-700'
+                                className={`text-xs font-semibold shrink-0 ${
+                                  isFeaturedHighlight
+                                    ? 'text-blue-100'
+                                    : tier === 'pic'
+                                      ? 'text-emerald-700'
+                                      : 'text-brand-700'
                                 }`}
                               >
                                 Aktif
@@ -809,20 +852,38 @@ export function UpgradePassModal({
 
                           <div className="space-y-1">
                             <div className="flex items-baseline gap-2 flex-wrap">
-                              <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
+                              <span
+                                className={`text-2xl sm:text-[26px] font-bold font-mono tabular-nums tracking-tight ${
+                                  isFeaturedHighlight ? 'text-white' : 'text-slate-900'
+                                }`}
+                              >
                                 {formatIdrCurrency(finalAmount)}
                               </span>
                               {strikePrice && strikePrice > finalAmount && (
-                                <span className="text-xs font-mono tabular-nums text-slate-400 line-through">
+                                <span
+                                  className={`text-xs sm:text-[13px] font-mono tabular-nums line-through ${
+                                    isFeaturedHighlight
+                                      ? 'text-blue-100/80'
+                                      : 'text-slate-400'
+                                  }`}
+                                >
                                   {formatIdrCurrency(strikePrice)}
                                 </span>
                               )}
-                              <span className="text-xs text-slate-500">
+                              <span
+                                className={`text-xs sm:text-[13px] ${
+                                  isFeaturedHighlight ? 'text-blue-100' : 'text-slate-500'
+                                }`}
+                              >
                                 / {selectedDuration} hari
                               </span>
                             </div>
                             {isFirstTimeBuyer && selectedDuration === 30 && (
-                              <p className="text-xs font-medium text-emerald-700">
+                              <p
+                                className={`text-xs sm:text-[13px] font-medium ${
+                                  isFeaturedHighlight ? 'text-blue-50' : 'text-emerald-700'
+                                }`}
+                              >
                                 Promo bulan pertama · Normal{' '}
                                 {formatIdrCurrency(PASS_DURATION_PRICES_IDR[tier][30])}/bln
                               </p>
@@ -830,17 +891,31 @@ export function UpgradePassModal({
                           </div>
 
                           {isUpgradeWithActivePass && (
-                            <p className="text-xs text-brand-700 leading-snug">
+                            <p
+                              className={`text-xs sm:text-[13px] leading-snug ${
+                                isFeaturedHighlight ? 'text-blue-100' : 'text-brand-700'
+                              }`}
+                            >
                               Sisa masa {PLAN_DEFINITIONS[entitlement.effectiveTier].name} otomatis dikonversi.
                             </p>
                           )}
 
-                          <ul className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-600">
+                          <ul
+                            className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-x-4 gap-y-2 pt-3.5 border-t text-[13px] leading-snug ${
+                              isFeaturedHighlight
+                                ? 'border-white/20 text-blue-50'
+                                : 'border-slate-200/70 text-slate-600'
+                            }`}
+                          >
                             {def.highlights.map((item) => (
                               <li key={item} className="flex items-start gap-2">
                                 <Check
-                                  className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
-                                    tier === 'pic' ? 'text-emerald-600' : 'text-brand-600'
+                                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                    isFeaturedHighlight
+                                      ? 'text-white'
+                                      : tier === 'pic'
+                                        ? 'text-emerald-600'
+                                        : 'text-brand-600'
                                   }`}
                                 />
                                 <span>{item}</span>
@@ -853,12 +928,16 @@ export function UpgradePassModal({
                           type="button"
                           disabled={creatingTx || !isAccountSecured || isLowerThanActive}
                           onClick={() => void handleStartCheckout(tier, selectedDuration)}
-                          className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                            tier === 'creator'
-                              ? 'bg-brand-600 hover:bg-brand-700 text-white'
-                              : tier === 'pic'
-                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                : 'bg-slate-900 hover:bg-slate-800 text-white'
+                          className={`relative z-10 w-full inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 text-sm font-semibold rounded-full transition-all active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed whitespace-nowrap ${
+                            isFeaturedHighlight
+                              ? 'fb-highlight-pill-cta disabled:opacity-60'
+                              : `disabled:bg-slate-100 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 ${
+                                  tier === 'pic'
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                                    : tier === 'creator'
+                                      ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-xs'
+                                      : 'bg-slate-900 hover:bg-slate-800 text-white shadow-xs'
+                                }`
                           }`}
                         >
                           {isBusyThis ? (
@@ -866,11 +945,13 @@ export function UpgradePassModal({
                           ) : (
                             <QrCode className="w-4 h-4" />
                           )}
-                          {isLowerThanActive
-                            ? 'Tercakup di Pass Aktif'
-                            : isCurrentActive
-                              ? 'Perpanjang QRIS'
-                              : 'Bayar QRIS'}
+                          <span>
+                            {isLowerThanActive
+                              ? 'Tercakup di Pass Aktif'
+                              : isCurrentActive
+                                ? 'Perpanjang QRIS'
+                                : 'Bayar QRIS'}
+                          </span>
                         </button>
                       </div>
                     );
@@ -893,10 +974,10 @@ export function UpgradePassModal({
                     ] as Array<{ key: string; title: string; items: PaygItemDefinition[] }>
                   ).map((group) => (
                     <div key={group.key} className="space-y-3">
-                      <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                      <h3 className="text-sm sm:text-base font-bold tracking-tight text-slate-900">
                         {group.title}
                       </h3>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
                         {group.items.map((item) => {
                           const { finalAmount } = computeFinalPricing(item.priceIdr, 'payg');
                           const tierLimits = PLAN_DEFINITIONS[entitlement.effectiveTier].limits;
@@ -940,23 +1021,23 @@ export function UpgradePassModal({
                           return (
                             <div
                               key={item.id}
-                              className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
+                              className={`fb-finance-surface rounded-3xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors ${
                                 isHighlighted
-                                  ? 'border-brand-400 bg-brand-50/30'
-                                  : 'border-slate-200 bg-white'
+                                  ? 'border-brand-400 ring-1 ring-brand-500/20 bg-brand-50/30'
+                                  : 'border-slate-200/80'
                               }`}
                             >
-                              <div className="space-y-1.5">
+                              <div className="space-y-2">
                                 <div className="flex items-start justify-between gap-2">
-                                  <h4 className="text-sm font-bold text-slate-900">
+                                  <h4 className="text-[15px] font-bold tracking-tight text-slate-900 leading-snug">
                                     {item.name}
                                   </h4>
-                                  <span className="text-xs font-medium text-slate-500 shrink-0">
+                                  <span className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0 pt-0.5">
                                     {item.durationDays ? `${item.durationDays} hari` : 'Permanen'}
                                   </span>
                                 </div>
                                 <div className="flex items-baseline gap-2 flex-wrap">
-                                  <span className="text-xl font-bold font-mono tabular-nums text-slate-900">
+                                  <span className="text-xl sm:text-[22px] font-bold font-mono tabular-nums tracking-tight text-slate-900">
                                     {formatIdrCurrency(finalAmount)}
                                   </span>
                                   {finalAmount < item.priceIdr && (
@@ -974,7 +1055,7 @@ export function UpgradePassModal({
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-xs text-slate-600 leading-relaxed">
+                                <p className="text-[13px] text-slate-600 leading-relaxed">
                                   {item.description}
                                 </p>
                               </div>
@@ -983,16 +1064,20 @@ export function UpgradePassModal({
                                 type="button"
                                 disabled={creatingTx || !isAccountSecured || coveredByPass}
                                 onClick={() => void handleStartPaygCheckout(item.id)}
-                                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
+                                className={`w-full inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold rounded-full transition-all active:scale-[0.98] cursor-pointer disabled:bg-slate-100 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 disabled:cursor-not-allowed whitespace-nowrap ${
+                                  coveredByPass
+                                    ? ''
+                                    : 'bg-brand-600 hover:bg-brand-700 text-white shadow-xs'
+                                }`}
                               >
                                 {isBusyThis ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <Loader2 className="w-4 h-4 animate-spin" />
                                 ) : (
-                                  <QrCode className="w-3.5 h-3.5" />
+                                  <QrCode className="w-4 h-4" />
                                 )}
                                 <span>
                                   {coveredByPass
-                                    ? 'Sudah Tercakup di Pass Aktif'
+                                    ? 'Tercakup di Pass Aktif'
                                     : activeKetenganExpiryMs
                                       ? 'Perpanjang +30 Hari'
                                       : 'Bayar QRIS'}
@@ -1010,9 +1095,9 @@ export function UpgradePassModal({
           )}
 
           {step === 'qris' && transaction && (
-            <div className="space-y-5 text-center max-w-sm mx-auto">
+            <div className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-5 text-center max-w-md mx-auto">
               <div>
-                <p className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-slate-900">
+                <p className="inline-flex items-center justify-center gap-2 text-sm sm:text-base font-semibold text-slate-900">
                   {!activePaygTransactionDef && (
                     <TierBadgeIcon tier={selectedTier} className="w-5 h-5 shrink-0" />
                   )}
@@ -1022,7 +1107,7 @@ export function UpgradePassModal({
                       : `${PLAN_DEFINITIONS[selectedTier].name} · ${transaction.durationDays || selectedDuration} Hari`}
                   </span>
                 </p>
-                <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-slate-900">
+                <p className="mt-1.5 text-2xl sm:text-[28px] font-bold font-mono tabular-nums tracking-tight text-slate-900">
                   {Number.isFinite(transaction.amount)
                     ? formatIdrCurrency(transaction.amount)
                     : formatIdrCurrency(
@@ -1031,7 +1116,7 @@ export function UpgradePassModal({
                 </p>
                 {((transaction.referralDiscountIdr ?? 0) > 0 ||
                   (transaction.creditUsedIdr ?? 0) > 0) && (
-                  <p className="mt-1 text-xs text-emerald-700 font-medium">
+                  <p className="mt-1 text-xs sm:text-[13px] text-emerald-700 font-medium">
                     Hemat{' '}
                     {formatIdrCurrency(
                       (transaction.referralDiscountIdr ?? 0) +
@@ -1040,7 +1125,7 @@ export function UpgradePassModal({
                     dari {formatIdrCurrency(transaction.baseAmount ?? transaction.amount)}
                   </p>
                 )}
-                <div className="mt-1.5 flex items-center justify-center gap-2 text-xs text-slate-500 flex-wrap">
+                <div className="mt-2 flex items-center justify-center gap-2 text-xs sm:text-[13px] text-slate-500 flex-wrap">
                   {transaction.referenceId && (
                     <span className="font-mono">{transaction.referenceId}</span>
                   )}
@@ -1065,18 +1150,18 @@ export function UpgradePassModal({
               </div>
 
               {isQrisExpiredLocally ? (
-                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs sm:text-[13px] text-amber-900 space-y-1.5 leading-relaxed">
                   <p className="font-semibold">Waktu pembayaran QRIS telah habis.</p>
                   <p>Buat kode QRIS baru untuk melanjutkan pembayaran.</p>
                 </div>
               ) : qrDataUrl ? (
-                <div className="inline-flex flex-col items-center p-4 bg-white border border-slate-200 rounded-2xl">
+                <div className="inline-flex flex-col items-center p-4 sm:p-5 bg-white border border-slate-200/80 rounded-2xl shadow-xs">
                   <img
                     src={qrDataUrl}
                     alt="Kode QRIS Pembayaran"
-                    className="w-56 h-56 object-contain"
+                    className="w-52 h-52 sm:w-56 sm:h-56 object-contain"
                   />
-                  <span className="mt-2 text-xs text-slate-500">
+                  <span className="mt-2.5 text-xs sm:text-[13px] text-slate-500">
                     Pindai dengan QRIS e-wallet atau mobile banking
                   </span>
                 </div>
@@ -1085,18 +1170,18 @@ export function UpgradePassModal({
                   href={transaction.payUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl"
+                  className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full shadow-xs"
                 >
                   <span>Buka Halaman Pembayaran QRIS</span>
                   <ExternalLink className="w-4 h-4" />
                 </a>
               ) : (
-                <p className="text-xs text-red-600">
+                <p className="text-xs sm:text-[13px] text-red-600">
                   Kode QRIS tidak tersedia untuk transaksi ini. Silakan pilih ulang.
                 </p>
               )}
 
-              <div className="flex flex-col gap-2 pt-2">
+              <div className="flex flex-col gap-2 pt-1">
                 {isQrisExpiredLocally ? (
                   <button
                     type="button"
@@ -1113,28 +1198,28 @@ export function UpgradePassModal({
                         );
                       }
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
                   >
                     {creatingTx ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
                       <QrCode className="w-4 h-4" />
                     )}
-                    Buat QRIS Baru
+                    <span>Buat QRIS Baru</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     disabled={checkingTx}
                     onClick={() => void pollStatus(false)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
                   >
                     {checkingTx ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
                       <RefreshCw className="w-4 h-4" />
                     )}
-                    Saya Sudah Bayar · Cek Status
+                    <span>Saya Sudah Bayar · Cek Status</span>
                   </button>
                 )}
 
@@ -1143,7 +1228,7 @@ export function UpgradePassModal({
                     href={transaction.payUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-brand-600 hover:text-brand-700 py-1.5"
+                    className="inline-flex items-center justify-center gap-1.5 text-xs sm:text-[13px] font-medium text-brand-600 hover:text-brand-700 py-2"
                   >
                     <span>Atau buka halaman Paymenku</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -1157,7 +1242,7 @@ export function UpgradePassModal({
                     setTransaction(null);
                     setErrorMsg(null);
                   }}
-                  className="text-xs font-medium text-slate-500 hover:text-slate-800 py-2 cursor-pointer"
+                  className="text-xs sm:text-[13px] font-medium text-slate-500 hover:text-slate-800 py-2 cursor-pointer"
                 >
                   Pilih paket atau item lain
                 </button>
@@ -1166,7 +1251,7 @@ export function UpgradePassModal({
           )}
 
           {step === 'paid' && (
-            <div className="py-4 text-center max-w-sm mx-auto space-y-4">
+            <div className="fb-finance-surface border border-slate-200/80 rounded-3xl p-6 text-center max-w-md mx-auto space-y-4">
               <div
                 className={`w-14 h-14 rounded-2xl border flex items-center justify-center mx-auto ${
                   entitlement.effectiveTier === 'agency'
@@ -1178,16 +1263,16 @@ export function UpgradePassModal({
               >
                 <TierBadgeIcon tier={entitlement.effectiveTier} className="w-9 h-9" />
               </div>
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-bold tracking-tight text-slate-900">
                   Pembayaran Berhasil
                 </h3>
                 {activePaygTransactionDef ? (
-                  <p className="mt-1 text-sm text-slate-600">
+                  <p className="text-sm text-slate-600 leading-relaxed">
                     <strong>{activePaygTransactionDef.name}</strong> telah aktif di akun Anda.
                   </p>
                 ) : (
-                  <p className="mt-1 text-sm text-slate-600">
+                  <p className="text-sm text-slate-600 leading-relaxed">
                     <strong>{PLAN_DEFINITIONS[entitlement.effectiveTier].name}</strong>{' '}
                     aktif hingga{' '}
                     {entitlement.planExpiresAtMs
@@ -1204,7 +1289,7 @@ export function UpgradePassModal({
               <button
                 type="button"
                 onClick={() => void handleDonePaid()}
-                className="w-full px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl cursor-pointer"
+                className="w-full min-h-11 px-5 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
               >
                 Selesai
               </button>
