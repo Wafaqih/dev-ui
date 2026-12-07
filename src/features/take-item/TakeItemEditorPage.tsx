@@ -283,7 +283,7 @@ export function TakeItemEditorPage() {
     try {
       const nextOrder =
         items.length > 0 ? Math.max(...items.map((i) => i.order)) + 1 : 0;
-      await addTakeItems(listId, extractedItems, nextOrder);
+      await addTakeItems(listId, extractedItems, nextOrder, { isImport: true });
       setImportDraft(null);
       setSaveState('saved');
     } catch (error) {

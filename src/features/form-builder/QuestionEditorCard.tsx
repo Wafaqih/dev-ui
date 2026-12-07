@@ -39,6 +39,7 @@ import type {
   MetricsRowField,
   NumberMode,
   QuestionType,
+  TakeItemList,
   TeamChoiceOption,
   TextDisplaySize,
   UploadFileCategory,
@@ -64,6 +65,10 @@ interface QuestionEditorCardProps {
   maxUploadSizeMB?: number;
   hasVaultPassword?: boolean;
   onOpenVaultSettings?: () => void;
+  takeItemLists?: TakeItemList[];
+  onCreateTakeItemList?: (
+    stageTitle: string,
+  ) => Promise<{ listId: string; listTitle: string } | null>;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onChange: (updated: FormQuestion) => void;
@@ -197,6 +202,8 @@ export function QuestionEditorCard({
   maxUploadSizeMB = 25,
   hasVaultPassword = false,
   onOpenVaultSettings,
+  takeItemLists,
+  onCreateTakeItemList,
   canMoveUp,
   canMoveDown,
   onChange,
@@ -482,6 +489,8 @@ export function QuestionEditorCard({
         disabled={disabled}
         canMoveUp={canMoveUp}
         canMoveDown={canMoveDown}
+        takeItemLists={takeItemLists}
+        onCreateTakeItemList={onCreateTakeItemList}
         onChange={onChange}
         onDuplicate={onDuplicate}
         onDelete={onDelete}

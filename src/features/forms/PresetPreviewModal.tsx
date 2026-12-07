@@ -33,7 +33,7 @@ const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   link_card: 'Kartu Tautan',
   section: 'Section',
   separator: 'Pemisah',
-  page_break: 'Page Break',
+  page_break: 'Halaman Baru',
 };
 
 export function PresetPreviewModal({

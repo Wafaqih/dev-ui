@@ -5,6 +5,8 @@ import {
   Check,
   ChevronRight,
   LogOut,
+  QrCode,
+  Receipt,
   Share2,
   ShieldAlert,
   ShieldCheck,
@@ -18,10 +20,12 @@ import { TierBadgeIcon } from '@/src/components/TierBadgeIcon';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import { UserAvatar } from '@/src/components/UserAvatar';
 import {
+  formatIdrCurrency,
   getNextUpgradeTier,
   PLAN_DEFINITIONS,
   type PaidPlanTier,
 } from '@/src/config/plans';
+import { AccountBillingTab } from '@/src/features/account/AccountBillingTab';
 import {
   AccountProfileTab,
   type ContactFieldErrors,
@@ -46,6 +50,7 @@ import {
   fetchAdminStorageStatus,
   triggerAdminStorageCheck,
   type AdminStorageStatus,
+  type BillingTransaction,
 } from '@/src/services/billingService';
 import {
   updateMaintenanceStatus,
@@ -103,7 +108,7 @@ import {
   validateWhatsapp,
 } from '@/src/utils/validation';
 
-type AccountSettingsTab = 'profil' | 'sosial' | 'keamanan' | 'tim';
+type AccountSettingsTab = 'profil' | 'sosial' | 'keamanan' | 'tim' | 'tagihan';
 
 function formatShortPassDate(ms: number): string {
   return new Intl.DateTimeFormat('id-ID', {
@@ -118,6 +123,7 @@ export function AccountPage() {
     profile,
     entitlement,
     authBusy,
+    refreshEntitlement,
     updateProfileName,
     updateUsername,
     updateEmail,
@@ -134,6 +140,7 @@ export function AccountPage() {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [upgradeInitialTier, setUpgradeInitialTier] = useState<PaidPlanTier>('creator');
+  const [resumeTransaction, setResumeTransaction] = useState<BillingTransaction | null>(null);
 
   const [nameInput, setNameInput] = useState(profile?.name ?? '');
   const [accountUsernameInput, setAccountUsernameInput] = useState(profile?.username ?? '');
@@ -301,6 +308,8 @@ export function AccountPage() {
       navigate('/finance?tab=pendapatan', { replace: true });
     } else if (location.hash === '#tim') {
       setSettingsTab('tim');
+    } else if (location.hash === '#tagihan') {
+      setSettingsTab('tagihan');
     }
   }, [location.hash, navigate, profileUid]);
 
@@ -711,6 +720,22 @@ export function AccountPage() {
       ? Math.min(100, Math.round((entitlement.formsCreatedTotal / maxFormsTotal) * 100))
       : null;
 
+  const nowMs = Date.now();
+  const activePendingTx =
+    entitlement.transactions.find(
+      (tx) =>
+        tx.status === 'pending' &&
+        (Boolean(tx.qrString) || Boolean(tx.payUrl)) &&
+        (!tx.expiresAtMs || tx.expiresAtMs > nowMs),
+    ) ?? null;
+
+  const remainingPassDays =
+    entitlement.isActivePass &&
+    !entitlement.isPermanent &&
+    entitlement.planExpiresAtMs
+      ? Math.max(0, Math.ceil((entitlement.planExpiresAtMs - nowMs) / (24 * 60 * 60 * 1000)))
+      : null;
+
   const passStatusMeta = entitlement.isPermanent
     ? {
         label: 'Aktif Permanen',
@@ -723,7 +748,11 @@ export function AccountPage() {
           label: 'Pass Aktif',
           tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
           dotClass: 'bg-emerald-300',
-          detail: `Berlaku hingga ${formatShortPassDate(entitlement.planExpiresAtMs)}`,
+          detail: `Berlaku hingga ${formatShortPassDate(entitlement.planExpiresAtMs)} · ${
+            remainingPassDays && remainingPassDays > 0
+              ? `${remainingPassDays} hari lagi`
+              : 'Berakhir hari ini'
+          }`,
         }
       : entitlement.isExpired && entitlement.planExpiresAtMs
         ? {
@@ -1217,8 +1246,22 @@ export function AccountPage() {
   };
 
   const openUpgradeModal = (reason?: string, tier?: PaidPlanTier) => {
+    setResumeTransaction(null);
     setUpgradeReason(reason ?? null);
     setUpgradeInitialTier(tier ?? getNextUpgradeTier(entitlement.effectiveTier));
+    setUpgradeModalOpen(true);
+  };
+
+  const openResumeTransactionModal = (tx: BillingTransaction) => {
+    const tier: PaidPlanTier =
+      tx.planTier === 'agency'
+        ? 'agency'
+        : tx.planTier === 'creator'
+          ? 'creator'
+          : 'pic';
+    setUpgradeReason(null);
+    setUpgradeInitialTier(tier);
+    setResumeTransaction(tx);
     setUpgradeModalOpen(true);
   };
 
@@ -1654,6 +1697,12 @@ export function AccountPage() {
       icon: Users,
       badge: incomingInvites.length > 0 ? incomingInvites.length : undefined,
     },
+    {
+      id: 'tagihan',
+      label: 'Tagihan',
+      icon: Receipt,
+      badge: activePendingTx ? 1 : undefined,
+    },
   ];
 
   const handleSettingsTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -1789,7 +1838,7 @@ export function AccountPage() {
                   </>
                 )}
               </span>
-              <span className="font-['Inter',ui-sans-serif,system-ui,sans-serif] tabular-nums font-medium">
+              <span className="font-mono tabular-nums font-medium">
                 {myConnections.length} Tim Terhubung · {socialAccounts.length} Media Sosial
               </span>
             </div>
@@ -1817,12 +1866,11 @@ export function AccountPage() {
                       <h3 className="text-base font-bold text-white truncate">
                         {activePlanDef.name}
                       </h3>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold text-white bg-white/18 border border-white/25 rounded-full">
-                        <span className={`w-1.5 h-1.5 rounded-full ${passStatusMeta.dotClass}`} />
-                        <span>{passStatusMeta.label}</span>
+                      <span className="text-xs font-medium text-blue-100">
+                        · {passStatusMeta.label}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-blue-50/90 leading-relaxed">
+                    <p className="mt-0.5 text-xs text-blue-50/95 leading-relaxed">
                       {passStatusMeta.detail}
                     </p>
                   </div>
@@ -1832,7 +1880,7 @@ export function AccountPage() {
               <div className="space-y-1.5 pt-1">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-blue-50/90">Kuota Formulir</span>
-                  <span className="font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold text-white tabular-nums">
+                  <span className="font-mono font-bold text-white tabular-nums">
                     {maxFormsTotal === null
                       ? `${entitlement.formsCreatedTotal} (Unlimited)`
                       : `${entitlement.formsCreatedTotal} / ${maxFormsTotal}`}
@@ -1850,6 +1898,9 @@ export function AccountPage() {
                     />
                   </div>
                 )}
+                <p className="text-xs text-blue-100/90 tabular-nums pt-0.5">
+                  Maks. {entitlement.limits.maxResponsesPerForm.toLocaleString('id-ID')} respons/form · Upload {entitlement.limits.maxUploadSizeMB} MB
+                </p>
               </div>
             </div>
 
@@ -1870,16 +1921,48 @@ export function AccountPage() {
           </section>
         </div>
 
+        {activePendingTx && (
+          <div className="p-4 sm:p-5 bg-brand-50/70 border border-brand-200 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0 space-y-0.5">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Pembayaran QRIS{' '}
+                {
+                  PLAN_DEFINITIONS[
+                    activePendingTx.planTier === 'agency'
+                      ? 'agency'
+                      : activePendingTx.planTier === 'creator'
+                        ? 'creator'
+                        : 'pic'
+                  ].name
+                }{' '}
+                menunggu penyelesaian
+              </h2>
+              <p className="text-xs text-slate-600 font-mono tabular-nums">
+                {formatIdrCurrency(activePendingTx.amount)} · {activePendingTx.durationDays} hari · Ref {activePendingTx.referenceId}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openResumeTransactionModal(activePendingTx)}
+              className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>Lanjutkan QRIS</span>
+            </button>
+          </div>
+        )}
+
         {/* 4. Account Settings Navigation (Unified Segmented Pill Bar without underline) */}
         <div
           role="tablist"
           aria-label="Pengaturan Akun"
           onKeyDown={handleSettingsTabKeyDown}
-          className="grid grid-cols-2 sm:inline-grid sm:grid-cols-4 w-full sm:w-auto p-1.5 fb-finance-surface border border-slate-200/80 rounded-3xl sm:rounded-full gap-1"
+          className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-1.5 fb-finance-surface border border-slate-200/80 rounded-3xl sm:rounded-full gap-1"
         >
-          {settingsTabs.map((tab) => {
+          {settingsTabs.map((tab, idx) => {
             const Icon = tab.icon;
             const isActive = settingsTab === tab.id;
+            const spanLastMobile = idx === settingsTabs.length - 1 ? 'col-span-2 sm:col-span-1' : '';
             return (
               <button
                 key={tab.id}
@@ -1890,7 +1973,7 @@ export function AccountPage() {
                 aria-selected={isActive}
                 aria-controls={`account-panel-${tab.id}`}
                 onClick={() => setSettingsTab(tab.id)}
-                className={`inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 min-h-11 text-xs sm:text-sm rounded-2xl sm:rounded-full transition-all duration-200 motion-reduce:transition-none cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`${spanLastMobile} inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 min-h-11 text-xs sm:text-sm rounded-2xl sm:rounded-full transition-all duration-200 motion-reduce:transition-none cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
                     ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -1899,7 +1982,7 @@ export function AccountPage() {
                 <Icon className="w-4 h-4 shrink-0" />
                 <span className="truncate">{tab.label}</span>
                 {tab.badge !== undefined && (
-                  <span className="px-1.5 py-0.5 text-[11px] font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold text-brand-700 bg-brand-100 border border-brand-200 rounded-full tabular-nums">
+                  <span className="px-1.5 py-0.5 text-xs font-mono font-bold text-brand-700 bg-brand-100 rounded-full tabular-nums">
                     {tab.badge}
                   </span>
                 )}
@@ -2140,6 +2223,14 @@ export function AccountPage() {
           onOpenUpgradeModal={openUpgradeModal}
         />
       )}
+      {/* 9. TAB TAGIHAN */}
+      {settingsTab === 'tagihan' && (
+        <AccountBillingTab
+          entitlement={entitlement}
+          onResumeTransaction={openResumeTransactionModal}
+          onRefreshEntitlement={() => refreshEntitlement()}
+        />
+      )}
       </div>
     </div>
 
@@ -2147,9 +2238,11 @@ export function AccountPage() {
         open={upgradeModalOpen}
         reason={upgradeReason}
         initialTier={upgradeInitialTier}
+        initialTransaction={resumeTransaction}
         onClose={() => {
           setUpgradeModalOpen(false);
           setUpgradeReason(null);
+          setResumeTransaction(null);
         }}
       />
 

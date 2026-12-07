@@ -32,6 +32,9 @@ export interface StageSourceForm {
   submissionOpenAt?: unknown;
   submissionCloseAt?: unknown;
   allowEditAnswers?: boolean | null;
+  takeItemListId?: string | null;
+  takeItemListTitle?: string | null;
+  bannerUrl?: string | null;
 }
 
 export interface StageSourceQuestion {
@@ -54,6 +57,10 @@ export interface FormStageDefinition<Q extends StageSourceQuestion = StageSource
   openAtMs: number | null;
   closeAtMs: number | null;
   nextButtonLabel: string;
+  takeItemListId: string | null;
+  takeItemListTitle: string | null;
+  allowEditAnswers: boolean;
+  bannerUrl: string;
   breakQuestion: Q | null;
   questions: Q[];
   inputQuestions: Q[];
@@ -146,14 +153,24 @@ export function extractFormStages<Q extends StageSourceQuestion>(
     {
       stageId: 'stage_1',
       stageIndex: 0,
-      title: 'Tahap 1',
+      title: 'Halaman 1',
       description: '',
       gateCondition: 'none',
       approvementEnabled: Boolean(form?.approvementEnabled),
       approvementRoles: normalizeRoles(form?.approvementRoles),
       openAtMs: toStageTimestampMillis(form?.submissionOpenAt),
       closeAtMs: toStageTimestampMillis(form?.submissionCloseAt),
-      nextButtonLabel: 'Kirim Tahap 1',
+      nextButtonLabel: 'Kirim Halaman 1',
+      takeItemListId:
+        typeof form?.takeItemListId === 'string' && form.takeItemListId.trim()
+          ? form.takeItemListId.trim()
+          : null,
+      takeItemListTitle:
+        typeof form?.takeItemListTitle === 'string' && form.takeItemListTitle.trim()
+          ? form.takeItemListTitle.trim()
+          : null,
+      allowEditAnswers: Boolean(form?.allowEditAnswers),
+      bannerUrl: typeof form?.bannerUrl === 'string' ? form.bannerUrl : '',
       breakQuestion: null,
       questions: stage1Questions,
       inputQuestions: [],
@@ -174,11 +191,21 @@ export function extractFormStages<Q extends StageSourceQuestion>(
         settings.gateCondition === 'approved'
           ? settings.gateCondition
           : 'approved';
+      const takeItemListId =
+        typeof settings.takeItemListId === 'string' && settings.takeItemListId.trim()
+          ? settings.takeItemListId.trim()
+          : null;
+      const takeItemListTitle =
+        takeItemListId &&
+        typeof settings.takeItemListTitle === 'string' &&
+        settings.takeItemListTitle.trim()
+          ? settings.takeItemListTitle.trim()
+          : null;
 
       stages.push({
         stageId,
         stageIndex: nextIndex,
-        title: q.title?.trim() || `Tahap ${nextIndex + 1}`,
+        title: q.title?.trim() || `Halaman ${nextIndex + 1}`,
         description: typeof q.description === 'string' ? q.description : '',
         gateCondition,
         approvementEnabled: Boolean(settings.approvementEnabled),
@@ -188,7 +215,11 @@ export function extractFormStages<Q extends StageSourceQuestion>(
         nextButtonLabel:
           typeof settings.nextButtonLabel === 'string' && settings.nextButtonLabel.trim()
             ? settings.nextButtonLabel.trim()
-            : `Kirim Tahap ${nextIndex + 1}`,
+            : `Kirim Halaman ${nextIndex + 1}`,
+        takeItemListId,
+        takeItemListTitle,
+        allowEditAnswers: Boolean(settings.allowEditAnswers),
+        bannerUrl: typeof settings.bannerUrl === 'string' ? settings.bannerUrl : '',
         breakQuestion: q,
         questions: [],
         inputQuestions: [],
@@ -230,7 +261,7 @@ export function sanitizeStageStatesRecord(
     const stageTitle =
       typeof rec.stageTitle === 'string' && rec.stageTitle.trim()
         ? rec.stageTitle.trim().slice(0, 150)
-        : `Tahap ${stageIndex + 1}`;
+        : `Halaman ${stageIndex + 1}`;
     const approvalStatus = normalizeStageApprovalStatus(
       typeof rec.approvalStatus === 'string' ? rec.approvalStatus : 'pending',
     );
@@ -297,7 +328,7 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
       isReadOnly: true,
       approvalStatus: null,
       reason: 'requires_stage_1',
-      message: 'Tahap tidak ditemukan.',
+      message: 'Halaman tidak ditemukan.',
     };
   }
 
@@ -315,7 +346,7 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
         isReadOnly: false,
         approvalStatus,
         reason: 'revision_requested',
-        message: 'Tahap ini perlu direvisi sesuai catatan peninjau.',
+        message: 'Halaman ini perlu direvisi sesuai catatan peninjau.',
       };
     }
     if (approvalStatus === 'rejected') {
@@ -327,10 +358,11 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
         isReadOnly: true,
         approvalStatus,
         reason: 'rejected_self',
-        message: 'Pengajuan pada tahap ini ditolak.',
+        message: 'Pengajuan pada halaman ini ditolak.',
       };
     }
-    if (options?.allowEditAnswers && !stage.approvementEnabled) {
+    const stageAllowsEdit = Boolean(stage.allowEditAnswers || (stageIndex === 0 && options?.allowEditAnswers));
+    if (stageAllowsEdit && !stage.approvementEnabled) {
       return {
         isSubmitted: true,
         isLocked: false,
@@ -339,7 +371,7 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
         isReadOnly: false,
         approvalStatus,
         reason: 'editable',
-        message: 'Jawaban pada tahap ini dapat diperbarui.',
+        message: 'Jawaban pada halaman ini dapat diperbarui.',
       };
     }
     return {
@@ -352,10 +384,10 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
       reason: 'already_submitted',
       message:
         approvalStatus === 'approved'
-          ? 'Tahap ini sudah disetujui.'
+          ? 'Halaman ini sudah disetujui.'
           : stage.approvementEnabled
-            ? 'Tahap ini sudah dikirim dan sedang menunggu review.'
-            : 'Tahap ini sudah dikirim.',
+            ? 'Halaman ini sudah dikirim dan sedang menunggu review.'
+            : 'Halaman ini sudah dikirim.',
     };
   }
 
@@ -372,7 +404,7 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
         isReadOnly: true,
         approvalStatus: null,
         reason: 'rejected_previous',
-        message: 'Tahap sebelumnya ditolak sehingga tahap berikutnya tidak dapat dilanjutkan.',
+        message: 'Halaman sebelumnya ditolak sehingga halaman berikutnya tidak dapat dilanjutkan.',
       };
     }
 
@@ -386,7 +418,7 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
         isReadOnly: true,
         approvalStatus: null,
         reason: 'requires_stage_1',
-        message: `Selesaikan dan kirim "${stage1.title}" terlebih dahulu untuk memulai pengisian bertahap.`,
+        message: `Selesaikan dan kirim "${stage1.title}" terlebih dahulu untuk memulai pengisian.`,
       };
     }
 
@@ -403,7 +435,7 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
           isReadOnly: true,
           approvalStatus: null,
           reason: 'waiting_prev_approved',
-          message: `Tahap ini terkunci hingga "${prevStage.title}" dikirim dan disetujui.`,
+          message: `Halaman ini terkunci hingga "${prevStage.title}" dikirim dan disetujui.`,
         };
       }
       if (prevState.approvalStatus !== 'approved') {
@@ -417,8 +449,8 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
           reason: 'waiting_prev_approved',
           message:
             prevState.approvalStatus === 'revision'
-              ? `"${prevStage.title}" sedang berstatus Perlu Revisi. Kirim ulang revisi dan tunggu persetujuan untuk membuka tahap ini.`
-              : `Menunggu "${prevStage.title}" disetujui untuk membuka tahap ini.`,
+              ? `"${prevStage.title}" sedang berstatus Perlu Revisi. Kirim ulang revisi dan tunggu persetujuan untuk membuka halaman ini.`
+              : `Menunggu "${prevStage.title}" disetujui untuk membuka halaman ini.`,
         };
       }
     } else if (stage.gateCondition === 'submitted') {
@@ -431,7 +463,7 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
           isReadOnly: true,
           approvalStatus: null,
           reason: 'waiting_prev_submitted',
-          message: `Kirim "${prevStage.title}" terlebih dahulu untuk membuka tahap ini.`,
+          message: `Kirim "${prevStage.title}" terlebih dahulu untuk membuka halaman ini.`,
         };
       }
     }
@@ -446,7 +478,7 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
       isReadOnly: true,
       approvalStatus: null,
       reason: 'before_open',
-      message: `Tahap ini dibuka pada ${formatStageDateTime(stage.openAtMs)}.`,
+      message: `Halaman ini dibuka pada ${formatStageDateTime(stage.openAtMs)}.`,
     };
   }
 
@@ -459,7 +491,7 @@ export function evaluateStageAccess<Q extends StageSourceQuestion>(
       isReadOnly: true,
       approvalStatus: null,
       reason: 'after_close',
-      message: `Waktu pengisian tahap ini telah berakhir pada ${formatStageDateTime(stage.closeAtMs)}.`,
+      message: `Waktu pengisian halaman ini telah berakhir pada ${formatStageDateTime(stage.closeAtMs)}.`,
     };
   }
 

@@ -474,7 +474,8 @@ export function TemplateBuilderPage() {
     FORM_RESPONSE_LIMIT_MAX,
     entitlement.limits.maxResponsesPerForm,
   );
-  const allowUnlimitedResponses = entitlement.effectiveTier !== 'starter';
+  const allowUnlimitedResponses =
+    entitlement.limits.maxResponsesPerForm >= FORM_RESPONSE_LIMIT_MAX;
 
   useEffect(() => {
     const el = descriptionTextAreaRef.current;
@@ -641,9 +642,9 @@ export function TemplateBuilderPage() {
   const handleLimitModeChange = (enabled: boolean) => {
     if (!enabled && !allowUnlimitedResponses) {
       setActiveSettingModal(null);
-      setUpgradeInitialTier('pic');
+      setUpgradeInitialTier('agency');
       setUpgradeReason(
-        'Paket Starter mendukung maksimal 100 respons per formulir. Aktifkan PIC Pass atau lebih tinggi untuk kuota lebih tinggi.',
+        `Paket ${PLAN_DEFINITIONS[entitlement.effectiveTier].name} mendukung maksimal ${maxAllowedResponses.toLocaleString('id-ID')} respons per formulir. Aktifkan Agensi Pass untuk mode tanpa batas.`,
       );
       setUpgradeModalOpen(true);
       return;
@@ -739,6 +740,31 @@ export function TemplateBuilderPage() {
     } finally {
       setActionBusy(false);
     }
+  };
+
+  const handleCreateStageTakeItem = async (
+    stageTitle: string,
+  ): Promise<{ listId: string; listTitle: string } | null> => {
+    if (!profile || saving) return null;
+    const maxLists = entitlement.limits.maxTakeItemLists;
+    if (maxLists !== null && takeItemLists.length >= maxLists) {
+      const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
+      setUpgradeInitialTier(nextTier);
+      setUpgradeReason(
+        `Paket Anda mendukung maksimal ${maxLists} daftar item. Aktifkan ${PLAN_DEFINITIONS[nextTier].name} untuk menambah daftar item.`,
+      );
+      setUpgradeModalOpen(true);
+      return null;
+    }
+
+    const baseTitle = stageTitle.trim() || name.trim() || 'Halaman';
+    const defaultTitle = `${baseTitle.slice(0, 170)} - Item`;
+    const newListId = await createTakeItemList(
+      profile.uid,
+      profile.name,
+      defaultTitle,
+    );
+    return { listId: newListId, listTitle: defaultTitle };
   };
 
   // Schedule handlers
@@ -1343,6 +1369,8 @@ export function TemplateBuilderPage() {
               partnerTeams={partnerTeams}
               maxUploadSizeMB={entitlement.limits.maxUploadSizeMB}
               hasVaultPassword={false}
+              takeItemLists={takeItemLists}
+              onCreateTakeItemList={handleCreateStageTakeItem}
               canMoveUp={index > 0}
               canMoveDown={index < questions.length - 1}
               onChange={handleQuestionChange}

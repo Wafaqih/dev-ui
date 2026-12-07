@@ -157,6 +157,10 @@ export interface PageBreakSettings {
   openAt?: string | null;
   closeAt?: string | null;
   nextButtonLabel?: string;
+  takeItemListId?: string | null;
+  takeItemListTitle?: string | null;
+  allowEditAnswers?: boolean;
+  bannerUrl?: string;
 }
 
 export interface ChoiceSettings {

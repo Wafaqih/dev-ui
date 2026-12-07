@@ -160,7 +160,7 @@ export function SubmissionDetailPage() {
         sectionMap.set(state.stageId, {
           stageId: state.stageId,
           stageIndex: state.stageIndex,
-          title: state.stageTitle || `Tahap ${state.stageIndex + 1}`,
+          title: state.stageTitle || `Halaman ${state.stageIndex + 1}`,
           approvementEnabled: Boolean(state.approvementEnabled),
           state,
           questions: [...(state.questionSnapshots ?? [])]
@@ -469,7 +469,7 @@ export function SubmissionDetailPage() {
                   {stageSections && (
                     <p className="text-xs text-slate-500 tabular-nums">
                       {stageSections.filter((s) => s.state?.status === 'submitted').length} dari{' '}
-                      {stageSections.length} tahap telah dikirim
+                      {stageSections.length} halaman telah dikirim
                     </p>
                   )}
                   {submission.approvalNote?.trim() && (
@@ -500,7 +500,7 @@ export function SubmissionDetailPage() {
                     to={`/f/${submission.formId}`}
                     className="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full shadow-xs transition-all active:scale-[0.98] shrink-0 self-start sm:self-auto"
                   >
-                    <span>Buka Formulir Bertahap</span>
+                    <span>Buka Formulir</span>
                   </Link>
                 ) : approvalStatus === 'rejected' ? (
                   <Link
@@ -577,18 +577,18 @@ export function SubmissionDetailPage() {
                           to={`/f/${submission.formId}?stage=${encodeURIComponent(section.stageId)}`}
                           className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-100 hover:bg-brand-100 rounded-full transition-colors self-start sm:self-auto shrink-0"
                         >
-                          <span>Buka Tahap</span>
+                          <span>Buka Halaman</span>
                         </Link>
                       ) : null}
                     </div>
 
                     {!stState ? (
                       <div className="px-5 sm:px-6 py-5 text-sm text-slate-500">
-                        Tahap ini belum dikirim oleh Anda.
+                        Halaman ini belum dikirim oleh Anda.
                       </div>
                     ) : section.questions.length === 0 ? (
                       <div className="px-5 sm:px-6 py-5 text-sm text-slate-500">
-                        Tidak ada pertanyaan pada tahap ini.
+                        Tidak ada pertanyaan pada halaman ini.
                       </div>
                     ) : (
                       <div className="divide-y divide-slate-100">

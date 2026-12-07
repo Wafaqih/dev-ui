@@ -167,6 +167,64 @@ export function getNextUpgradeTier(effectiveTier: PlanTier): PaidPlanTier {
   return 'agency';
 }
 
+export type PassDurationDays = 30 | 90 | 180;
+
+export interface PassDurationOption {
+  days: PassDurationDays;
+  label: string;
+  discountLabel: string | null;
+}
+
+export const PASS_DURATION_OPTIONS: PassDurationOption[] = [
+  { days: 30, label: '30 Hari', discountLabel: null },
+  { days: 90, label: '90 Hari', discountLabel: 'Hemat 15%' },
+  { days: 180, label: '180 Hari', discountLabel: 'Hemat 25%' },
+];
+
+export const PASS_DURATION_PRICES_IDR: Record<
+  PaidPlanTier,
+  Record<PassDurationDays, number>
+> = {
+  pic: {
+    30: 4900,
+    90: 12500,
+    180: 22000,
+  },
+  creator: {
+    30: 15000,
+    90: 38000,
+    180: 67500,
+  },
+  agency: {
+    30: 39000,
+    90: 99000,
+    180: 175000,
+  },
+};
+
+export function isValidPassDurationDays(value: unknown): value is PassDurationDays {
+  return value === 30 || value === 90 || value === 180;
+}
+
+export function getPlanDurationPrice(
+  tier: PaidPlanTier,
+  durationDays: PassDurationDays,
+): number {
+  return PASS_DURATION_PRICES_IDR[tier][durationDays];
+}
+
+export function getPlanDurationBaselinePrice(
+  tier: PaidPlanTier,
+  durationDays: PassDurationDays,
+): number | null {
+  const def = PLAN_DEFINITIONS[tier];
+  if (durationDays === 30) {
+    return def.normalPriceIdr;
+  }
+  const months = durationDays === 90 ? 3 : 6;
+  return def.promoPriceIdr * months;
+}
+
 export function resolveEffectiveTier(
   planTier: PlanTier,
   planExpiresAtMs: number | null,

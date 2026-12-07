@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import {
   AlertCircle,
   Check,
+  Clock,
   ExternalLink,
   Loader2,
   QrCode,
@@ -15,8 +16,14 @@ import { TierBadgeIcon } from '@/src/components/TierBadgeIcon';
 import {
   formatIdrCurrency,
   getNextUpgradeTier,
+  getPlanDurationBaselinePrice,
+  getPlanDurationPrice,
+  isValidPassDurationDays,
+  PASS_DURATION_OPTIONS,
   PLAN_DEFINITIONS,
+  PLAN_TIER_RANK,
   type PaidPlanTier,
+  type PassDurationDays,
 } from '@/src/config/plans';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import {
@@ -30,15 +37,34 @@ interface UpgradePassModalProps {
   open: boolean;
   reason?: string | null;
   initialTier?: PaidPlanTier;
+  initialTransaction?: BillingTransaction | null;
   onClose: () => void;
 }
 
 const PAID_PLANS: PaidPlanTier[] = ['pic', 'creator', 'agency'];
 
+function toPaidPlanTier(raw: string | undefined, fallback: PaidPlanTier): PaidPlanTier {
+  if (raw === 'pic' || raw === 'creator' || raw === 'agency') return raw;
+  return fallback;
+}
+
+function formatRemainingCountdown(targetMs: number, nowMs: number): string {
+  const diffSec = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
+  const hours = Math.floor(diffSec / 3600);
+  const minutes = Math.floor((diffSec % 3600) / 60);
+  const seconds = diffSec % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hours > 0) {
+    return `${hours}j ${pad(minutes)}m ${pad(seconds)}d`;
+  }
+  return `${pad(minutes)}:${pad(seconds)}`;
+}
+
 export function UpgradePassModal({
   open,
   reason,
   initialTier,
+  initialTransaction = null,
   onClose,
 }: UpgradePassModalProps) {
   const {
@@ -59,22 +85,45 @@ export function UpgradePassModal({
   const [selectedTier, setSelectedTier] = useState<PaidPlanTier>(
     initialTier ?? getNextUpgradeTier(entitlement.effectiveTier),
   );
+  const [selectedDuration, setSelectedDuration] = useState<PassDurationDays>(30);
   const [creatingTx, setCreatingTx] = useState(false);
   const [checkingTx, setCheckingTx] = useState(false);
   const [transaction, setTransaction] = useState<BillingTransaction | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     if (!open) return;
-    setStep('select');
-    setSelectedTier(initialTier ?? getNextUpgradeTier(entitlement.effectiveTier));
-    setTransaction(null);
+    const now = Date.now();
+    setNowMs(now);
+    const defaultTier = initialTier ?? getNextUpgradeTier(entitlement.effectiveTier);
+    const canResumeInitial =
+      initialTransaction &&
+      initialTransaction.status === 'pending' &&
+      (Boolean(initialTransaction.qrString) || Boolean(initialTransaction.payUrl)) &&
+      (!initialTransaction.expiresAtMs || initialTransaction.expiresAtMs > now);
+
+    if (canResumeInitial) {
+      setStep('qris');
+      setSelectedTier(toPaidPlanTier(initialTransaction.planTier, defaultTier));
+      setSelectedDuration(
+        isValidPassDurationDays(initialTransaction.durationDays)
+          ? initialTransaction.durationDays
+          : 30,
+      );
+      setTransaction(initialTransaction);
+    } else {
+      setStep('select');
+      setSelectedTier(defaultTier);
+      setSelectedDuration(30);
+      setTransaction(null);
+    }
     setQrDataUrl(null);
     setErrorMsg(null);
     setCreatingTx(false);
     setCheckingTx(false);
-  }, [entitlement.effectiveTier, initialTier, open]);
+  }, [entitlement.effectiveTier, initialTier, initialTransaction, open]);
 
   useEffect(() => {
     let active = true;
@@ -137,8 +186,33 @@ export function UpgradePassModal({
     [applyEntitlementUpdate, transaction],
   );
 
+  const isQrisExpiredLocally = Boolean(
+    transaction &&
+      transaction.status === 'pending' &&
+      transaction.expiresAtMs &&
+      nowMs >= transaction.expiresAtMs,
+  );
+
   useEffect(() => {
     if (!open || step !== 'qris' || !transaction || transaction.status !== 'pending') {
+      return;
+    }
+
+    const tick = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(tick);
+  }, [open, step, transaction]);
+
+  useEffect(() => {
+    if (
+      !open ||
+      step !== 'qris' ||
+      !transaction ||
+      transaction.status !== 'pending' ||
+      isQrisExpiredLocally
+    ) {
       return;
     }
 
@@ -147,9 +221,30 @@ export function UpgradePassModal({
     }, 4500);
 
     return () => window.clearInterval(timer);
-  }, [open, pollStatus, step, transaction]);
+  }, [isQrisExpiredLocally, open, pollStatus, step, transaction]);
 
   if (!open) return null;
+
+  const activePendingTx =
+    entitlement.transactions.find(
+      (tx) =>
+        tx.status === 'pending' &&
+        (Boolean(tx.qrString) || Boolean(tx.payUrl)) &&
+        (!tx.expiresAtMs || tx.expiresAtMs > nowMs) &&
+        (!entitlement.isActivePass ||
+          PLAN_TIER_RANK[toPaidPlanTier(tx.planTier, 'pic')] >=
+            PLAN_TIER_RANK[entitlement.effectiveTier]),
+    ) ?? null;
+
+  const handleResumePending = (pendingTx: BillingTransaction) => {
+    setErrorMsg(null);
+    setSelectedTier(toPaidPlanTier(pendingTx.planTier, selectedTier));
+    if (isValidPassDurationDays(pendingTx.durationDays)) {
+      setSelectedDuration(pendingTx.durationDays);
+    }
+    setTransaction(pendingTx);
+    setStep('qris');
+  };
 
   const handleLinkGoogleFromModal = async () => {
     setErrorMsg(null);
@@ -164,15 +259,24 @@ export function UpgradePassModal({
     }
   };
 
-  const handleStartCheckout = async (tier: PaidPlanTier) => {
+  const handleStartCheckout = async (
+    tier: PaidPlanTier,
+    duration: PassDurationDays = selectedDuration,
+  ) => {
     if (creatingTx || !isAccountSecured) return;
     setSelectedTier(tier);
     setErrorMsg(null);
     setCreatingTx(true);
     try {
-      const tx = await createQrisCheckout(tier, profile?.name);
+      const tx = await createQrisCheckout(tier, profile?.name, duration);
       setTransaction(tx);
-      setStep('qris');
+      if (tx.status === 'paid') {
+        await refreshEntitlement();
+        setStep('paid');
+      } else {
+        setStep('qris');
+        void refreshEntitlement();
+      }
     } catch (error) {
       setErrorMsg(
         error instanceof Error
@@ -219,11 +323,13 @@ export function UpgradePassModal({
                 ? 'Pembayaran QRIS'
                 : step === 'paid'
                   ? 'Pass Aktif'
-                  : 'Aktifkan Pass 30 Hari'}
+                  : entitlement.isActivePass
+                    ? 'Perpanjang atau Upgrade Pass'
+                    : 'Aktifkan Pass'}
             </h2>
             {step === 'select' && (
               <p className="text-xs text-slate-500 mt-0.5">
-                Sekali bayar untuk 30 hari, tanpa langganan otomatis.
+                Sekali bayar tanpa langganan otomatis. Pilih durasi 30, 90, atau 180 hari.
               </p>
             )}
           </div>
@@ -313,11 +419,84 @@ export function UpgradePassModal({
                 </div>
               )}
 
+              {activePendingTx && (
+                <div className="p-3.5 rounded-xl bg-brand-50/70 border border-brand-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0 text-xs text-slate-700 space-y-0.5">
+                    <p className="font-semibold text-slate-900">
+                      Pembayaran QRIS{' '}
+                      {PLAN_DEFINITIONS[toPaidPlanTier(activePendingTx.planTier, 'pic')].name}{' '}
+                      ({activePendingTx.durationDays} hari) menunggu penyelesaian
+                    </p>
+                    <p className="text-slate-600 font-mono tabular-nums">
+                      {formatIdrCurrency(activePendingTx.amount)}
+                      {activePendingTx.expiresAtMs
+                        ? ` · Sisa waktu ${formatRemainingCountdown(activePendingTx.expiresAtMs, nowMs)}`
+                        : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleResumePending(activePendingTx)}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>Lanjutkan QRIS</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div
+                  role="group"
+                  aria-label="Pilih durasi Pass"
+                  className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80"
+                >
+                  {PASS_DURATION_OPTIONS.map((opt) => {
+                    const active = selectedDuration === opt.days;
+                    return (
+                      <button
+                        key={opt.days}
+                        type="button"
+                        onClick={() => setSelectedDuration(opt.days)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {opt.discountLabel && (
+                          <span className={active ? 'text-emerald-700' : 'text-emerald-600'}>
+                            · {opt.discountLabel}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-slate-500">
+                  {selectedDuration === 30
+                    ? 'Cocok untuk acara atau proyek singkat'
+                    : selectedDuration === 90
+                      ? 'Lebih hemat untuk operasional rutin 3 bulan'
+                      : 'Nilai terbaik untuk tim & agensi 6 bulan'}
+                </p>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {PAID_PLANS.map((tier) => {
                 const def = PLAN_DEFINITIONS[tier];
+                const displayPrice = getPlanDurationPrice(tier, selectedDuration);
+                const baselinePrice = getPlanDurationBaselinePrice(tier, selectedDuration);
                 const isCurrentActive =
                   entitlement.isActivePass && entitlement.effectiveTier === tier;
+                const isLowerThanActive =
+                  entitlement.isActivePass &&
+                  PLAN_TIER_RANK[entitlement.effectiveTier] > PLAN_TIER_RANK[tier];
+                const isUpgradeWithActivePass =
+                  entitlement.isActivePass &&
+                  !entitlement.isPermanent &&
+                  PLAN_TIER_RANK[tier] > PLAN_TIER_RANK[entitlement.effectiveTier];
                 const isBusyThis = creatingTx && selectedTier === tier;
 
                 return (
@@ -352,15 +531,23 @@ export function UpgradePassModal({
 
                       <div className="flex items-baseline gap-2 flex-wrap">
                         <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
-                          {formatIdrCurrency(def.promoPriceIdr)}
+                          {formatIdrCurrency(displayPrice)}
                         </span>
-                        {def.normalPriceIdr && (
+                        {baselinePrice && baselinePrice > displayPrice && (
                           <span className="text-xs font-mono tabular-nums text-slate-400 line-through">
-                            {formatIdrCurrency(def.normalPriceIdr)}
+                            {formatIdrCurrency(baselinePrice)}
                           </span>
                         )}
-                        <span className="text-xs text-slate-500">/ 30 hari</span>
+                        <span className="text-xs text-slate-500">
+                          / {selectedDuration} hari
+                        </span>
                       </div>
+
+                      {isUpgradeWithActivePass && (
+                        <p className="text-xs text-brand-700 leading-snug">
+                          Sisa masa {PLAN_DEFINITIONS[entitlement.effectiveTier].name} otomatis dikonversi.
+                        </p>
+                      )}
 
                       <ul className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-600">
                         {def.highlights.map((item) => (
@@ -378,8 +565,8 @@ export function UpgradePassModal({
 
                     <button
                       type="button"
-                      disabled={creatingTx || !isAccountSecured}
-                      onClick={() => void handleStartCheckout(tier)}
+                      disabled={creatingTx || !isAccountSecured || isLowerThanActive}
+                      onClick={() => void handleStartCheckout(tier, selectedDuration)}
                       className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                         tier === 'creator'
                           ? 'bg-brand-600 hover:bg-brand-700 text-white'
@@ -393,7 +580,11 @@ export function UpgradePassModal({
                       ) : (
                         <QrCode className="w-4 h-4" />
                       )}
-                      {isCurrentActive ? 'Perpanjang QRIS' : 'Bayar QRIS'}
+                      {isLowerThanActive
+                        ? 'Tercakup di Pass Aktif'
+                        : isCurrentActive
+                          ? 'Perpanjang QRIS'
+                          : 'Bayar QRIS'}
                     </button>
                   </div>
                 );
@@ -407,21 +598,45 @@ export function UpgradePassModal({
               <div>
                 <p className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-slate-900">
                   <TierBadgeIcon tier={selectedTier} className="w-5 h-5 shrink-0" />
-                  <span>{PLAN_DEFINITIONS[selectedTier].name} · 30 Hari</span>
+                  <span>
+                    {PLAN_DEFINITIONS[selectedTier].name} · {transaction.durationDays || selectedDuration} Hari
+                  </span>
                 </p>
                 <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-slate-900">
                   {Number.isFinite(transaction.amount)
                     ? formatIdrCurrency(transaction.amount)
-                    : formatIdrCurrency(PLAN_DEFINITIONS[selectedTier].promoPriceIdr)}
+                    : formatIdrCurrency(getPlanDurationPrice(selectedTier, selectedDuration))}
                 </p>
-                {transaction.referenceId && (
-                  <p className="mt-1 text-xs font-mono text-slate-500">
-                    Ref: {transaction.referenceId}
-                  </p>
-                )}
+                <div className="mt-1.5 flex items-center justify-center gap-2 text-xs text-slate-500 flex-wrap">
+                  {transaction.referenceId && (
+                    <span className="font-mono">{transaction.referenceId}</span>
+                  )}
+                  {transaction.expiresAtMs && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={`inline-flex items-center gap-1 font-mono tabular-nums ${
+                          isQrisExpiredLocally
+                            ? 'text-red-600 font-semibold'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        {isQrisExpiredLocally
+                          ? 'Kedaluwarsa'
+                          : `Batas ${formatRemainingCountdown(transaction.expiresAtMs, nowMs)}`}
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
 
-              {qrDataUrl ? (
+              {isQrisExpiredLocally ? (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+                  <p className="font-semibold">Waktu pembayaran QRIS telah habis.</p>
+                  <p>Buat kode QRIS baru untuk melanjutkan aktivasi paket.</p>
+                </div>
+              ) : qrDataUrl ? (
                 <div className="inline-flex flex-col items-center p-4 bg-white border border-slate-200 rounded-2xl">
                   <img
                     src={qrDataUrl}
@@ -449,21 +664,44 @@ export function UpgradePassModal({
               )}
 
               <div className="flex flex-col gap-2 pt-2">
-                <button
-                  type="button"
-                  disabled={checkingTx}
-                  onClick={() => void pollStatus(false)}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl cursor-pointer"
-                >
-                  {checkingTx ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <RefreshCw className="w-4 h-4" />
-                  )}
-                  Saya Sudah Bayar · Cek Status
-                </button>
+                {isQrisExpiredLocally ? (
+                  <button
+                    type="button"
+                    disabled={creatingTx}
+                    onClick={() =>
+                      void handleStartCheckout(
+                        selectedTier,
+                        isValidPassDurationDays(transaction.durationDays)
+                          ? transaction.durationDays
+                          : selectedDuration,
+                      )
+                    }
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl cursor-pointer"
+                  >
+                    {creatingTx ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <QrCode className="w-4 h-4" />
+                    )}
+                    Buat QRIS Baru
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={checkingTx}
+                    onClick={() => void pollStatus(false)}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl cursor-pointer"
+                  >
+                    {checkingTx ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-4 h-4" />
+                    )}
+                    Saya Sudah Bayar · Cek Status
+                  </button>
+                )}
 
-                {transaction.payUrl && qrDataUrl && (
+                {!isQrisExpiredLocally && transaction.payUrl && qrDataUrl && (
                   <a
                     href={transaction.payUrl}
                     target="_blank"

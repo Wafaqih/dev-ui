@@ -18,7 +18,12 @@ import {
   serializeSubmission,
   updateSubmissionApprovalDb,
 } from './formsAndSubmissions.ts';
+import {
+  getEffectiveEntitlementForUser,
+  getEffectiveEntitlementForUserTx,
+} from './billing.ts';
 import { db } from './index.ts';
+import { PLAN_DEFINITIONS } from '../config/plans.ts';
 import {
   isNonInputQuestionType,
   NON_INPUT_QUESTION_TYPES,
@@ -183,6 +188,7 @@ export async function createTakeItemListDb(
   ownerId: string,
   ownerName: string,
   initialTitle?: string,
+  ownerEmail = '',
 ) {
   const cleanTitle = (initialTitle?.trim() || 'Daftar Item').slice(
     0,
@@ -193,18 +199,43 @@ export async function createTakeItemListDb(
   const now = new Date();
 
   try {
-    await db.insert(takeItemLists).values({
-      id,
-      title: cleanTitle,
-      description: '',
-      ownerId,
-      ownerName: cleanOwnerName,
-      reservationDurationMinutes: 0,
-      createdAt: now,
-      updatedAt: now,
+    return await db.transaction(async (tx) => {
+      const entitlement = await getEffectiveEntitlementForUserTx(
+        tx,
+        ownerId,
+        ownerEmail,
+      );
+      const maxLists = entitlement.limits.maxTakeItemLists;
+      if (maxLists !== null) {
+        const countRows = await tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(takeItemLists)
+          .where(eq(takeItemLists.ownerId, ownerId));
+        const currentCount = Math.max(0, countRows[0]?.count ?? 0);
+        if (currentCount >= maxLists) {
+          const planName = PLAN_DEFINITIONS[entitlement.effectiveTier].name;
+          throw new AppHttpError(
+            403,
+            `Paket ${planName} mendukung maksimal ${maxLists} daftar item.`,
+            'QUOTA_EXCEEDED',
+          );
+        }
+      }
+
+      await tx.insert(takeItemLists).values({
+        id,
+        title: cleanTitle,
+        description: '',
+        ownerId,
+        ownerName: cleanOwnerName,
+        reservationDurationMinutes: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return id;
     });
-    return id;
   } catch (error) {
+    if (isAppHttpError(error)) throw error;
     logDbError('createTakeItemListDb', error);
     throw new Error('Gagal membuat daftar item.', { cause: error });
   }
@@ -285,18 +316,44 @@ export async function addTakeItemsDb(
   ownerId: string,
   labels: unknown[],
   startOrder: number,
+  ownerEmail = '',
+  isImport = false,
 ) {
   const cleanLabels = labels
     .map((l) =>
       typeof l === 'string' ? l.trim().slice(0, TAKE_ITEM_LABEL_MAX_LENGTH) : '',
     )
     .filter((l) => l.length > 0)
-    .slice(0, 1000);
+    .slice(0, 5000);
 
   if (cleanLabels.length === 0) return;
 
   try {
     await assertTakeItemListOwner(listId, ownerId);
+    const entitlement = await getEffectiveEntitlementForUser(ownerId, ownerEmail);
+    if (isImport && !entitlement.limits.allowTakeItemImport) {
+      throw new AppHttpError(
+        403,
+        'Impor CSV/Excel tersedia mulai PIC Pass.',
+        'QUOTA_EXCEEDED',
+      );
+    }
+
+    const maxItems = entitlement.limits.maxItemsPerTakeList;
+    const countRows = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(takeItems)
+      .where(eq(takeItems.listId, listId));
+    const currentCount = Math.max(0, countRows[0]?.count ?? 0);
+    if (currentCount + cleanLabels.length > maxItems) {
+      const remaining = Math.max(0, maxItems - currentCount);
+      throw new AppHttpError(
+        403,
+        `Jumlah item melebihi batas paket (${maxItems.toLocaleString('id-ID')} item/daftar, tersisa ${remaining} slot).`,
+        'QUOTA_EXCEEDED',
+      );
+    }
+
     const now = new Date();
     const baseOrder = Math.max(0, Math.floor(Number(startOrder) || 0));
 
@@ -835,11 +892,23 @@ export async function getLiveSheetSecretDb(formId: string, ownerId: string) {
 export async function enableLiveSheetShareDb(input: {
   formId: string;
   ownerId: string;
+  ownerEmail?: string;
   formTitle: string;
   target?: 'public' | 'client' | 'partner';
 }) {
   try {
     await assertShareTargetOwnership(input.formId, input.ownerId);
+    const entitlement = await getEffectiveEntitlementForUser(
+      input.ownerId,
+      input.ownerEmail ?? '',
+    );
+    if (!entitlement.limits.allowLiveSheetShare) {
+      throw new AppHttpError(
+        403,
+        'Bagikan Live Sheet ke penonton eksternal tersedia mulai PIC Pass.',
+        'QUOTA_EXCEEDED',
+      );
+    }
     const cleanTitle = (input.formTitle.trim() || 'Formulir Tanpa Judul').slice(0, 150);
     const target: 'public' | 'client' | 'partner' =
       input.target === 'client'
@@ -995,11 +1064,23 @@ export async function disableLiveSheetShareDb(
 export async function regenerateLiveSheetShareDb(input: {
   formId: string;
   ownerId: string;
+  ownerEmail?: string;
   formTitle: string;
   target?: 'public' | 'client' | 'partner';
 }) {
   try {
     await assertShareTargetOwnership(input.formId, input.ownerId);
+    const entitlement = await getEffectiveEntitlementForUser(
+      input.ownerId,
+      input.ownerEmail ?? '',
+    );
+    if (!entitlement.limits.allowLiveSheetShare) {
+      throw new AppHttpError(
+        403,
+        'Bagikan Live Sheet ke penonton eksternal tersedia mulai PIC Pass.',
+        'QUOTA_EXCEEDED',
+      );
+    }
     const cleanTitle = (input.formTitle.trim() || 'Formulir Tanpa Judul').slice(0, 150);
     const target: 'public' | 'client' | 'partner' =
       input.target === 'client'
@@ -1432,12 +1513,28 @@ async function assertSharedTakeItemListAccess(
     throw new AppHttpError(400, 'ID daftar item tidak valid.');
   }
   const { allowedFormIds } = await resolveAuthorizedSharedSheet(shareToken, viewerUid);
+  const allowedIds = Array.from(allowedFormIds);
   const formRows = await db
     .select()
     .from(forms)
-    .where(inArray(forms.id, Array.from(allowedFormIds)));
+    .where(inArray(forms.id, allowedIds));
 
-  const linked = formRows.some((f) => f.takeItemListId === listId);
+  let linked = formRows.some((f) => f.takeItemListId === listId);
+  if (!linked && allowedIds.length > 0) {
+    const stageBreakRows = await db
+      .select({ pageBreakSettings: formQuestions.pageBreakSettings })
+      .from(formQuestions)
+      .where(
+        and(
+          inArray(formQuestions.formId, allowedIds),
+          eq(formQuestions.type, 'page_break'),
+        ),
+      );
+    linked = stageBreakRows.some((row) => {
+      const settings = row.pageBreakSettings as { mode?: string; takeItemListId?: string | null } | null;
+      return settings?.mode === 'stage' && settings.takeItemListId === listId;
+    });
+  }
   if (!linked) {
     throw new AppHttpError(403, 'Daftar item tidak termasuk dalam tautan ini.', 'PERMISSION_DENIED');
   }
@@ -2649,6 +2746,7 @@ const VALID_RECAP_APPROVAL_FILTERS = new Set<RecapApprovalFilter>([
 
 export async function createRecapDb(input: {
   ownerId: string;
+  ownerEmail?: string;
   ownerName?: string;
   title: string;
   selectedFormIds: unknown[];
@@ -2661,11 +2759,11 @@ export async function createRecapDb(input: {
     throw new AppHttpError(400, 'Judul rekap wajib diisi.');
   }
 
-  const selectedFormIds = Array.from(
+  const rawUniqueFormIds = Array.from(
     new Set(input.selectedFormIds.filter(isSafeId)),
-  ).slice(0, 50);
+  );
 
-  if (selectedFormIds.length === 0) {
+  if (rawUniqueFormIds.length === 0) {
     throw new AppHttpError(400, 'Pilih minimal satu formulir untuk direkap.');
   }
 
@@ -2682,6 +2780,46 @@ export async function createRecapDb(input: {
       : 'all';
 
   try {
+    const entitlement = await getEffectiveEntitlementForUser(
+      input.ownerId,
+      input.ownerEmail ?? '',
+    );
+    const maxRecaps = entitlement.limits.maxRecaps;
+    if (maxRecaps === 0) {
+      throw new AppHttpError(
+        403,
+        'Fitur Rekapitulasi tersedia mulai PIC Pass.',
+        'QUOTA_EXCEEDED',
+      );
+    }
+    if (maxRecaps !== null) {
+      const countRows = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(recaps)
+        .where(eq(recaps.ownerId, input.ownerId));
+      const existingCount = Math.max(0, countRows[0]?.count ?? 0);
+      if (existingCount >= maxRecaps) {
+        const planName = PLAN_DEFINITIONS[entitlement.effectiveTier].name;
+        throw new AppHttpError(
+          403,
+          `Batas maksimal ${maxRecaps} rekap pada ${planName} telah tercapai.`,
+          'QUOTA_EXCEEDED',
+        );
+      }
+    }
+
+    const maxFormsPerRecap = Math.max(1, entitlement.limits.maxFormsPerRecap || 1);
+    if (rawUniqueFormIds.length > maxFormsPerRecap) {
+      const planName = PLAN_DEFINITIONS[entitlement.effectiveTier].name;
+      throw new AppHttpError(
+        403,
+        `Maksimal ${maxFormsPerRecap} formulir per rekap pada ${planName}.`,
+        'QUOTA_EXCEEDED',
+      );
+    }
+
+    const selectedFormIds = rawUniqueFormIds.slice(0, maxFormsPerRecap);
+
     await ensureRecapCompletionColumnsDb();
     const ownedForms = await db
       .select()

@@ -81,12 +81,7 @@ const APPROVAL_GROUP_OPTION = {
 
 const STAGE_PROGRESS_GROUP_OPTION = {
   value: '__stageProgress__',
-  label: 'Progres Tahap',
-} as const;
-
-const STAGE_PROGRESS_GROUP_OPTION = {
-  value: '__stageProgress__',
-  label: 'Progres Tahap',
+  label: 'Progres Halaman',
 } as const;
 
 const RECAP_APPROVAL_FILTER_LABELS: Record<RecapApprovalFilter, string> = {
@@ -104,6 +99,7 @@ interface RecapSummarySectionProps {
   isRecipient: boolean;
   formsBreakdown: Array<{ formTitle: string; count: number; quota?: number | null }>;
   pdfWatermark: boolean;
+  onRequestCleanPdfUpgrade?: () => void;
 }
 
 function RecapSummarySection({
@@ -112,6 +108,7 @@ function RecapSummarySection({
   isRecipient,
   formsBreakdown,
   pdfWatermark,
+  onRequestCleanPdfUpgrade,
 }: RecapSummarySectionProps) {
   const submissions = recap.summaryData.submissions ?? [];
   const isQuotaMode = !isRecipient && recap.summaryData.recapBasis === 'quota';
@@ -333,6 +330,18 @@ function RecapSummarySection({
                     <FileText className="w-4 h-4 text-blue-600" />
                     <span>Export ke CSV (.csv)</span>
                   </button>
+                  {pdfWatermark && onRequestCleanPdfUpgrade && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExportDropdownOpen(false);
+                        onRequestCleanPdfUpgrade();
+                      }}
+                      className="w-full text-left px-3.5 py-2 border-t border-slate-100 mt-1 pt-2 hover:bg-brand-50/70 text-xs font-medium text-brand-700 cursor-pointer"
+                    >
+                      Hapus watermark PDF (Agensi Pass)
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -1261,7 +1270,7 @@ export function RecapPage() {
                     ? ` · Filter: ${RECAP_APPROVAL_FILTER_LABELS[activeRecap.summaryData.approvalFilter]}`
                     : ''}
                   {activeRecap.summaryData.hasStagedForms
-                    ? ' · Formulir bertahap'
+                    ? ' · Multi-Halaman Submit'
                     : ''}
                 </p>
               </div>
@@ -1426,6 +1435,13 @@ export function RecapPage() {
             isRecipient={isRecipient}
             formsBreakdown={formsBreakdown}
             pdfWatermark={entitlement.limits.pdfWatermark}
+            onRequestCleanPdfUpgrade={() => {
+              setUpgradeInitialTier('agency');
+              setUpgradeReason(
+                'Aktifkan Agensi Pass untuk mengekspor PDF rekap tanpa footer Forbuz.',
+              );
+              setUpgradeModalOpen(true);
+            }}
           />
         </div>
       </div>
@@ -1533,7 +1549,12 @@ export function RecapPage() {
                     {totalCombinedRecapCount} Total Rekap
                   </p>
                   <p className="mt-1.5 text-xs sm:text-sm text-blue-50/90 leading-relaxed tabular-nums">
-                    {recaps.length} rekap saya · {acceptedIncomingShares.length} dibagikan ke Anda
+                    {recaps.length} rekap saya
+                    {entitlement.limits.maxRecaps !== null && entitlement.limits.maxRecaps > 0
+                      ? ` (kuota ${recaps.length}/${entitlement.limits.maxRecaps})`
+                      : ''}
+                    {' · '}
+                    {acceptedIncomingShares.length} dibagikan ke Anda
                     {totalInFinanceCount > 0
                       ? ` · ${totalInFinanceCount} di Keuangan`
                       : ''}
@@ -1686,7 +1707,9 @@ export function RecapPage() {
                   Belum ada rekapan
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-                  Buat rekapitulasi baru untuk menggabungkan jawaban dari beberapa formulir pilihan Anda.
+                  {entitlement.limits.maxRecaps === 0
+                    ? 'Fitur Rekapitulasi tersedia mulai PIC Pass untuk menggabungkan jawaban beberapa formulir menjadi satu ringkasan.'
+                    : 'Buat rekapitulasi baru untuk menggabungkan jawaban dari beberapa formulir pilihan Anda.'}
                 </p>
               </div>
               <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 max-w-md mx-auto sm:max-w-none">
@@ -2191,7 +2214,7 @@ export function RecapPage() {
                                     {form.status} · {form.responseCount}
                                     {hasQuota ? `/${form.responseLimit}` : ''} jawaban
                                     {(form.stageCount ?? 0) > 1
-                                      ? ` · ${form.stageCount} tahap`
+                                      ? ` · ${form.stageCount} halaman submit`
                                       : ''}
                                     {form.batchNumber
                                       ? ` · Sheet ${form.batchNumber}`

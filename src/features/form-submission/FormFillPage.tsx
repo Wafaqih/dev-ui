@@ -283,62 +283,6 @@ export function FormFillPage() {
     };
   }, [formId]);
 
-  useEffect(() => {
-    const listId = form?.status === 'Published' ? form.takeItemListId : null;
-    if (!listId) {
-      setTakeItemList(null);
-      setTakeItems([]);
-      return;
-    }
-
-    const unsubList = subscribeTakeItemList(
-      listId,
-      setTakeItemList,
-      undefined,
-      undefined,
-      true,
-    );
-    const unsubItems = subscribeTakeItems(
-      listId,
-      setTakeItems,
-      undefined,
-      undefined,
-      true,
-    );
-
-    return () => {
-      unsubList();
-      unsubItems();
-    };
-  }, [form?.status, form?.takeItemListId]);
-
-  useEffect(() => {
-    if (submittedId) return;
-    const hasTimed =
-      Boolean(form?.takeItemListId) &&
-      takeItems.some((item) => item.status === 'reserved' && item.takenUntil !== null);
-    const hasSchedule =
-      Boolean(form?.submissionOpenAt || form?.submissionCloseAt) ||
-      questions.some(
-        (q) =>
-          q.type === 'page_break' &&
-          q.pageBreakSettings?.mode === 'stage' &&
-          Boolean(q.pageBreakSettings.openAt || q.pageBreakSettings.closeAt),
-      );
-    if (!hasTimed && !hasSchedule) return;
-    const timer = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [
-    form?.takeItemListId,
-    form?.submissionOpenAt,
-    form?.submissionCloseAt,
-    questions,
-    submittedId,
-    takeItems,
-  ]);
-
   const profileUid = profile?.uid ?? null;
 
   useEffect(() => {
@@ -465,6 +409,71 @@ export function FormFillPage() {
         allowEditAnswers: Boolean(form?.allowEditAnswers),
       })
     : null;
+
+  const activeStageTakeItemListId =
+    isStagedForm && activeStage
+      ? activeStage.takeItemListId ?? null
+      : form?.takeItemListId ?? null;
+  const activeStageTakeItemListTitle =
+    isStagedForm && activeStage
+      ? activeStage.takeItemListTitle ?? null
+      : form?.takeItemListTitle ?? null;
+
+  useEffect(() => {
+    const listId = form?.status === 'Published' ? activeStageTakeItemListId : null;
+    if (!listId) {
+      setTakeItemList(null);
+      setTakeItems([]);
+      return;
+    }
+
+    const unsubList = subscribeTakeItemList(
+      listId,
+      setTakeItemList,
+      undefined,
+      undefined,
+      true,
+    );
+    const unsubItems = subscribeTakeItems(
+      listId,
+      setTakeItems,
+      undefined,
+      undefined,
+      true,
+    );
+
+    return () => {
+      unsubList();
+      unsubItems();
+    };
+  }, [activeStageTakeItemListId, form?.status]);
+
+  useEffect(() => {
+    if (submittedId) return;
+    const hasTimed =
+      Boolean(activeStageTakeItemListId) &&
+      takeItems.some((item) => item.status === 'reserved' && item.takenUntil !== null);
+    const hasSchedule =
+      Boolean(form?.submissionOpenAt || form?.submissionCloseAt) ||
+      questions.some(
+        (q) =>
+          q.type === 'page_break' &&
+          q.pageBreakSettings?.mode === 'stage' &&
+          Boolean(q.pageBreakSettings.openAt || q.pageBreakSettings.closeAt),
+      );
+    if (!hasTimed && !hasSchedule) return;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    activeStageTakeItemListId,
+    form?.submissionOpenAt,
+    form?.submissionCloseAt,
+    questions,
+    submittedId,
+    takeItems,
+  ]);
 
   const hydrateFromSubmissionAnswers = (
     sub: SubmissionRecord,
@@ -1511,6 +1520,7 @@ export function FormFillPage() {
           description: st.description,
           mode: idx === 0 ? 'pagination' : 'stage',
           gateCondition: st.gateCondition,
+          bannerUrl: idx > 0 ? st.bannerUrl : undefined,
           locked: access.isLocked,
           completed: statusTone === 'success',
           statusTone,
@@ -1555,11 +1565,11 @@ export function FormFillPage() {
 
     if (isStagedForm && stageAccess) {
       if (stageAccess.isLocked) {
-        setSubmitError(stageAccess.message || 'Tahap ini belum dapat diisi saat ini.');
+        setSubmitError(stageAccess.message || 'Halaman ini belum dapat diisi saat ini.');
         return;
       }
       if (stageAccess.isReadOnly) {
-        setSubmitError(stageAccess.message || 'Tahap ini sudah dikirim.');
+        setSubmitError(stageAccess.message || 'Halaman ini sudah dikirim.');
         return;
       }
     }
@@ -1636,7 +1646,7 @@ export function FormFillPage() {
       );
       openAuthPrompt(
         isStagedForm
-          ? 'Masuk atau daftar agar progres pengisian bertahap tersimpan di akun Anda.'
+          ? 'Masuk atau daftar agar progres pengisian Anda tersimpan di akun Anda.'
           : 'Daftar atau masuk untuk mengirim formulir. Nama tampilan Anda akan dicatat sebagai pengirim.',
         (freshProfile) => {
           if (!needsSocialSelection) {
@@ -1775,7 +1785,7 @@ export function FormFillPage() {
         ) : (Boolean(profileUid) && isStagedForm && !stageProgressLoaded && !submittedId) ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3">
             <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
-            <p className="text-sm text-slate-600">Memuat progres tahap Anda...</p>
+            <p className="text-sm text-slate-600">Memuat progres halaman Anda...</p>
           </div>
         ) : (form.isArchived || (form.status === 'Closed' && !revisionTarget)) &&
           !submittedId ? (
@@ -1872,10 +1882,10 @@ export function FormFillPage() {
             </div>
             <div className="space-y-1.5">
               <h1 className="text-lg font-semibold text-slate-900">
-                Pengajuan Tahap 1 Ditolak
+                Pengajuan Halaman 1 Ditolak
               </h1>
               <p className="text-sm text-slate-600">
-                Pengajuan Anda pada <strong>{form.title}</strong> ditandai ditolak pada tahap awal sehingga tahap berikutnya tidak dibuka.
+                Pengajuan Anda pada <strong>{form.title}</strong> ditandai ditolak pada halaman awal sehingga halaman berikutnya tidak dibuka.
               </p>
               {rejectedStage1Submission.approvalNote?.trim() && (
                 <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 max-w-md mx-auto">
@@ -1895,7 +1905,7 @@ export function FormFillPage() {
                   }}
                   className="px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg cursor-pointer"
                 >
-                  Ajukan Ulang Tahap 1
+                  Ajukan Ulang Halaman 1
                 </button>
               )}
               <Link
@@ -2011,7 +2021,7 @@ export function FormFillPage() {
               </p>
               {isStagedForm && stageProgressSummary && (
                 <p className="mt-2 text-xs text-slate-500 font-mono tabular-nums">
-                  Progres tahap: {stageProgressSummary.submittedCount}/{stageProgressSummary.totalStages} tahap dikirim
+                  Progres halaman: {stageProgressSummary.submittedCount}/{stageProgressSummary.totalStages} halaman dikirim
                 </p>
               )}
               {form.submissionTargetEnabled &&
@@ -2077,7 +2087,7 @@ export function FormFillPage() {
                   }}
                   className="px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
                 >
-                  Lihat Ringkasan Tahap
+                  Lihat Ringkasan Halaman
                 </button>
               ) : (
                 !submittedWasRevision &&
@@ -2399,23 +2409,32 @@ export function FormFillPage() {
             )}
 
             {isStagedForm && stageAccess?.canRevise && activeStageState && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
-                <Pencil className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
-                <div className="text-sm text-amber-900 space-y-0.5">
-                  <p className="font-semibold">
-                    {formatApprovalActionLabel(
-                      activeStageState.approvalStatus,
-                      activeStageState.approvalByRole,
-                      activeStageState.approvalByName,
-                    )}
+              stageAccess.reason === 'editable' ? (
+                <div className="bg-sky-50 border border-sky-200 rounded-xl p-4 flex items-start gap-3">
+                  <Pencil className="w-4 h-4 text-sky-700 mt-0.5 shrink-0" />
+                  <p className="text-sm font-medium text-sky-900">
+                    {stageAccess.message}
                   </p>
-                  {activeStageState.approvalNote?.trim() && (
-                    <p className="text-xs text-amber-800">
-                      Catatan: {activeStageState.approvalNote.trim()}
-                    </p>
-                  )}
                 </div>
-              </div>
+              ) : (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
+                  <Pencil className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
+                  <div className="text-sm text-amber-900 space-y-0.5">
+                    <p className="font-semibold">
+                      {formatApprovalActionLabel(
+                        activeStageState.approvalStatus,
+                        activeStageState.approvalByRole,
+                        activeStageState.approvalByName,
+                      )}
+                    </p>
+                    {activeStageState.approvalNote?.trim() && (
+                      <p className="text-xs text-amber-800">
+                        Catatan: {activeStageState.approvalNote.trim()}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )
             )}
 
             {isStagedForm && stageAccess?.isReadOnly && !stageAccess.isLocked && (
@@ -3548,7 +3567,7 @@ export function FormFillPage() {
                     </div>
                     <div className="space-y-1">
                       <h2 className="text-base font-semibold text-slate-900">
-                        {activeStage?.title || 'Tahap Terkunci'}
+                        {activeStage?.title || 'Halaman Terkunci'}
                       </h2>
                       <p className="text-sm text-slate-600">{stageAccess.message}</p>
                     </div>
@@ -3562,7 +3581,7 @@ export function FormFillPage() {
                         }}
                         className="inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg cursor-pointer"
                       >
-                        Buka {stages[recommendedIdx]?.title ?? `Tahap ${recommendedIdx + 1}`}
+                        Buka {stages[recommendedIdx]?.title ?? `Halaman ${recommendedIdx + 1}`}
                       </button>
                     )}
                   </div>
@@ -3620,9 +3639,8 @@ export function FormFillPage() {
             })()}
 
             {/* Take Item Card (Standalone, Live) */}
-            {form.takeItemListId &&
+            {activeStageTakeItemListId &&
               isLastFormPage &&
-              (!isStagedForm || safeStageIndex === 0) &&
               !(isStagedForm && stageAccess?.isLocked) && (
               <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
@@ -3631,7 +3649,7 @@ export function FormFillPage() {
                     <span>Item</span>
                   </div>
                   <p className="text-sm font-semibold text-slate-900">
-                    {takeItemList?.title || form.takeItemListTitle || 'Item'}
+                    {takeItemList?.title || activeStageTakeItemListTitle || 'Item'}
                   </p>
                   <p className="text-xs text-slate-500 font-mono tabular-nums">
                     {availableTakeCount}/{takeItems.length} tersedia
@@ -3640,7 +3658,11 @@ export function FormFillPage() {
                 </div>
 
                 <Link
-                  to={`/take/${form.takeItemListId}?returnTo=${encodeURIComponent(`/f/${form.id}`)}`}
+                  to={`/take/${activeStageTakeItemListId}?returnTo=${encodeURIComponent(
+                    isStagedForm && activeStage
+                      ? `/f/${form.id}?stage=${encodeURIComponent(activeStage.stageId)}`
+                      : `/f/${form.id}`,
+                  )}`}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-lg transition-colors shrink-0 self-start sm:self-auto whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -3699,7 +3721,7 @@ export function FormFillPage() {
                       }}
                       className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      Lanjut ke {stages[nextIdx]?.title ?? `Tahap ${nextIdx + 1}`}
+                      Lanjut ke {stages[nextIdx]?.title ?? `Halaman ${nextIdx + 1}`}
                     </button>
                   );
                 })() : (
@@ -3713,8 +3735,10 @@ export function FormFillPage() {
                       ? 'Mengirim...'
                       : isStagedForm
                         ? stageAccess?.canRevise
-                          ? `Kirim Ulang Revisi ${activeStage?.title ?? ''}`.trim()
-                          : activeStage?.nextButtonLabel || `Kirim ${activeStage?.title ?? 'Tahap'}`
+                          ? stageAccess.reason === 'editable'
+                            ? `Simpan Perubahan ${activeStage?.title ?? ''}`.trim()
+                            : `Kirim Ulang Revisi ${activeStage?.title ?? ''}`.trim()
+                          : activeStage?.nextButtonLabel || `Kirim ${activeStage?.title ?? 'Halaman'}`
                         : revisionTarget
                           ? 'Kirim Ulang Revisi'
                           : 'Kirim Formulir'}

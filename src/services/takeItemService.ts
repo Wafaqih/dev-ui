@@ -207,6 +207,7 @@ export async function addTakeItems(
   listId: string,
   labels: string[],
   startOrder: number,
+  options?: { isImport?: boolean },
 ): Promise<void> {
   const cleanLabels = labels
     .map((label) => label.trim().slice(0, TAKE_ITEM_LABEL_MAX_LENGTH))
@@ -218,7 +219,11 @@ export async function addTakeItems(
     `/api/take-items/${encodeURIComponent(listId)}/items`,
     {
       method: 'POST',
-      body: { labels: cleanLabels, startOrder },
+      body: {
+        labels: cleanLabels,
+        startOrder,
+        ...(options?.isImport ? { isImport: true } : {}),
+      },
     },
   );
 

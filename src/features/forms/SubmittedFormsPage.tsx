@@ -248,7 +248,7 @@ export function SubmittedFormsPage() {
                           </p>
                           {stageMeta.hasStages && (
                             <p className="text-xs text-slate-600 mt-1 tabular-nums">
-                              {stageMeta.stageList.length} tahap dikirim
+                              {stageMeta.stageList.length} halaman dikirim
                               {stageMeta.approvedStages > 0
                                 ? ` · ${stageMeta.approvedStages} disetujui`
                                 : ''}
@@ -285,7 +285,7 @@ export function SubmittedFormsPage() {
                             to={`/f/${item.formId}`}
                             className="inline-flex items-center gap-1.5 min-h-10 px-4 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full transition-colors"
                           >
-                            <span>Buka Tahap</span>
+                            <span>Buka Halaman</span>
                           </Link>
                         ) : null}
                         <Link
@@ -340,7 +340,7 @@ export function SubmittedFormsPage() {
                             </p>
                             {stageMeta.hasStages && (
                               <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                                {stageMeta.stageList.length} tahap dikirim
+                                {stageMeta.stageList.length} halaman dikirim
                                 {stageMeta.approvedStages > 0
                                   ? ` · ${stageMeta.approvedStages} disetujui`
                                   : ''}
@@ -384,7 +384,7 @@ export function SubmittedFormsPage() {
                                   to={`/f/${item.formId}`}
                                   className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full transition-colors"
                                 >
-                                  <span>Buka Tahap</span>
+                                  <span>Buka Halaman</span>
                                 </Link>
                               ) : null}
                               <Link

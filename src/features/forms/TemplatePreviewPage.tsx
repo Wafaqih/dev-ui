@@ -31,7 +31,6 @@ import { getSystemFormPresetByKey } from '@/src/config/formPresets';
 import { getNextUpgradeTier, type PaidPlanTier } from '@/src/config/plans';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
-import { checkAndIncrementFormQuotaOnServer } from '@/src/services/billingService';
 import {
   createFormFromSystemPreset,
   createFormFromTemplate,
@@ -170,15 +169,6 @@ export function TemplatePreviewPage({ mode }: TemplatePreviewPageProps) {
       }
 
       if (!customTemplate) return;
-      const check = await checkAndIncrementFormQuotaOnServer();
-      if (!check.allowed) {
-        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
-        setUpgradeReason(
-          check.message || 'Kuota pembuatan formulir Anda telah tercapai.',
-        );
-        setUpgradeModalOpen(true);
-        return;
-      }
 
       const activeEntitlement =
         profile?.uid === creator.uid
@@ -952,12 +942,14 @@ export function TemplatePreviewPage({ mode }: TemplatePreviewPageProps) {
             );
             const pageMetas: PageStepMeta[] = pages.map((p, idx) => ({
               pageIndex: idx,
-              title:
-                p.breakItem?.title?.trim() ||
-                (hasStageBreak ? `Tahap ${idx + 1}` : `Halaman ${idx + 1}`),
+              title: p.breakItem?.title?.trim() || `Halaman ${idx + 1}`,
               description: p.breakItem?.description ?? '',
               mode: p.breakItem?.pageBreakSettings?.mode ?? 'pagination',
               gateCondition: p.breakItem?.pageBreakSettings?.gateCondition,
+              bannerUrl:
+                p.breakItem?.pageBreakSettings?.mode === 'stage'
+                  ? p.breakItem.pageBreakSettings.bannerUrl
+                  : undefined,
             }));
 
             const { leadingItems, sections } = groupItemsBySection(
@@ -1010,26 +1002,43 @@ export function TemplatePreviewPage({ mode }: TemplatePreviewPageProps) {
           })()
         )}
 
-        {templateSettings.takeItemListId && (() => {
-          const totalPages = groupItemsByPage(templateQuestions, 'tpl').length;
-          const safeIdx = Math.min(currentPageIndex, Math.max(0, totalPages - 1));
-          return safeIdx === totalPages - 1;
-        })() && (
-          <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-brand-600">
-                <Layers className="w-3.5 h-3.5" />
-                <span>Item</span>
+        {(() => {
+          const previewPages = groupItemsByPage(templateQuestions, 'tpl');
+          const safeIdx = Math.min(currentPageIndex, Math.max(0, previewPages.length - 1));
+          const isEndOfCurrentStage =
+            safeIdx === previewPages.length - 1 ||
+            previewPages[safeIdx + 1]?.breakItem?.pageBreakSettings?.mode === 'stage';
+          if (!isEndOfCurrentStage) return null;
+
+          let stageTakeItemId: string | null = templateSettings.takeItemListId ?? null;
+          let stageTakeItemTitle: string | null = templateSettings.takeItemListTitle ?? null;
+          for (let i = safeIdx; i >= 1; i -= 1) {
+            const pb = previewPages[i]?.breakItem?.pageBreakSettings;
+            if (pb?.mode === 'stage') {
+              stageTakeItemId = pb.takeItemListId ?? null;
+              stageTakeItemTitle = pb.takeItemListTitle ?? null;
+              break;
+            }
+          }
+          if (!stageTakeItemId) return null;
+
+          return (
+            <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-brand-600">
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Item</span>
+                </div>
+                <p className="text-sm font-semibold text-slate-900">
+                  {stageTakeItemTitle || 'Daftar Item'}
+                </p>
               </div>
-              <p className="text-sm font-semibold text-slate-900">
-                {templateSettings.takeItemListTitle || 'Daftar Item'}
-              </p>
+              <span className="px-3 py-1.5 text-xs font-medium text-slate-400 bg-slate-50 border border-slate-200 rounded-lg shrink-0 self-start sm:self-auto">
+                Buka Item (Preview)
+              </span>
             </div>
-            <span className="px-3 py-1.5 text-xs font-medium text-slate-400 bg-slate-50 border border-slate-200 rounded-lg shrink-0 self-start sm:self-auto">
-              Buka Item (Preview)
-            </span>
-          </div>
-        )}
+          );
+        })()}
       </div>
 
       {(() => {

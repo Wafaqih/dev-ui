@@ -463,7 +463,7 @@ export async function createFormBatch(
   sourceForm: FormSummary,
   ownerId: string,
   ownerName: string,
-  maxBatchesPerGroup: number = MAX_BATCHES_PER_GROUP,
+  _maxBatchesPerGroup: number = MAX_BATCHES_PER_GROUP,
 ): Promise<string> {
   const res = await apiFetch<{ id: string }>(
     `/api/forms/${encodeURIComponent(sourceForm.id)}/batches`,
@@ -471,7 +471,6 @@ export async function createFormBatch(
       method: 'POST',
       body: {
         ownerName: (ownerName.trim() || 'Pengguna').slice(0, 80),
-        maxBatchesPerGroup,
       },
     },
   );

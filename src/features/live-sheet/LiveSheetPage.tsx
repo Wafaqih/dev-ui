@@ -1060,7 +1060,7 @@ export function LiveSheetPage() {
           {isStagedForm && (
             <div
               role="tablist"
-              aria-label="Tahap Pengiriman Formulir"
+              aria-label="Halaman Pengiriman Formulir"
               className="flex items-center gap-1.5 overflow-x-auto pb-1 max-md:[scrollbar-width:none] max-md:[-ms-overflow-style:none] max-md:[&::-webkit-scrollbar]:hidden"
             >
               <button
@@ -1098,7 +1098,7 @@ export function LiveSheetPage() {
                     }`}
                   >
                     <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                      T{idx + 1}
+                      H{idx + 1}
                     </span>
                     <span>{st.title}</span>
                     <span className="text-[11px] font-mono tabular-nums opacity-75">
@@ -1200,7 +1200,7 @@ export function LiveSheetPage() {
                               {activeStage
                                 ? stageState?.submittedAt
                                   ? formatIndonesianDateTime(stageState.submittedAt)
-                                  : 'Belum mengisi tahap ini'
+                                  : 'Belum mengisi halaman ini'
                                 : formatIndonesianDateTime(sub.submittedAt)}
                             </p>
                           </div>
@@ -1216,7 +1216,7 @@ export function LiveSheetPage() {
                         {isOverviewMode && progress ? (
                           <div className="space-y-1.5">
                             <p className="text-xs text-slate-600 tabular-nums">
-                              Progres: {progress.submittedCount}/{progress.totalStages} tahap
+                              Progres: {progress.submittedCount}/{progress.totalStages} halaman
                             </p>
                             <div className="flex flex-wrap gap-1.5">
                               {stages.map((st, idx) => {
@@ -1227,7 +1227,7 @@ export function LiveSheetPage() {
                                       key={st.stageId}
                                       className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium rounded-md border bg-slate-50 text-slate-500 border-slate-200"
                                     >
-                                      T{idx + 1}: Belum
+                                      H{idx + 1}: Belum
                                     </span>
                                   );
                                 }
@@ -1242,7 +1242,7 @@ export function LiveSheetPage() {
                                         : 'bg-brand-50 text-brand-700 border-brand-200'
                                     }`}
                                   >
-                                    T{idx + 1}:{' '}
+                                    H{idx + 1}:{' '}
                                     {st.approvementEnabled || stNorm !== 'pending'
                                       ? stMeta.shortLabel
                                       : 'Terkirim'}
@@ -1368,7 +1368,7 @@ export function LiveSheetPage() {
                           >
                             <span>
                               {activeStage
-                                ? 'Waktu Kirim Tahap'
+                                ? 'Waktu Kirim Halaman'
                                 : isStagedForm
                                   ? 'Mulai Mengisi'
                                   : 'Waktu Pengiriman'}
@@ -1390,7 +1390,7 @@ export function LiveSheetPage() {
                                 className="py-3 px-4 whitespace-nowrap max-w-[180px] truncate"
                                 title={st.title}
                               >
-                                T{idx + 1}: {st.title}
+                                H{idx + 1}: {st.title}
                               </th>
                             ))}
                           </>
@@ -1454,7 +1454,7 @@ export function LiveSheetPage() {
                             {isOverviewMode && progress ? (
                               <>
                                 <td className="py-3 px-4 text-xs font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                                  {progress.submittedCount}/{progress.totalStages} tahap
+                                  {progress.submittedCount}/{progress.totalStages} halaman
                                 </td>
                                 {stages.map((st) => {
                                   const stState = sub.stageStates?.[st.stageId];

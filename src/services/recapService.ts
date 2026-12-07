@@ -376,12 +376,12 @@ export function buildMultiFormSummary(
       if (sp && sp.totalStages > 1) {
         const tierKey = `__stage_${sp.submittedCount}_${sp.totalStages}__`;
         const label = sp.isFullySubmitted
-          ? `Selesai Semua (${sp.submittedCount}/${sp.totalStages} tahap)`
-          : `${sp.submittedCount}/${sp.totalStages} tahap dikirim`;
+          ? `Selesai Semua (${sp.submittedCount}/${sp.totalStages} halaman)`
+          : `${sp.submittedCount}/${sp.totalStages} halaman dikirim`;
         const ratioRank = (sp.submittedCount / sp.totalStages) * 10000 + sp.totalStages;
         addEntry(label, false, tierKey, sp, ratioRank);
       } else {
-        addEntry('Non-Bertahap (1 Tahap)', true, '__stage_non_staged__', undefined, -1);
+        addEntry('Formulir Standar (1 Halaman)', true, '__stage_non_staged__', undefined, -1);
       }
       totalMatches += 1;
       continue;
@@ -486,31 +486,31 @@ export function buildMultiFormSummary(
     if (groupBy === '__stageProgress__') {
       const fullyApprovedCount = stagedItems.filter((s) => s.isFullyApproved).length;
       if (fullyApprovedCount === stagedItems.length) {
-        return 'Semua tahap disetujui';
+        return 'Semua halaman disetujui';
       }
       if (fullyApprovedCount > 0) {
         return `${fullyApprovedCount}/${stagedItems.length} disetujui penuh`;
       }
       const totalApproved = stagedItems.reduce((acc, s) => acc + s.approvedCount, 0);
       if (totalApproved > 0) {
-        return `${totalApproved} tahap disetujui`;
+        return `${totalApproved} halaman disetujui`;
       }
       return undefined;
     }
     if (stagedItems.length === 1) {
       const sp = stagedItems[0];
       if (sp.isFullySubmitted && sp.isFullyApproved) {
-        return `Selesai ${sp.submittedCount}/${sp.totalStages} tahap`;
+        return `Selesai ${sp.submittedCount}/${sp.totalStages} halaman`;
       }
       if (sp.approvedCount > 0 && sp.approvedCount !== sp.submittedCount) {
-        return `${sp.submittedCount}/${sp.totalStages} tahap dikirim · ${sp.approvedCount} disetujui`;
+        return `${sp.submittedCount}/${sp.totalStages} halaman dikirim · ${sp.approvedCount} disetujui`;
       }
-      return `${sp.submittedCount}/${sp.totalStages} tahap dikirim`;
+      return `${sp.submittedCount}/${sp.totalStages} halaman dikirim`;
     }
     const fullyCount = stagedItems.filter((s) => s.isFullySubmitted).length;
     const sumSubmitted = stagedItems.reduce((acc, s) => acc + s.submittedCount, 0);
     const sumTotal = stagedItems.reduce((acc, s) => acc + s.totalStages, 0);
-    return `${sumSubmitted}/${sumTotal} tahap · ${fullyCount}/${stagedItems.length} selesai penuh`;
+    return `${sumSubmitted}/${sumTotal} halaman · ${fullyCount}/${stagedItems.length} selesai penuh`;
   };
 
   const rows: RecapSummaryRow[] = Array.from(buckets.entries())

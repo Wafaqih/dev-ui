@@ -125,7 +125,7 @@ export function SubmissionInspectorModal({
         map.set(state.stageId, {
           stageId: state.stageId,
           stageIndex: state.stageIndex,
-          title: state.stageTitle || `Tahap ${state.stageIndex + 1}`,
+          title: state.stageTitle || `Halaman ${state.stageIndex + 1}`,
           approvementEnabled: Boolean(state.approvementEnabled),
           state,
           questions: [...(state.questionSnapshots ?? [])]
@@ -394,7 +394,7 @@ export function SubmissionInspectorModal({
                     <span aria-hidden="true">·</span>
                     <span className="font-sans">
                       {stageSections.filter((s) => s.state?.status === 'submitted').length}/
-                      {stageSections.length} tahap
+                      {stageSections.length} halaman
                     </span>
                   </>
                 )}
@@ -509,11 +509,11 @@ export function SubmissionInspectorModal({
 
                     {!stState ? (
                       <p className="text-xs text-slate-400">
-                        Peserta belum mengisi tahap ini.
+                        Peserta belum mengisi halaman ini.
                       </p>
                     ) : section.questions.length === 0 ? (
                       <p className="text-xs text-slate-400">
-                        Tidak ada pertanyaan pada tahap ini.
+                        Tidak ada pertanyaan pada halaman ini.
                       </p>
                     ) : (
                       <div className="space-y-3.5">

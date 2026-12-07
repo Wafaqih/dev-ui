@@ -1126,6 +1126,7 @@ export function createAppRoutes(): Router {
         req.user!.uid,
         String(req.body?.ownerName ?? req.user!.name ?? 'Pengguna'),
         limit,
+        req.user!.email ?? '',
       );
       broadcastTopics(
         `forms:mine:${req.user!.uid}`,
@@ -1216,6 +1217,7 @@ export function createAppRoutes(): Router {
           req.user!.uid,
           responseLimit,
           perUserResponseLimit,
+          req.user!.email ?? '',
         );
         broadcastTopics(`form:${formId}`, `forms:mine:${req.user!.uid}`);
         res.json({ ok: true });
@@ -1707,7 +1709,7 @@ export function createAppRoutes(): Router {
           sourceFormId,
           req.user!.uid,
           String(req.body?.ownerName ?? req.user!.name ?? 'Pengguna'),
-          Number(req.body?.maxBatchesPerGroup) || undefined,
+          req.user!.email ?? '',
         );
         broadcastTopics(
           `batch-group:${result.groupId}`,
@@ -1878,6 +1880,7 @@ export function createAppRoutes(): Router {
           req.user!.uid,
           String(req.body?.ownerName ?? req.user!.name ?? 'Pengguna'),
           limit,
+          req.user!.email ?? '',
         );
         broadcastTopics(
           `forms:mine:${req.user!.uid}`,
@@ -1974,6 +1977,7 @@ export function createAppRoutes(): Router {
           req.body?.type,
           Number(req.body?.order) || 0,
           Number(req.body?.uploadMaxSizeMB) || 5,
+          req.user!.email ?? '',
         );
         broadcastTopics(`form:${formId}:questions`);
         res.json({ id });
@@ -2012,6 +2016,7 @@ export function createAppRoutes(): Router {
           req.user!.uid,
           String(req.params.questionId || ''),
           req.body ?? {},
+          req.user!.email ?? '',
         );
         broadcastTopics(`form:${formId}:questions`);
         res.json({ ok: true });
@@ -2032,6 +2037,7 @@ export function createAppRoutes(): Router {
           req.user!.uid,
           req.body?.source ?? {},
           Number(req.body?.newOrder) || 0,
+          req.user!.email ?? '',
         );
         broadcastTopics(`form:${formId}:questions`);
         res.json({ id });
@@ -2199,7 +2205,7 @@ export function createAppRoutes(): Router {
         );
         res.json(progress);
       } catch (error) {
-        handleRouteError(res, error, 'Gagal memeriksa progres pengisian bertahap.');
+        handleRouteError(res, error, 'Gagal memeriksa progres pengisian halaman.');
       }
     },
   );
@@ -2488,6 +2494,7 @@ export function createAppRoutes(): Router {
         typeof req.body?.initialTitle === 'string'
           ? req.body.initialTitle
           : undefined,
+        req.user!.email ?? '',
       );
       broadcastTopics(`take-items:mine:${req.user!.uid}`);
       res.json({ id });
@@ -2566,6 +2573,8 @@ export function createAppRoutes(): Router {
           req.user!.uid,
           labels,
           Number(req.body?.startOrder) || 0,
+          req.user!.email ?? '',
+          Boolean(req.body?.isImport),
         );
         broadcastTopics(`take-item:${listId}:items`);
         res.json({ ok: true });
@@ -2762,6 +2771,7 @@ export function createAppRoutes(): Router {
         const shareToken = await enableLiveSheetShareDb({
           formId,
           ownerId: req.user!.uid,
+          ownerEmail: req.user!.email ?? '',
           formTitle: String(req.body?.formTitle ?? 'Formulir Tanpa Judul'),
           target,
         });
@@ -2832,6 +2842,7 @@ export function createAppRoutes(): Router {
         const shareToken = await regenerateLiveSheetShareDb({
           formId,
           ownerId: req.user!.uid,
+          ownerEmail: req.user!.email ?? '',
           formTitle: String(req.body?.formTitle ?? 'Formulir Tanpa Judul'),
           target,
         });
@@ -3053,6 +3064,7 @@ export function createAppRoutes(): Router {
     try {
       const id = await createRecapDb({
         ownerId: req.user!.uid,
+        ownerEmail: req.user!.email ?? '',
         ownerName:
           typeof req.body?.ownerName === 'string'
             ? req.body.ownerName

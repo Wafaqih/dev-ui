@@ -51,7 +51,6 @@ import {
   TemplateListModal,
   type TemplateModalSection,
 } from '@/src/features/forms/TemplateListModal';
-import { checkAndIncrementFormQuotaOnServer } from '@/src/services/billingService';
 import { subscribeUserForms } from '@/src/services/dashboardService';
 import {
   closeForm,
@@ -75,7 +74,7 @@ import {
 import type { FormSummary, FormTemplateSummary } from '@/src/types/form';
 import type { RecapRecord } from '@/src/types/recap';
 import type { UserProfile } from '@/src/types/user';
-import { apiFetch } from '@/src/utils/apiClient';
+import { ApiError, apiFetch } from '@/src/utils/apiClient';
 import { formatIndonesianDate } from '@/src/utils/date';
 import { buildShareUrl } from '@/src/utils/shareUrl';
 
@@ -455,16 +454,6 @@ export function MyFormsPage() {
     setActionError(null);
     setCreating(true);
     try {
-      const check = await checkAndIncrementFormQuotaOnServer(forms.length);
-      if (!check.allowed) {
-        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
-        setUpgradeReason(
-          check.message || 'Kuota pembuatan formulir Anda telah tercapai.',
-        );
-        setUpgradeModalOpen(true);
-        return;
-      }
-
       const activeEntitlement =
         profile?.uid === creator.uid
           ? entitlement
@@ -477,6 +466,17 @@ export function MyFormsPage() {
       void refreshEntitlement();
       navigate(`/forms/${formId}/edit`);
     } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
+        setUpgradeReason(
+          error.message || 'Kuota pembuatan formulir Anda telah tercapai.',
+        );
+        setUpgradeModalOpen(true);
+        return;
+      }
       setActionError(
         error instanceof Error ? error.message : 'Gagal membuat formulir baru.',
       );
@@ -652,25 +652,25 @@ export function MyFormsPage() {
 
     setBusyFormId(form.id);
     try {
-      const check = await checkAndIncrementFormQuotaOnServer(forms.length);
-      if (!check.allowed) {
-        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
-        setUpgradeReason(
-          check.message || 'Kuota formulir Anda telah tercapai untuk membuat sheet baru.',
-        );
-        setUpgradeModalOpen(true);
-        return;
-      }
-
       const newFormId = await createFormBatch(
         form,
         profile.uid,
         profile.name,
-        maxBatches,
       );
       void refreshEntitlement();
       navigate(`/forms/${newFormId}/edit`);
     } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
+        setUpgradeReason(
+          error.message || 'Kuota formulir atau batas sheet pada paket Anda telah tercapai.',
+        );
+        setUpgradeModalOpen(true);
+        return;
+      }
       setActionError(
         error instanceof Error ? error.message : 'Gagal membuat sheet formulir.',
       );
@@ -774,6 +774,17 @@ export function MyFormsPage() {
       });
       navigate(`/recap?recapId=${encodeURIComponent(recapId)}`);
     } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
+        setUpgradeReason(
+          error.message || 'Kapasitas rekap pada paket Anda telah tercapai.',
+        );
+        setUpgradeModalOpen(true);
+        return;
+      }
       setActionError(
         error instanceof Error ? error.message : 'Gagal membuat quick rekap.',
       );
@@ -1253,12 +1264,23 @@ export function MyFormsPage() {
             <FileText className="w-6 h-6" />
           </div>
           <div className="min-w-0">
-            <span className="block text-[11px] md:text-xs font-medium text-slate-500 truncate">
+            <span className="block text-xs font-medium text-slate-500 truncate">
               Total Formulir
             </span>
             <div className="text-base md:text-2xl font-bold tracking-tight text-slate-900 md:mt-0.5 font-mono tabular-nums">
               {totalFormsCount}
             </div>
+            {entitlement.limits.maxFormsTotal !== null && (
+              <span
+                className={`block text-xs tabular-nums truncate mt-0.5 ${
+                  entitlement.formsCreatedTotal >= entitlement.limits.maxFormsTotal
+                    ? 'text-amber-700 font-semibold'
+                    : 'text-slate-500'
+                }`}
+              >
+                Kuota {entitlement.formsCreatedTotal}/{entitlement.limits.maxFormsTotal}
+              </span>
+            )}
           </div>
         </div>
 

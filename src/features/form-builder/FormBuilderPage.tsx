@@ -42,7 +42,6 @@ import {
 } from '@/src/features/form-builder/ComponentPickerModal';
 import { QuestionEditorCard } from '@/src/features/form-builder/QuestionEditorCard';
 import { FormBriefModal } from '@/src/features/forms/FormBriefModal';
-import { checkAndIncrementFormQuotaOnServer } from '@/src/services/billingService';
 import {
   addFormQuestion,
   closeForm,
@@ -83,6 +82,7 @@ import type {
 } from '@/src/types/form';
 import type { TeamConnection } from '@/src/types/user';
 import type { CompatTimestamp } from '@/src/types/timestamp';
+import { ApiError } from '@/src/utils/apiClient';
 import { APPROVEMENT_ROLE_LABELS } from '@/src/utils/approvement';
 import { formatIndonesianDateTime } from '@/src/utils/date';
 import { buildShareUrl } from '@/src/utils/shareUrl';
@@ -313,7 +313,8 @@ export function FormBuilderPage() {
     FORM_RESPONSE_LIMIT_MAX,
     entitlement.limits.maxResponsesPerForm,
   );
-  const allowUnlimitedResponses = entitlement.effectiveTier !== 'starter';
+  const allowUnlimitedResponses =
+    entitlement.limits.maxResponsesPerForm >= FORM_RESPONSE_LIMIT_MAX;
 
   const scheduleMetaSave = useCallback(
     () => {
@@ -604,13 +605,38 @@ export function FormBuilderPage() {
     }
   };
 
+  const handleCreateStageTakeItem = async (
+    stageTitle: string,
+  ): Promise<{ listId: string; listTitle: string } | null> => {
+    if (!profile || isClosed) return null;
+    const maxLists = entitlement.limits.maxTakeItemLists;
+    if (maxLists !== null && takeItemLists.length >= maxLists) {
+      const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
+      setUpgradeInitialTier(nextTier);
+      setUpgradeReason(
+        `Paket Anda mendukung maksimal ${maxLists} daftar item. Aktifkan ${PLAN_DEFINITIONS[nextTier].name} untuk menambah daftar item.`,
+      );
+      setUpgradeModalOpen(true);
+      return null;
+    }
+
+    const baseTitle = stageTitle.trim() || titleRef.current.trim() || 'Halaman';
+    const defaultTitle = `${baseTitle.slice(0, 170)} - Item`;
+    const newListId = await createTakeItemList(
+      profile.uid,
+      profile.name,
+      defaultTitle,
+    );
+    return { listId: newListId, listTitle: defaultTitle };
+  };
+
   const handleLimitModeChange = async (enabled: boolean) => {
     if (!formId || isClosed) return;
     if (!enabled && !allowUnlimitedResponses) {
       setActiveSettingModal(null);
-      setUpgradeInitialTier('pic');
+      setUpgradeInitialTier('agency');
       setUpgradeReason(
-        'Paket Starter mendukung maksimal 100 respons per formulir. Aktifkan PIC Pass atau lebih tinggi untuk kuota lebih tinggi.',
+        `Paket ${PLAN_DEFINITIONS[entitlement.effectiveTier].name} mendukung maksimal ${maxAllowedResponses.toLocaleString('id-ID')} respons per formulir. Aktifkan Agensi Pass untuk mode tanpa batas.`,
       );
       setUpgradeModalOpen(true);
       return;
@@ -647,6 +673,16 @@ export function FormBuilderPage() {
       responseLimitEnabledRef.current = previousEnabled;
       setResponseLimitEnabled(previousEnabled);
       setSaveState('idle');
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        setActiveSettingModal(null);
+        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
+        setUpgradeReason(error.message);
+        setUpgradeModalOpen(true);
+        return;
+      }
       setActionError(
         error instanceof Error
           ? error.message
@@ -1083,26 +1119,26 @@ export function FormBuilderPage() {
 
     setActionBusy(true);
     try {
-      const check = await checkAndIncrementFormQuotaOnServer();
-      if (!check.allowed) {
-        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
-        setUpgradeReason(
-          check.message || 'Kuota formulir Anda telah tercapai untuk membuat sheet baru.',
-        );
-        setUpgradeModalOpen(true);
-        return;
-      }
-
       await flushPendingSaves();
       const newFormId = await createFormBatch(
         form,
         profile.uid,
         profile.name,
-        maxBatches,
       );
       void refreshEntitlement();
       navigate(`/forms/${newFormId}/edit`);
     } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        setUpgradeInitialTier(getNextUpgradeTier(entitlement.effectiveTier));
+        setUpgradeReason(
+          error.message || 'Kuota formulir atau batas sheet pada paket Anda telah tercapai.',
+        );
+        setUpgradeModalOpen(true);
+        return;
+      }
       setActionError(
         error instanceof Error ? error.message : 'Gagal membuat sheet baru.',
       );
@@ -2027,13 +2063,13 @@ export function FormBuilderPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500">
               <span>
                 <strong className="font-semibold text-slate-700">
-                  {stageCount > 0 ? 'Tahap 1 (Awal Formulir)' : 'Halaman 1 (Awal Formulir)'}
+                  Halaman 1 (Awal Formulir)
                 </strong>
                 {' · '}
-                <span>Komponen sebelum Page Break pertama</span>
+                <span>Komponen sebelum Halaman Baru pertama</span>
               </span>
               <span className="font-mono tabular-nums text-slate-500">
-                {totalPages} halaman{stageCount > 0 ? ` · ${stageCount + 1} tahap` : ''}
+                {totalPages} halaman{stageCount > 0 ? ` · ${stageCount + 1} halaman submit` : ''}
               </span>
             </div>
           );
@@ -2061,6 +2097,8 @@ export function FormBuilderPage() {
               maxUploadSizeMB={entitlement.limits.maxUploadSizeMB}
               hasVaultPassword={Boolean(form.hasSensitiveVaultPassword)}
               onOpenVaultSettings={() => setActiveSettingModal('vault')}
+              takeItemLists={takeItemLists}
+              onCreateTakeItemList={handleCreateStageTakeItem}
               canMoveUp={index > 0}
               canMoveDown={index < questions.length - 1}
               onChange={handleQuestionChange}

@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import {
   getNextUpgradeTier,
   PLAN_DEFINITIONS,
@@ -173,6 +173,81 @@ export async function syncFormsFloorAndGetSubscription(
 }
 
 type BillingTxClient = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export interface EffectiveEntitlementSummary {
+  effectiveTier: PlanTier;
+  limits: (typeof PLAN_DEFINITIONS)[PlanTier]['limits'];
+  isActivePass: boolean;
+  isExpired: boolean;
+  isPermanent: boolean;
+  planExpiresAt: Date | null;
+}
+
+export async function getEffectiveEntitlementForUserTx(
+  tx: BillingTxClient,
+  uid: string,
+  email: string,
+): Promise<EffectiveEntitlementSummary> {
+  const cleanEmail = email.trim().toLowerCase() || `${uid}@forbuz.local`;
+  const isPerm = isPermanentAgencyEmail(cleanEmail);
+
+  await tx
+    .insert(userSubscriptions)
+    .values({
+      uid,
+      email: cleanEmail,
+      planTier: isPerm ? 'agency' : 'starter',
+      isPermanentAgency: isPerm,
+      planExpiresAt: null,
+      formsCreatedTotal: 0,
+    })
+    .onConflictDoNothing({ target: userSubscriptions.uid });
+
+  const rows = await tx
+    .select()
+    .from(userSubscriptions)
+    .where(eq(userSubscriptions.uid, uid))
+    .limit(1);
+
+  const row = rows[0];
+  const permanentAgency = Boolean(row?.isPermanentAgency) || isPerm;
+  const resolved = resolveEffectiveTier(
+    normalizePlanTier(row?.planTier),
+    row?.planExpiresAt ? row.planExpiresAt.getTime() : null,
+    Date.now(),
+    permanentAgency,
+  );
+
+  return {
+    effectiveTier: resolved.effectiveTier,
+    limits: PLAN_DEFINITIONS[resolved.effectiveTier].limits,
+    isActivePass: resolved.isActivePass,
+    isExpired: resolved.isExpired,
+    isPermanent: resolved.isPermanent,
+    planExpiresAt: row?.planExpiresAt ?? null,
+  };
+}
+
+export async function getEffectiveEntitlementForUser(
+  uid: string,
+  email: string,
+): Promise<EffectiveEntitlementSummary> {
+  const sub = await getOrCreateSubscription(uid, email);
+  const resolved = resolveEffectiveTier(
+    sub.planTier,
+    sub.planExpiresAt ? sub.planExpiresAt.getTime() : null,
+    Date.now(),
+    sub.isPermanentAgency,
+  );
+  return {
+    effectiveTier: resolved.effectiveTier,
+    limits: PLAN_DEFINITIONS[resolved.effectiveTier].limits,
+    isActivePass: resolved.isActivePass,
+    isExpired: resolved.isExpired,
+    isPermanent: resolved.isPermanent,
+    planExpiresAt: sub.planExpiresAt,
+  };
+}
 
 export async function consumeFormQuotaTx(
   tx: BillingTxClient,
@@ -415,17 +490,84 @@ export async function getTransactionByTrxId(
   }
 }
 
+export async function findReusablePendingTransaction(
+  uid: string,
+  planTier: PaidPlanTier,
+  durationDays = 30,
+  expectedAmount?: number,
+): Promise<BillingTransactionRecord | null> {
+  try {
+    const conditions = [
+      eq(billingTransactions.uid, uid),
+      eq(billingTransactions.planTier, planTier),
+      eq(billingTransactions.durationDays, durationDays),
+      eq(billingTransactions.status, 'pending'),
+    ];
+    if (typeof expectedAmount === 'number' && Number.isFinite(expectedAmount)) {
+      conditions.push(eq(billingTransactions.amount, expectedAmount));
+    }
+
+    const rows = await db
+      .select()
+      .from(billingTransactions)
+      .where(and(...conditions))
+      .orderBy(desc(billingTransactions.createdAt))
+      .limit(5);
+
+    const minValidUntil = Date.now() + 5 * 60 * 1000;
+    for (const row of rows) {
+      if (
+        (row.qrString || row.payUrl) &&
+        row.expiresAt &&
+        row.expiresAt.getTime() > minValidUntil
+      ) {
+        return row;
+      }
+    }
+    return null;
+  } catch (error) {
+    logDbError('findReusablePendingTransaction', error);
+    return null;
+  }
+}
+
 export async function listUserTransactions(
   uid: string,
-  limit = 10,
+  limit = 20,
 ): Promise<BillingTransactionRecord[]> {
   try {
-    return await db
+    const rows = await db
       .select()
       .from(billingTransactions)
       .where(eq(billingTransactions.uid, uid))
       .orderBy(desc(billingTransactions.createdAt))
       .limit(limit);
+
+    const nowMs = Date.now();
+    const staleIds = rows
+      .filter(
+        (row) =>
+          row.status === 'pending' &&
+          row.expiresAt != null &&
+          row.expiresAt.getTime() <= nowMs,
+      )
+      .map((row) => row.id);
+
+    if (staleIds.length > 0) {
+      const now = new Date(nowMs);
+      await db
+        .update(billingTransactions)
+        .set({ status: 'expired', updatedAt: now })
+        .where(inArray(billingTransactions.id, staleIds))
+        .catch(() => {});
+      return rows.map((row) =>
+        staleIds.includes(row.id)
+          ? { ...row, status: 'expired', updatedAt: now }
+          : row,
+      );
+    }
+
+    return rows;
   } catch (error) {
     logDbError('listUserTransactions', error);
     throw new Error('Gagal memuat riwayat transaksi.', { cause: error });
@@ -472,13 +614,9 @@ export async function applyPaidTransactionIdempotent(
       }
 
       const now = new Date();
+      const nowMs = now.getTime();
+      const durationMs = Math.max(1, txRow.durationDays) * 24 * 60 * 60 * 1000;
       const currentExpiryMs = subRow?.planExpiresAt?.getTime() ?? 0;
-      const baseMs = Math.max(now.getTime(), currentExpiryMs);
-      const nextExpiresAt = subRow?.isPermanentAgency
-        ? null
-        : new Date(
-            baseMs + Math.max(1, txRow.durationDays) * 24 * 60 * 60 * 1000,
-          );
       const txTier: PaidPlanTier =
         txRow.planTier === 'agency'
           ? 'agency'
@@ -489,12 +627,36 @@ export async function applyPaidTransactionIdempotent(
       const hasUnexpiredPaidPass =
         currentTier !== 'starter' &&
         subRow?.planExpiresAt != null &&
-        subRow.planExpiresAt.getTime() > now.getTime();
-      const nextTier: PaidPlanTier = subRow?.isPermanentAgency
-        ? 'agency'
-        : hasUnexpiredPaidPass && PLAN_TIER_RANK[currentTier] > PLAN_TIER_RANK[txTier]
-          ? (currentTier as PaidPlanTier)
-          : txTier;
+        currentExpiryMs > nowMs;
+
+      let nextTier: PaidPlanTier;
+      let nextExpiresAt: Date | null;
+
+      if (subRow?.isPermanentAgency) {
+        nextTier = 'agency';
+        nextExpiresAt = null;
+      } else if (!hasUnexpiredPaidPass) {
+        nextTier = txTier;
+        nextExpiresAt = new Date(nowMs + durationMs);
+      } else if (txTier === currentTier) {
+        nextTier = currentTier;
+        nextExpiresAt = new Date(Math.max(nowMs, currentExpiryMs) + durationMs);
+      } else if (PLAN_TIER_RANK[txTier] > PLAN_TIER_RANK[currentTier]) {
+        const remainingMs = Math.max(0, currentExpiryMs - nowMs);
+        const currentPrice = Math.max(1, PLAN_DEFINITIONS[currentTier].promoPriceIdr);
+        const txPrice = Math.max(1, PLAN_DEFINITIONS[txTier].promoPriceIdr);
+        const ratio = Math.min(1, currentPrice / txPrice);
+        const convertedRemainingMs = Math.round(remainingMs * ratio);
+        nextTier = txTier;
+        nextExpiresAt = new Date(nowMs + durationMs + convertedRemainingMs);
+      } else {
+        const currentPrice = Math.max(1, PLAN_DEFINITIONS[currentTier].promoPriceIdr);
+        const txPrice = Math.max(1, PLAN_DEFINITIONS[txTier].promoPriceIdr);
+        const ratio = Math.min(1, txPrice / currentPrice);
+        const convertedPaidMs = Math.max(60 * 60 * 1000, Math.round(durationMs * ratio));
+        nextTier = currentTier as PaidPlanTier;
+        nextExpiresAt = new Date(Math.max(nowMs, currentExpiryMs) + convertedPaidMs);
+      }
 
       await tx
         .update(billingTransactions)
@@ -530,7 +692,7 @@ export async function applyPaidTransactionIdempotent(
         category: 'billing',
         eventKey: `billing_paid:${referenceId}`,
         title: 'Paket berhasil diaktifkan',
-        message: `Pembayaran ${planName} telah dikonfirmasi. Paket Anda kini aktif.`,
+        message: `Pembayaran ${planName} (${result.planExpiresAt ? 'aktif hingga ' + new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(result.planExpiresAt) : 'aktif'}) telah dikonfirmasi.`,
         link: '/account',
       });
     }

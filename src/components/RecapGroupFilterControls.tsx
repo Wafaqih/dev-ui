@@ -68,14 +68,6 @@ export function getSubmissionStageTierKey(sub: RecapSubmissionItem): string {
   return '__non_staged__';
 }
 
-export function getSubmissionStageTierKey(sub: RecapSubmissionItem): string {
-  const sp = sub.stageProgress;
-  if (sp && sp.totalStages > 1) {
-    return `${sp.submittedCount}/${sp.totalStages}`;
-  }
-  return '__non_staged__';
-}
-
 export function useRecapFilterData(
   submissions: RecapSubmissionItem[],
   submissionsByForm:
@@ -159,14 +151,14 @@ export function useRecapFilterData(
         const key = `${sp.submittedCount}/${sp.totalStages}`;
         if (!map.has(key)) {
           const label = sp.isFullySubmitted
-            ? `${sp.submittedCount}/${sp.totalStages} tahap (Selesai)`
-            : `${sp.submittedCount}/${sp.totalStages} tahap`;
+            ? `${sp.submittedCount}/${sp.totalStages} halaman (Selesai)`
+            : `${sp.submittedCount}/${sp.totalStages} halaman`;
           const sortRank = (sp.submittedCount / sp.totalStages) * 10000 + sp.totalStages;
           map.set(key, { label, sortRank });
         }
       } else if (!map.has('__non_staged__')) {
         map.set('__non_staged__', {
-          label: 'Non-Bertahap (1 Tahap)',
+          label: 'Formulir Standar (1 Halaman)',
           sortRank: -1,
         });
       }
@@ -613,8 +605,8 @@ export function RecapGroupFilterControls({
             type="button"
             role="tab"
             aria-selected={activeGroupBy === '__stageProgress__'}
-            aria-label="Progres Tahap"
-            title="Progres Tahap"
+            aria-label="Progres Halaman"
+            title="Progres Halaman"
             onClick={() => onChangeGroupBy('__stageProgress__')}
             className={`inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-lg ${
               showTabLabels
@@ -627,7 +619,7 @@ export function RecapGroupFilterControls({
             }`}
           >
             <ListChecks className="w-4 h-4 shrink-0" />
-            {showTabLabels && <span>Tahap</span>}
+            {showTabLabels && <span>Halaman</span>}
           </button>
         )}
       </div>
@@ -719,11 +711,11 @@ export function RecapGroupFilterControls({
 
                   {showStageTierFilter &&
                     renderChecklistSection({
-                      title: 'Progres Tahap',
+                      title: 'Progres Halaman',
                       options: stageTierOptions,
                       allKeys: stageTierKeys,
                       selected: filterState.stageTiers,
-                      allLabel: 'Semua Progres Tahap',
+                      allLabel: 'Semua Progres Halaman',
                       onChange: (next) =>
                         onChangeFilterState({
                           ...filterState,

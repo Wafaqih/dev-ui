@@ -5,14 +5,19 @@ import path from 'node:path';
 import process from 'node:process';
 import express, { type Request, type Response } from 'express';
 import {
+  getPlanDurationPrice,
+  isValidPassDurationDays,
   PLAN_DEFINITIONS,
+  PLAN_TIER_RANK,
   resolveEffectiveTier,
   type PaidPlanTier,
+  type PassDurationDays,
 } from './src/config/plans.ts';
 import {
   applyPaidTransactionIdempotent,
   checkAndIncrementFormQuota,
   createPendingTransaction,
+  findReusablePendingTransaction,
   getOrCreateSubscription,
   getTransactionByReferenceId,
   getTransactionByTrxId,
@@ -684,7 +689,7 @@ async function startServer(): Promise<void> {
 
       const [sub, transactions] = await Promise.all([
         syncFormsFloorAndGetSubscription(uid, email, existingForms),
-        listUserTransactions(uid, 8),
+        listUserTransactions(uid, 20),
       ]);
 
       res.json(serializeEntitlement(sub, transactions));
@@ -772,17 +777,26 @@ async function startServer(): Promise<void> {
       const uid = req.user!.uid;
       const email = req.user!.email ?? `${uid}@forbuz.local`;
       const rawTier = req.body?.planTier;
+      const rawDuration = req.body?.durationDays;
 
       if (rawTier !== 'pic' && rawTier !== 'creator' && rawTier !== 'agency') {
         res.status(400).json({ error: 'Pilihan paket Pass tidak valid.' });
         return;
       }
 
+      let durationDays: PassDurationDays = 30;
+      if (rawDuration !== undefined && rawDuration !== null) {
+        const parsedDuration = Number(rawDuration);
+        if (!isValidPassDurationDays(parsedDuration)) {
+          res.status(400).json({ error: 'Pilihan durasi Pass tidak valid (30, 90, atau 180 hari).' });
+          return;
+        }
+        durationDays = parsedDuration;
+      }
+
       const planTier: PaidPlanTier = rawTier;
-      const planDef = PLAN_DEFINITIONS[planTier];
-      const amount = planDef.promoPriceIdr;
-      const durationDays = planDef.durationDays ?? 30;
-      const referenceId = `FBZ-${planTier.toUpperCase()}-${Date.now()}-${crypto
+      const amount = getPlanDurationPrice(planTier, durationDays);
+      const referenceId = `FBZ-${planTier.toUpperCase()}-${durationDays}D-${Date.now()}-${crypto
         .randomBytes(3)
         .toString('hex')
         .toUpperCase()}`;
@@ -804,6 +818,63 @@ async function startServer(): Promise<void> {
               'Akun ini sudah berstatus Agensi permanen dan tidak perlu berlangganan.',
           });
           return;
+        }
+
+        const currentResolved = resolveEffectiveTier(
+          sub.planTier,
+          sub.planExpiresAt ? sub.planExpiresAt.getTime() : null,
+          Date.now(),
+          sub.isPermanentAgency,
+        );
+        if (
+          currentResolved.isActivePass &&
+          PLAN_TIER_RANK[currentResolved.effectiveTier] > PLAN_TIER_RANK[planTier]
+        ) {
+          const activeUntil = sub.planExpiresAt
+            ? new Intl.DateTimeFormat('id-ID', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              }).format(sub.planExpiresAt)
+            : 'akhir masa aktif';
+          res.status(400).json({
+            error: `Anda masih memiliki ${PLAN_DEFINITIONS[currentResolved.effectiveTier].name} aktif hingga ${activeUntil}. Paket yang lebih rendah dapat dipilih setelah masa aktif saat ini berakhir.`,
+          });
+          return;
+        }
+
+        const reusable = await findReusablePendingTransaction(
+          uid,
+          planTier,
+          durationDays,
+          amount,
+        );
+        if (reusable) {
+          if (reusable.trxId) {
+            const remote = await fetchPaymenkuTransactionStatus(reusable.trxId, apiKey);
+            if (
+              remote?.status === 'paid' &&
+              (remote.amount === null || remote.amount === reusable.amount)
+            ) {
+              await applyPaidTransactionIdempotent(
+                reusable.referenceId,
+                remote.paidAt ?? new Date(),
+              );
+              const paidTx =
+                (await getTransactionByReferenceId(reusable.referenceId)) ?? reusable;
+              res.json(serializeTransaction(paidTx));
+              return;
+            }
+            if (remote?.status === 'expired' || remote?.status === 'failed') {
+              await updateTransactionStatus(reusable.referenceId, remote.status);
+            } else {
+              res.json(serializeTransaction(reusable));
+              return;
+            }
+          } else {
+            res.json(serializeTransaction(reusable));
+            return;
+          }
         }
 
         const appUrl =
@@ -996,9 +1067,21 @@ async function startServer(): Promise<void> {
           }
         }
 
+        if (
+          tx.status === 'pending' &&
+          tx.expiresAt &&
+          tx.expiresAt.getTime() <= Date.now()
+        ) {
+          await updateTransactionStatus(tx.referenceId, 'expired');
+          tx = (await getTransactionByReferenceId(tx.referenceId)) ?? {
+            ...tx,
+            status: 'expired',
+          };
+        }
+
         const [sub, transactions] = await Promise.all([
           getOrCreateSubscription(uid, email),
-          listUserTransactions(uid, 8),
+          listUserTransactions(uid, 20),
         ]);
 
         res.json({

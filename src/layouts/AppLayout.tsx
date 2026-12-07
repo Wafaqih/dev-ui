@@ -15,7 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import { NotificationBell } from '@/src/components/NotificationBell';
+import { TierBadgeIcon } from '@/src/components/TierBadgeIcon';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
+import {
+  formatIdrCurrency,
+  getNextUpgradeTier,
+  PLAN_DEFINITIONS,
+  type PaidPlanTier,
+} from '@/src/config/plans';
 import { useTheme } from '@/src/contexts/ThemeContext';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import {
@@ -50,9 +57,28 @@ export function AppLayout({ children }: AppLayoutProps) {
   const { profile, entitlement } = useAuth();
   const { theme, setTheme, savingTheme } = useTheme();
   const location = useLocation();
+  const remainingPassDays =
+    entitlement.isActivePass &&
+    !entitlement.isPermanent &&
+    entitlement.planExpiresAtMs
+      ? Math.max(
+          0,
+          Math.ceil(
+            (entitlement.planExpiresAtMs - Date.now()) / (24 * 60 * 60 * 1000),
+          ),
+        )
+      : null;
+  const isExpiringSoon = Boolean(remainingPassDays !== null && remainingPassDays <= 5);
   const showSidebarUpgradeCard = Boolean(
-    profile && !entitlement.isActivePass && location.pathname !== '/account',
+    profile &&
+      location.pathname !== '/account' &&
+      (!entitlement.isActivePass || isExpiringSoon),
   );
+  const recommendedTier: PaidPlanTier =
+    isExpiringSoon && entitlement.effectiveTier !== 'starter'
+      ? entitlement.effectiveTier
+      : getNextUpgradeTier(entitlement.effectiveTier);
+  const recommendedPlan = PLAN_DEFINITIONS[recommendedTier];
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingRecapCount, setPendingRecapCount] = useState(0);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -241,24 +267,32 @@ export function AppLayout({ children }: AppLayoutProps) {
         </div>
 
         {showSidebarUpgradeCard && (
-          <div className="mt-6 p-4 rounded-2xl bg-blue-50/70 border border-blue-100 flex flex-col gap-2">
+          <div className="mt-6 p-4 rounded-2xl bg-blue-50/70 border border-blue-100 flex flex-col gap-2.5">
             <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 text-xs">
-                ★
-              </span>
+              <TierBadgeIcon tier={recommendedTier} className="w-5 h-5 shrink-0" />
               <span className="text-xs font-bold text-slate-900">
-                Upgrade ke Kreator Pass
+                {isExpiringSoon
+                  ? remainingPassDays === 0
+                    ? 'Pass Berakhir Hari Ini'
+                    : `Pass Berakhir ${remainingPassDays} Hari Lagi`
+                  : entitlement.isExpired
+                    ? 'Pass Anda Berakhir'
+                    : `Mulai ${recommendedPlan.name}`}
               </span>
             </div>
-            <p className="text-[11px] text-slate-600 leading-snug">
-              Unlock lebih banyak fitur untuk produktivitas tim.
+            <p className="text-xs text-slate-600 leading-relaxed tabular-nums">
+              {isExpiringSoon
+                ? `${PLAN_DEFINITIONS[entitlement.effectiveTier].name} segera berakhir. Perpanjang agar fitur tetap aktif.`
+                : entitlement.limits.maxFormsTotal !== null
+                  ? `Kuota formulir ${entitlement.formsCreatedTotal}/${entitlement.limits.maxFormsTotal} · Mulai ${formatIdrCurrency(recommendedPlan.promoPriceIdr)}/30 hr`
+                  : `Mulai ${formatIdrCurrency(recommendedPlan.promoPriceIdr)} untuk 30 hari.`}
             </p>
             <button
               type="button"
               onClick={() => setUpgradeModalOpen(true)}
-              className="mt-1 w-full min-h-9 py-2 px-3 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+              className="mt-0.5 w-full min-h-9 py-2 px-3 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
             >
-              <span>Upgrade Sekarang</span>
+              <span>{isExpiringSoon ? 'Perpanjang Pass' : 'Aktifkan Pass'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -362,6 +396,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
       <UpgradePassModal
         open={upgradeModalOpen}
+        initialTier={recommendedTier}
         onClose={() => setUpgradeModalOpen(false)}
       />
     </div>

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useMaintenance } from '@/src/components/MaintenanceGuard';
 import { SuccessToast, type SuccessToastItem } from '@/src/components/SuccessToast';
+import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
 import { useModalFocusTrap } from '@/src/utils/useModalFocusTrap';
@@ -163,7 +164,7 @@ const APPROVAL_GROUP_OPTION = {
 
 const STAGE_PROGRESS_GROUP_OPTION = {
   value: '__stageProgress__',
-  label: 'Progres Tahap',
+  label: 'Progres Halaman',
 } as const;
 
 const ALL_SUMMARY_GROUP_OPTIONS = [
@@ -245,6 +246,7 @@ interface FinanceRecapPayoutPanelProps {
   maintenanceLocked?: boolean;
   onUnsavedFeesChange?: (dirty: boolean) => void;
   onSuccessToast?: (message: string) => void;
+  onRequestCleanPdfUpgrade?: () => void;
 }
 
 function FinanceRecapPayoutPanel({
@@ -257,6 +259,7 @@ function FinanceRecapPayoutPanel({
   maintenanceLocked = false,
   onUnsavedFeesChange,
   onSuccessToast,
+  onRequestCleanPdfUpgrade,
 }: FinanceRecapPayoutPanelProps) {
   const submissions = recap.summaryData.submissions ?? [];
   const isQuotaMode = !isRecipient && recap.summaryData.recapBasis === 'quota';
@@ -597,7 +600,7 @@ function FinanceRecapPayoutPanel({
       return 'Input Cepat (Semua Pengguna):';
     }
     if (activeGroupBy === '__stageProgress__') {
-      return 'Input Cepat (Semua Progres Tahap):';
+      return 'Input Cepat (Semua Progres Halaman):';
     }
     return `Input Cepat (${activeLabel}):`;
   }, [activeGroupBy, activeLabel, hasActiveFilter, teamFilterLabel]);
@@ -1191,6 +1194,18 @@ function FinanceRecapPayoutPanel({
                     <FileText className="w-4 h-4 text-blue-600" />
                     <span>Export ke CSV (.csv)</span>
                   </button>
+                  {pdfWatermark && onRequestCleanPdfUpgrade && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExportDropdownOpen(false);
+                        onRequestCleanPdfUpgrade();
+                      }}
+                      className="w-full text-left px-3.5 py-2 border-t border-slate-100 mt-1 pt-2 hover:bg-brand-50/70 text-xs font-medium text-brand-700 cursor-pointer"
+                    >
+                      Hapus watermark PDF (Agensi Pass)
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -1937,6 +1952,8 @@ export function FinancePage() {
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [copiedMethodId, setCopiedMethodId] = useState<string | null>(null);
   const [confirmDeleteMethodId, setConfirmDeleteMethodId] = useState<string | null>(null);
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<SuccessToastItem | null>(null);
   const toastIdRef = useRef(0);
   const providerInputRef = useRef<HTMLInputElement | null>(null);
@@ -2888,7 +2905,7 @@ export function FinancePage() {
                     ? ` · Filter: ${RECAP_APPROVAL_FILTER_LABELS[activeRecap.summaryData.approvalFilter]}`
                     : ''}
                   {activeRecap.summaryData.hasStagedForms
-                    ? ' · Formulir bertahap'
+                    ? ' · Multi-Halaman Submit'
                     : ''}
                   {isDetailCompleted && detailCompletedAt
                     ? ` · Ditandai selesai ${formatIndonesianDate(detailCompletedAt)}`
@@ -2969,6 +2986,12 @@ export function FinancePage() {
             maintenanceLocked={isMaintenanceLocked}
             onUnsavedFeesChange={setRecapPanelHasUnsavedFees}
             onSuccessToast={showSuccessToast}
+            onRequestCleanPdfUpgrade={() => {
+              setUpgradeReason(
+                'Aktifkan Agensi Pass untuk mengekspor PDF pembayaran tanpa footer Forbuz.',
+              );
+              setUpgradeModalOpen(true);
+            }}
           />
         </div>
       </div>
@@ -3864,6 +3887,16 @@ export function FinancePage() {
       <SuccessToast
         toast={successToast}
         onDismiss={() => setSuccessToast(null)}
+      />
+
+      <UpgradePassModal
+        open={upgradeModalOpen}
+        reason={upgradeReason}
+        initialTier="agency"
+        onClose={() => {
+          setUpgradeModalOpen(false);
+          setUpgradeReason(null);
+        }}
       />
     </>
   );

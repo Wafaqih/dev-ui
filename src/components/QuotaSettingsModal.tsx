@@ -251,7 +251,7 @@ export function QuotaSettingsModal({
 
             {!allowUnlimitedResponses && (
               <p className="text-xs text-slate-500 leading-relaxed">
-                Mode tanpa batas tersedia mulai PIC Pass. Pilih{' '}
+                Mode tanpa batas (hingga 100.000 respons) tersedia pada Agensi Pass. Pilih{' '}
                 <span className="font-medium text-slate-700">Tanpa batas</span>{' '}
                 untuk melihat pilihan paket.
               </p>

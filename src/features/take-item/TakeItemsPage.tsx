@@ -25,6 +25,7 @@ import {
 } from '@/src/services/takeItemService';
 import type { TakeItemList } from '@/src/types/form';
 import type { UserProfile } from '@/src/types/user';
+import { ApiError } from '@/src/utils/apiClient';
 import { formatIndonesianDate } from '@/src/utils/date';
 import { buildShareUrl } from '@/src/utils/shareUrl';
 
@@ -78,8 +79,20 @@ export function TakeItemsPage() {
     try {
       const listId = await createTakeItemList(creator.uid, creator.name);
       navigate(`/take-items/${listId}/edit`);
-    } catch {
-      setErrorMessage('Gagal membuat daftar item baru.');
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
+        setUpgradeInitialTier(nextTier);
+        setUpgradeReason(
+          error.message || 'Batas daftar item pada paket Anda telah tercapai.',
+        );
+        setUpgradeModalOpen(true);
+      } else {
+        setErrorMessage('Gagal membuat daftar item baru.');
+      }
       setCreating(false);
     }
   };
@@ -215,7 +228,9 @@ export function TakeItemsPage() {
                 Belum ada daftar item
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-                Buat daftar item pertama Anda, lalu hubungkan ke formulir yang membutuhkan pengambilan item.
+                Buat daftar item pertama Anda (hingga{' '}
+                {entitlement.limits.maxItemsPerTakeList.toLocaleString('id-ID')} item/daftar pada{' '}
+                {PLAN_DEFINITIONS[entitlement.effectiveTier].name}).
               </p>
             </div>
             <div className="pt-1 flex justify-center">
@@ -262,8 +277,12 @@ export function TakeItemsPage() {
                     <p className="text-3xl sm:text-[40px] leading-tight font-bold font-display tracking-tight tabular-nums text-white">
                       {lists.length} Daftar Item
                     </p>
-                    <p className="mt-1.5 text-xs sm:text-sm text-blue-50/90 leading-relaxed">
-                      Siap dibagikan ke responden dan dipantau langsung di Live Sheet.
+                    <p className="mt-1.5 text-xs sm:text-sm text-blue-50/90 leading-relaxed tabular-nums">
+                      {entitlement.limits.maxTakeItemLists !== null
+                        ? `Kuota ${lists.length}/${entitlement.limits.maxTakeItemLists} daftar`
+                        : 'Kuota Unlimited'}{' '}
+                      · Maks. {entitlement.limits.maxItemsPerTakeList.toLocaleString('id-ID')}{' '}
+                      item/daftar
                     </p>
                   </div>
                 </div>

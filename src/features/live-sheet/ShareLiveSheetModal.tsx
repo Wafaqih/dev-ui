@@ -18,6 +18,7 @@ import {
   type LiveSheetAccessMode,
   type LiveSheetSecret,
 } from '@/src/services/liveSheetShareService';
+import { ApiError } from '@/src/utils/apiClient';
 import { buildShareUrl } from '@/src/utils/shareUrl';
 
 interface ShareLiveSheetModalProps {
@@ -101,6 +102,14 @@ export function ShareLiveSheetModal({
         // Abaikan jika browser membatasi akses clipboard otomatis
       }
     } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.code === 'QUOTA_EXCEEDED' || err.status === 403) &&
+        onRequestUpgrade
+      ) {
+        onRequestUpgrade();
+        return;
+      }
       setErrorMsg(
         err instanceof Error ? err.message : 'Gagal mengaktifkan tautan Live Sheet.',
       );
@@ -138,6 +147,14 @@ export function ShareLiveSheetModal({
       });
       setCopiedTarget((prev) => (prev === target ? null : prev));
     } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.code === 'QUOTA_EXCEEDED' || err.status === 403) &&
+        onRequestUpgrade
+      ) {
+        onRequestUpgrade();
+        return;
+      }
       setErrorMsg(
         err instanceof Error ? err.message : 'Gagal membuat ulang tautan Live Sheet.',
       );

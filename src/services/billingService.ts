@@ -6,6 +6,7 @@ import {
 import {
   PLAN_DEFINITIONS,
   type PaidPlanTier,
+  type PassDurationDays,
   type PlanLimits,
   type PlanTier,
 } from '@/src/config/plans';
@@ -181,6 +182,7 @@ export async function checkAndIncrementFormQuotaOnServer(
 export async function createQrisCheckout(
   planTier: PaidPlanTier,
   customerName?: string,
+  durationDays: PassDurationDays = 30,
 ): Promise<BillingTransaction> {
   const headers = await getAuthHeaders();
   const response = await fetch('/api/billing/checkout', {
@@ -190,6 +192,7 @@ export async function createQrisCheckout(
     body: JSON.stringify({
       planTier,
       customerName,
+      durationDays,
     }),
   });
 

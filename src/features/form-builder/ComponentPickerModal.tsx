@@ -248,8 +248,8 @@ export const COMPONENT_CATEGORIES: ComponentCategoryConfig[] = [
       {
         id: 'page_break',
         type: 'page_break',
-        label: 'Page Break',
-        description: 'Pisahkan halaman formulir atau buat tahap pengisian berjenjang.',
+        label: 'Halaman Baru',
+        description: 'Pisahkan tampilan halaman atau buat halaman submit terpisah.',
         icon: SeparatorHorizontal,
         available: true,
       },

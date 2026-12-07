@@ -10,7 +10,11 @@ import {
   sanitizeExternalUrl,
   sanitizeHttpOnlyUrl,
 } from './errors.ts';
-import { consumeFormQuotaTx } from './billing.ts';
+import {
+  consumeFormQuotaTx,
+  getEffectiveEntitlementForUser,
+  getEffectiveEntitlementForUserTx,
+} from './billing.ts';
 import { db } from './index.ts';
 import { createNotificationDb } from './notifications.ts';
 import { getSystemFormPresetByKey } from '../config/formPresets.ts';
@@ -366,14 +370,18 @@ export function sanitizeChoiceSettings(
   };
 }
 
-export function sanitizeUploadSettings(us?: Partial<UploadSettings>): UploadSettings {
+export function sanitizeUploadSettings(
+  us?: Partial<UploadSettings>,
+  maxAllowedSizeMB = 25,
+): UploadSettings {
+  const safeMaxMB = Math.min(25, Math.max(1, Math.round(maxAllowedSizeMB) || 2));
   const rawTypes = Array.isArray(us?.acceptedTypes) ? us.acceptedTypes : [];
   const filtered = rawTypes
     .filter((t): t is UploadSettings['acceptedTypes'][number] =>
       VALID_UPLOAD_CATEGORIES.has(t),
     )
     .slice(0, 5);
-  const clampedSize = Math.min(25, Math.max(1, Math.round(Number(us?.maxSizeMB) || 5)));
+  const clampedSize = Math.min(safeMaxMB, Math.max(1, Math.round(Number(us?.maxSizeMB) || safeMaxMB)));
   const allowMultiple = Boolean(us?.allowMultiple);
   const maxFiles = allowMultiple
     ? Math.min(10, Math.max(2, Math.round(Number(us?.maxFiles) || 5)))
@@ -867,6 +875,21 @@ function sanitizePageBreakSettings(
     closeAt = null;
   }
 
+  const takeItemListId =
+    typeof s?.takeItemListId === 'string' && isSafeId(s.takeItemListId.trim())
+      ? s.takeItemListId.trim()
+      : null;
+  const takeItemListTitle =
+    takeItemListId &&
+    typeof s?.takeItemListTitle === 'string' &&
+    s.takeItemListTitle.trim()
+      ? s.takeItemListTitle.trim().slice(0, 200)
+      : null;
+  const allowEditAnswers = Boolean(s?.allowEditAnswers);
+  const rawBannerUrl = typeof s?.bannerUrl === 'string' ? s.bannerUrl.trim() : '';
+  const bannerUrl =
+    rawBannerUrl && isValidContentBlockImageUrl(rawBannerUrl) ? rawBannerUrl : '';
+
   return {
     mode: 'stage',
     stageId,
@@ -875,7 +898,11 @@ function sanitizePageBreakSettings(
     approvementRoles,
     openAt,
     closeAt,
-    nextButtonLabel: rawButtonLabel || 'Kirim Tahap',
+    nextButtonLabel: rawButtonLabel || 'Kirim Halaman',
+    takeItemListId,
+    takeItemListTitle,
+    allowEditAnswers,
+    bannerUrl,
   };
 }
 
@@ -1343,38 +1370,71 @@ export async function createDraftFormDb(
   ownerId: string,
   ownerName: string,
   initialResponseLimit: number | null = null,
+  ownerEmail = '',
 ) {
-  const sanitizedLimit =
-    typeof initialResponseLimit === 'number' &&
-    Number.isFinite(initialResponseLimit) &&
-    initialResponseLimit >= 1
-      ? Math.min(FORM_RESPONSE_LIMIT_MAX, Math.round(initialResponseLimit))
-      : null;
-
   const id = generateId();
   const now = new Date();
   const cleanOwnerName = (ownerName.trim() || 'Pengguna').slice(0, 80);
 
   try {
     await ensureFormQuotaColumnsDb();
-    await db.insert(forms).values({
-      id,
-      title: 'Formulir Tanpa Judul',
-      description: '',
-      ownerId,
-      ownerName: cleanOwnerName,
-      status: 'Draft',
-      currentVersion: 1,
-      responseCount: 0,
-      responseLimit: sanitizedLimit,
-      fee: 0,
-      approvementEnabled: false,
-      approvementRoles: ['owner'],
-      createdAt: now,
-      updatedAt: now,
+    return await db.transaction(async (tx) => {
+      const existingFormsRows = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(forms)
+        .where(eq(forms.ownerId, ownerId));
+      const existingFormsCount = Math.max(0, existingFormsRows[0]?.count ?? 0);
+
+      const quota = await consumeFormQuotaTx(
+        tx,
+        ownerId,
+        ownerEmail,
+        existingFormsCount,
+      );
+      if (!quota.allowed) {
+        throw new AppHttpError(
+          403,
+          quota.message || 'Kuota pembuatan formulir Anda telah tercapai.',
+          'QUOTA_EXCEEDED',
+        );
+      }
+
+      const limits = PLAN_DEFINITIONS[quota.effectiveTier].limits;
+      const requestedLimit =
+        typeof initialResponseLimit === 'number' &&
+        Number.isFinite(initialResponseLimit) &&
+        initialResponseLimit >= 1
+          ? Math.round(initialResponseLimit)
+          : null;
+      const sanitizedLimit =
+        limits.maxResponsesPerForm < FORM_RESPONSE_LIMIT_MAX
+          ? requestedLimit !== null
+            ? Math.min(limits.maxResponsesPerForm, Math.max(1, requestedLimit))
+            : limits.maxResponsesPerForm
+          : requestedLimit !== null
+            ? Math.min(FORM_RESPONSE_LIMIT_MAX, Math.max(1, requestedLimit))
+            : null;
+
+      await tx.insert(forms).values({
+        id,
+        title: 'Formulir Tanpa Judul',
+        description: '',
+        ownerId,
+        ownerName: cleanOwnerName,
+        status: 'Draft',
+        currentVersion: 1,
+        responseCount: 0,
+        responseLimit: sanitizedLimit,
+        fee: 0,
+        approvementEnabled: false,
+        approvementRoles: ['owner'],
+        createdAt: now,
+        updatedAt: now,
+      });
+      return id;
     });
-    return id;
   } catch (error) {
+    if (isAppHttpError(error)) throw error;
     logDbError('createDraftFormDb', error);
     throw new Error('Gagal membuat draf formulir.', { cause: error });
   }
@@ -1458,6 +1518,7 @@ export async function updateFormResponseLimitDb(
   ownerId: string,
   responseLimit?: number | null,
   perUserResponseLimit?: number | null,
+  ownerEmail = '',
 ) {
   try {
     await ensureFormQuotaColumnsDb();
@@ -1471,10 +1532,30 @@ export async function updateFormResponseLimitDb(
     };
 
     if (responseLimit !== undefined) {
-      patch.responseLimit =
-        responseLimit === null
-          ? null
-          : Math.min(FORM_RESPONSE_LIMIT_MAX, Math.max(1, Math.round(responseLimit)));
+      const entitlement = await getEffectiveEntitlementForUser(ownerId, ownerEmail);
+      const maxResponsesPerForm = entitlement.limits.maxResponsesPerForm;
+      const planName = PLAN_DEFINITIONS[entitlement.effectiveTier].name;
+
+      if (responseLimit === null) {
+        if (maxResponsesPerForm < FORM_RESPONSE_LIMIT_MAX) {
+          throw new AppHttpError(
+            403,
+            `Paket ${planName} mendukung maksimal ${maxResponsesPerForm.toLocaleString('id-ID')} respons per formulir. Aktifkan Agensi Pass untuk mode tanpa batas.`,
+            'QUOTA_EXCEEDED',
+          );
+        }
+        patch.responseLimit = null;
+      } else {
+        const rounded = Math.max(1, Math.round(responseLimit));
+        if (rounded > maxResponsesPerForm) {
+          throw new AppHttpError(
+            403,
+            `Batas ${rounded.toLocaleString('id-ID')} respons melebihi kuota ${planName} (maks. ${maxResponsesPerForm.toLocaleString('id-ID')} respons/form).`,
+            'QUOTA_EXCEEDED',
+          );
+        }
+        patch.responseLimit = Math.min(FORM_RESPONSE_LIMIT_MAX, rounded);
+      }
     }
 
     if (perUserResponseLimit !== undefined) {
@@ -1944,16 +2025,11 @@ export async function createFormBatchDb(
   sourceFormId: string,
   ownerId: string,
   ownerName: string,
-  maxBatchesPerGroup: number = MAX_BATCHES_PER_GROUP,
+  ownerEmail = '',
 ) {
   if (!isSafeId(sourceFormId)) {
     throw new AppHttpError(400, 'ID formulir sumber tidak valid.');
   }
-
-  const effectiveMaxBatches = Math.min(
-    MAX_BATCHES_PER_GROUP,
-    Math.max(1, Math.round(maxBatchesPerGroup)),
-  );
 
   try {
     return await db.transaction(async (tx) => {
@@ -1971,6 +2047,25 @@ export async function createFormBatchDb(
         throw new AppHttpError(403, 'Anda tidak memiliki izin menduplikasi sheet formulir ini.');
       }
 
+      const entitlement = await getEffectiveEntitlementForUserTx(
+        tx,
+        ownerId,
+        ownerEmail,
+      );
+      const maxBatchesForTier = entitlement.limits.maxBatchesPerGroup;
+      if (maxBatchesForTier <= 0) {
+        throw new AppHttpError(
+          403,
+          `Duplikasi sheet formulir tersedia mulai PIC Pass (hingga ${PLAN_DEFINITIONS.pic.limits.maxBatchesPerGroup} sheet/grup).`,
+          'QUOTA_EXCEEDED',
+        );
+      }
+
+      const effectiveMaxBatches = Math.min(
+        MAX_BATCHES_PER_GROUP,
+        Math.max(1, Math.round(maxBatchesForTier)),
+      );
+
       const groupId = sourceForm.batchGroupId || sourceForm.id;
       const groupRows = await tx
         .select()
@@ -1987,8 +2082,9 @@ export async function createFormBatchDb(
         );
         if (existingItems.length >= effectiveMaxBatches) {
           throw new AppHttpError(
-            400,
-            `Maksimal ${effectiveMaxBatches} sheet per grup formulir.`,
+            403,
+            `Batas ${effectiveMaxBatches} sheet per grup pada paket ${PLAN_DEFINITIONS[entitlement.effectiveTier].name} telah tercapai.`,
+            'QUOTA_EXCEEDED',
           );
         }
         const maxNum = existingItems.reduce(
@@ -1999,8 +2095,9 @@ export async function createFormBatchDb(
       } else {
         if (effectiveMaxBatches < 2) {
           throw new AppHttpError(
-            400,
-            `Maksimal ${effectiveMaxBatches} sheet per grup formulir.`,
+            403,
+            `Batas ${effectiveMaxBatches} sheet per grup pada paket ${PLAN_DEFINITIONS[entitlement.effectiveTier].name} telah tercapai.`,
+            'QUOTA_EXCEEDED',
           );
         }
         existingItems = [
@@ -2011,6 +2108,34 @@ export async function createFormBatchDb(
         ];
         nextBatchNumber = (sourceForm.batchNumber ?? 1) + 1;
       }
+
+      const existingFormsRows = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(forms)
+        .where(eq(forms.ownerId, ownerId));
+      const existingFormsCount = Math.max(0, existingFormsRows[0]?.count ?? 0);
+
+      const quota = await consumeFormQuotaTx(
+        tx,
+        ownerId,
+        ownerEmail,
+        existingFormsCount,
+      );
+      if (!quota.allowed) {
+        throw new AppHttpError(
+          403,
+          quota.message || 'Kuota pembuatan formulir Anda telah tercapai untuk membuat sheet baru.',
+          'QUOTA_EXCEEDED',
+        );
+      }
+
+      const tierMaxResponses = PLAN_DEFINITIONS[quota.effectiveTier].limits.maxResponsesPerForm;
+      const batchResponseLimit =
+        tierMaxResponses < FORM_RESPONSE_LIMIT_MAX
+          ? sourceForm.responseLimit === null
+            ? tierMaxResponses
+            : Math.min(tierMaxResponses, Math.max(1, sourceForm.responseLimit))
+          : sourceForm.responseLimit ?? null;
 
       const newFormId = generateId();
       const now = new Date();
@@ -2036,7 +2161,7 @@ export async function createFormBatchDb(
         status: 'Draft',
         currentVersion: 1,
         responseCount: 0,
-        responseLimit: sourceForm.responseLimit ?? null,
+        responseLimit: batchResponseLimit,
         perUserResponseLimit: sourceForm.perUserResponseLimit ?? null,
         batchGroupId: groupId,
         batchNumber: nextBatchNumber,
@@ -2242,6 +2367,7 @@ export async function addFormQuestionDb(
   type: unknown,
   order: number,
   uploadMaxSizeMB = 5,
+  ownerEmail = '',
 ) {
   if (typeof type !== 'string' || !VALID_QUESTION_TYPES.has(type as QuestionType)) {
     throw new AppHttpError(400, 'Tipe pertanyaan tidak valid.');
@@ -2250,7 +2376,12 @@ export async function addFormQuestionDb(
   try {
     await ensureFormQuotaColumnsDb();
     await assertFormEditable(formId, ownerId);
-    const defaults = getDefaultQuestionPayload(type as QuestionType, uploadMaxSizeMB);
+    const entitlement = await getEffectiveEntitlementForUser(ownerId, ownerEmail);
+    const clampedUploadMB = Math.min(
+      entitlement.limits.maxUploadSizeMB,
+      Math.max(1, Math.round(uploadMaxSizeMB) || entitlement.limits.maxUploadSizeMB),
+    );
+    const defaults = getDefaultQuestionPayload(type as QuestionType, clampedUploadMB);
     const id = generateId();
     const now = new Date();
 
@@ -2330,6 +2461,7 @@ export async function saveFormQuestionDb(
     sectionSettings?: Partial<SectionSettings>;
     pageBreakSettings?: Partial<PageBreakSettings>;
   },
+  ownerEmail = '',
 ) {
   if (!isSafeId(questionId)) {
     throw new AppHttpError(400, 'ID pertanyaan tidak valid.');
@@ -2344,6 +2476,10 @@ export async function saveFormQuestionDb(
   try {
     await ensureFormQuotaColumnsDb();
     await assertFormEditable(formId, ownerId);
+    const entitlement =
+      question.type === 'upload_file'
+        ? await getEffectiveEntitlementForUser(ownerId, ownerEmail)
+        : null;
     const existingRows = await db
       .select()
       .from(formQuestions)
@@ -2376,7 +2512,7 @@ export async function saveFormQuestionDb(
       if (existingSubs[0]) {
         throw new AppHttpError(
           400,
-          'Mode Pemisah Tahap Berjenjang tidak dapat diubah setelah formulir memiliki responden.',
+          'Mode Halaman Submit tidak dapat diubah setelah formulir memiliki responden.',
         );
       }
     }
@@ -2415,7 +2551,12 @@ export async function saveFormQuestionDb(
             )
           : null,
       uploadSettings:
-        qType === 'upload_file' ? sanitizeUploadSettings(question.uploadSettings) : null,
+        qType === 'upload_file'
+          ? sanitizeUploadSettings(
+              question.uploadSettings,
+              entitlement?.limits.maxUploadSizeMB ?? 25,
+            )
+          : null,
       numberSettings:
         qType === 'number' ? sanitizeNumberSettings(question.numberSettings) : null,
       dateSettings:
@@ -2515,6 +2656,7 @@ export async function duplicateFormQuestionDb(
     pageBreakSettings?: Partial<PageBreakSettings>;
   },
   newOrder: number,
+  ownerEmail = '',
 ) {
   if (
     typeof source.type !== 'string' ||
@@ -2526,6 +2668,10 @@ export async function duplicateFormQuestionDb(
   try {
     await assertFormEditable(formId, ownerId);
     const qType = source.type as QuestionType;
+    const entitlement =
+      qType === 'upload_file'
+        ? await getEffectiveEntitlementForUser(ownerId, ownerEmail)
+        : null;
     const rawBaseTitle = typeof source.title === 'string' ? source.title.trim() : '';
     const cleanTitle = isNonInputQuestionType(qType)
       ? (rawBaseTitle ? `${rawBaseTitle} (Salinan)` : '').slice(0, QUESTION_TITLE_MAX_LENGTH)
@@ -2556,7 +2702,10 @@ export async function duplicateFormQuestionDb(
           : null,
       uploadSettings:
         qType === 'upload_file' && source.uploadSettings
-          ? sanitizeUploadSettings(source.uploadSettings)
+          ? sanitizeUploadSettings(
+              source.uploadSettings,
+              entitlement?.limits.maxUploadSizeMB ?? 25,
+            )
           : null,
       numberSettings:
         qType === 'number'
@@ -2666,7 +2815,7 @@ export async function deleteFormQuestionDb(
       if (existingSubs[0]) {
         throw new AppHttpError(
           400,
-          'Pemisah Tahap Berjenjang tidak dapat dihapus setelah formulir memiliki responden.',
+          'Halaman Submit tidak dapat dihapus setelah formulir memiliki responden.',
         );
       }
     }
@@ -3253,7 +3402,7 @@ export async function submitFormResponseDb(input: {
         const targetStageId = requestedStageId || stages[0].stageId;
         const stageIndex = stages.findIndex((s) => s.stageId === targetStageId);
         if (stageIndex < 0) {
-          throw new AppHttpError(400, 'Tahap formulir tidak ditemukan.');
+          throw new AppHttpError(400, 'Halaman formulir tidak ditemukan.');
         }
         const targetStage = stages[stageIndex];
 
@@ -3286,7 +3435,7 @@ export async function submitFormResponseDb(input: {
           if (activeJourney) {
             throw new AppHttpError(
               400,
-              'Anda sudah memulai pengisian bertahap pada formulir ini. Silakan lanjutkan tahap berikutnya.',
+              'Anda sudah memulai pengisian pada formulir ini. Silakan lanjutkan halaman berikutnya.',
             );
           }
 
@@ -3441,7 +3590,7 @@ export async function submitFormResponseDb(input: {
         if (!activeJourney) {
           throw new AppHttpError(
             400,
-            `Selesaikan dan kirim "${stages[0].title}" terlebih dahulu sebelum mengisi tahap ini.`,
+            `Selesaikan dan kirim "${stages[0].title}" terlebih dahulu sebelum mengisi halaman ini.`,
           );
         }
 
@@ -3456,7 +3605,7 @@ export async function submitFormResponseDb(input: {
         if (!access.canSubmit) {
           throw new AppHttpError(
             400,
-            access.message || 'Tahap ini belum dapat dikirim saat ini.',
+            access.message || 'Halaman ini belum dapat dikirim saat ini.',
           );
         }
 
@@ -3546,7 +3695,7 @@ export async function submitFormResponseDb(input: {
 
       // Single-stage form (unchanged standard flow)
       if (requestedStageId && requestedStageId !== 'stage_1') {
-        throw new AppHttpError(400, 'Tahap formulir tidak ditemukan.');
+        throw new AppHttpError(400, 'Halaman formulir tidak ditemukan.');
       }
 
       const activeCountRows = await tx
@@ -3940,7 +4089,7 @@ export async function getUserStageProgressForFormDb(
     };
   } catch (error) {
     logDbError('getUserStageProgressForFormDb', error);
-    throw new Error('Gagal memeriksa progres pengisian bertahap.', { cause: error });
+    throw new Error('Gagal memeriksa progres pengisian halaman.', { cause: error });
   }
 }
 
@@ -4056,27 +4205,26 @@ export async function resubmitRevisionDb(input: {
         const targetStage = requestedStageId
           ? stages.find((s) => s.stageId === requestedStageId)
           : stages.find((s) => existingStates[s.stageId]?.approvalStatus === 'revision') ??
-            (form.allowEditAnswers
-              ? stages.find(
-                  (s) =>
-                    existingStates[s.stageId]?.status === 'submitted' &&
-                    !s.approvementEnabled,
-                )
-              : undefined);
+            stages.find(
+              (s) =>
+                existingStates[s.stageId]?.status === 'submitted' &&
+                s.allowEditAnswers &&
+                !s.approvementEnabled,
+            );
 
         if (!targetStage) {
-          throw new AppHttpError(400, 'Tahap revisi tidak ditemukan.');
+          throw new AppHttpError(400, 'Halaman revisi tidak ditemukan.');
         }
 
         const currentStageState = existingStates[targetStage.stageId];
         const canReviseStage =
           currentStageState?.status === 'submitted' &&
           (currentStageState.approvalStatus === 'revision' ||
-            (Boolean(form.allowEditAnswers) && !targetStage.approvementEnabled));
+            (Boolean(targetStage.allowEditAnswers) && !targetStage.approvementEnabled));
         if (!canReviseStage) {
           throw new AppHttpError(
             400,
-            'Tahap ini tidak dalam status perlu revisi atau dapat diubah.',
+            'Halaman ini tidak dalam status perlu revisi atau dapat diubah.',
           );
         }
 
@@ -4367,7 +4515,7 @@ export async function updateSubmissionApprovalDb(input: {
         : stages[0];
 
       if (isStagedForm && !targetStage) {
-        throw new AppHttpError(400, 'Tahap formulir tidak ditemukan.');
+        throw new AppHttpError(400, 'Halaman formulir tidak ditemukan.');
       }
 
       const effectiveApprovementEnabled = isStagedForm
@@ -4377,7 +4525,7 @@ export async function updateSubmissionApprovalDb(input: {
         throw new AppHttpError(
           400,
           isStagedForm
-            ? 'Fitur Approvement tidak diaktifkan pada tahap ini.'
+            ? 'Fitur Approvement tidak diaktifkan pada halaman ini.'
             : 'Fitur Approvement tidak diaktifkan pada formulir ini.',
         );
       }
@@ -4389,7 +4537,7 @@ export async function updateSubmissionApprovalDb(input: {
         throw new AppHttpError(
           403,
           isStagedForm
-            ? 'Peran Anda tidak diizinkan melakukan Approvement pada tahap ini.'
+            ? 'Peran Anda tidak diizinkan melakukan Approvement pada halaman ini.'
             : 'Peran Anda tidak diizinkan melakukan Approvement pada formulir ini.',
           'PERMISSION_DENIED',
         );
@@ -4499,7 +4647,14 @@ export async function updateSubmissionApprovalDb(input: {
             if (isSafeId(r.listId)) releasedListIdsSet.add(r.listId);
           }
 
+          const stageListIds = new Set<string>();
           if (form.takeItemListId && isSafeId(form.takeItemListId)) {
+            stageListIds.add(form.takeItemListId);
+          }
+          if (targetStage.takeItemListId && isSafeId(targetStage.takeItemListId)) {
+            stageListIds.add(targetStage.takeItemListId);
+          }
+          if (stageListIds.size > 0) {
             const reservedRows = await tx
               .update(takeItems)
               .set({
@@ -4513,7 +4668,7 @@ export async function updateSubmissionApprovalDb(input: {
               })
               .where(
                 and(
-                  eq(takeItems.listId, form.takeItemListId),
+                  inArray(takeItems.listId, Array.from(stageListIds)),
                   eq(takeItems.takenBy, sub.userId),
                   eq(takeItems.status, 'reserved'),
                 ),
@@ -4522,6 +4677,29 @@ export async function updateSubmissionApprovalDb(input: {
             for (const r of reservedRows) {
               if (isSafeId(r.listId)) releasedListIdsSet.add(r.listId);
             }
+          }
+        } else if (decision === 'rejected' && targetStage.takeItemListId && isSafeId(targetStage.takeItemListId)) {
+          const reservedRows = await tx
+            .update(takeItems)
+            .set({
+              status: 'available',
+              takenBy: null,
+              takenByName: null,
+              takenUntil: null,
+              submissionId: null,
+              claimedAt: null,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(takeItems.listId, targetStage.takeItemListId),
+                eq(takeItems.takenBy, sub.userId),
+                eq(takeItems.status, 'reserved'),
+              ),
+            )
+            .returning({ listId: takeItems.listId });
+          for (const r of reservedRows) {
+            if (isSafeId(r.listId)) releasedListIdsSet.add(r.listId);
           }
         }
       } else {
@@ -5795,12 +5973,13 @@ export async function createFormFromTemplateDb(
   ownerId: string,
   ownerName: string,
   initialResponseLimit: number | null = null,
+  ownerEmail = '',
 ) {
   if (!isSafeId(templateId)) {
     throw new AppHttpError(400, 'ID template tidak valid.');
   }
 
-  const maxPlanLimit =
+  const requestedLimit =
     typeof initialResponseLimit === 'number' &&
     Number.isFinite(initialResponseLimit) &&
     initialResponseLimit >= 1
@@ -5810,6 +5989,28 @@ export async function createFormFromTemplateDb(
   try {
     await ensureFormTemplatesTableReady();
     return await db.transaction(async (tx) => {
+      const existingFormsRows = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(forms)
+        .where(eq(forms.ownerId, ownerId));
+      const existingFormsCount = Math.max(0, existingFormsRows[0]?.count ?? 0);
+
+      const quota = await consumeFormQuotaTx(
+        tx,
+        ownerId,
+        ownerEmail,
+        existingFormsCount,
+      );
+      if (!quota.allowed) {
+        throw new AppHttpError(
+          403,
+          quota.message || 'Kuota pembuatan formulir Anda telah tercapai.',
+          'QUOTA_EXCEEDED',
+        );
+      }
+
+      const limits = PLAN_DEFINITIONS[quota.effectiveTier].limits;
+
       const templateRows = await tx
         .select()
         .from(formTemplates)
@@ -5859,11 +6060,20 @@ export async function createFormFromTemplateDb(
           ? Math.min(FORM_RESPONSE_LIMIT_MAX, Math.round(settings.responseLimit))
           : null;
 
+      const tierCap =
+        limits.maxResponsesPerForm < FORM_RESPONSE_LIMIT_MAX
+          ? limits.maxResponsesPerForm
+          : null;
+      const effectiveCap =
+        tierCap !== null && requestedLimit !== null
+          ? Math.min(tierCap, requestedLimit)
+          : tierCap ?? requestedLimit;
+
       const resolvedLimit =
-        maxPlanLimit !== null
+        effectiveCap !== null
           ? rawTemplateLimit !== null
-            ? Math.min(rawTemplateLimit, maxPlanLimit)
-            : maxPlanLimit
+            ? Math.min(rawTemplateLimit, effectiveCap)
+            : effectiveCap
           : rawTemplateLimit;
 
       const cleanBannerUrl =
@@ -5982,7 +6192,10 @@ export async function createFormFromTemplateDb(
               : Boolean(q.required),
             order: idx,
             choiceSettings: q.choiceSettings ?? null,
-            uploadSettings: q.uploadSettings ?? null,
+            uploadSettings:
+              q.type === 'upload_file' && q.uploadSettings
+                ? sanitizeUploadSettings(q.uploadSettings, limits.maxUploadSizeMB)
+                : null,
             numberSettings: q.numberSettings ?? null,
             dateSettings: q.dateSettings ?? null,
             metricsSettings: q.metricsSettings ?? null,

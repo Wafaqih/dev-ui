@@ -29,7 +29,6 @@ import { AuthFormCard } from '@/src/features/auth/AuthPage';
 import { ShareFormModal } from '@/src/features/forms/ShareFormModal';
 import { PerformanceSummaryCard } from '@/src/features/dashboard/PerformanceSummaryCard';
 import { formatRupiah } from '@/src/features/finance/financePaymentShared';
-import { checkAndIncrementFormQuotaOnServer } from '@/src/services/billingService';
 import {
   subscribeDashboardPerformanceSummary,
   subscribeUserForms,
@@ -61,6 +60,7 @@ import type {
 } from '@/src/types/dashboard';
 import type { EarningsLedgerItem } from '@/src/types/recap';
 import type { TeamConnection, UserProfile } from '@/src/types/user';
+import { ApiError } from '@/src/utils/apiClient';
 import {
   setDashboardEarningsWidgetEnabled,
   subscribeDashboardEarningsWidgetEnabled,
@@ -553,15 +553,6 @@ export function DashboardPage() {
     setActionError(null);
     setCreating(true);
     try {
-      const check = await checkAndIncrementFormQuotaOnServer(userForms.length);
-      if (!check.allowed) {
-        setUpgradeReason(
-          check.message || 'Kuota pembuatan formulir Anda telah tercapai.',
-        );
-        setUpgradeModalOpen(true);
-        return;
-      }
-
       const activeEntitlement =
         profile?.uid === creator.uid
           ? entitlement
@@ -574,6 +565,16 @@ export function DashboardPage() {
       void refreshEntitlement();
       navigate(`/forms/${formId}/edit`);
     } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.code === 'QUOTA_EXCEEDED' || error.status === 403)
+      ) {
+        setUpgradeReason(
+          error.message || 'Kuota pembuatan formulir Anda telah tercapai.',
+        );
+        setUpgradeModalOpen(true);
+        return;
+      }
       setActionError(
         error instanceof Error
           ? error.message
