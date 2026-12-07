@@ -22,6 +22,7 @@ import {
 import {
   applyPaidTransactionIdempotent,
   checkAndIncrementFormQuota,
+  createAndApplyZeroAmountCreditTransaction,
   createPendingTransaction,
   findReusablePendingTransaction,
   getBillingAccountExtras,
@@ -31,6 +32,7 @@ import {
   isPermanentAgencyEmail,
   listUserTransactions,
   resolveEffectiveLimits,
+  resolveMonthlyFormsUsed,
   syncFormsFloorAndGetSubscription,
   updatePdfWatermarkConfigDb,
   updateTransactionGatewayData,
@@ -61,9 +63,15 @@ import {
   getUploadQuestionForFormUploadDb,
 } from './src/db/formsAndSubmissions.ts';
 import {
+  deleteEncryptedSensitiveObject,
+  storeEncryptedPaymentProofFile,
   storeEncryptedSensitiveFile,
   validateSensitiveUploadAgainstSettings,
 } from './src/lib/sensitiveVault.ts';
+import {
+  createPaymentProofRecordDb,
+  preparePaymentProofUploadDb,
+} from './src/db/paymentProofs.ts';
 import {
   checkStorageAndNotifyIfNeeded,
   getCloudinaryCredentials,
@@ -365,15 +373,19 @@ function serializeEntitlement(
     isStorageAlertAdmin: isStorageAlertRecipientEmail(sub.email),
     planExpiresAtMs: permanent ? null : expiresMs,
     formsCreatedTotal: sub.formsCreatedTotal,
+    formsCreatedThisMonth: resolveMonthlyFormsUsed(sub, nowMs),
+    formsQuotaPeriod: effectiveTier === 'starter' ? 'monthly' : 'total',
     limits: resolveEffectiveLimits(effectiveTier, sub, nowMs),
     isFirstTimeBuyer: extras.isFirstTimeBuyer,
     canUseReferralDiscount: extras.canUseReferralDiscount,
     canShareReferral: extras.canShareReferral,
     referralCode: extras.referralCode,
-    creditBalanceIdr: sub.creditBalanceIdr,
+    creditBalanceIdr: extras.creditBalanceIdr,
+    creditExpiresAtMs: extras.creditExpiresAtMs,
     reservedCreditIdr: extras.reservedCreditIdr,
     availableCreditIdr: extras.availableCreditIdr,
     referralStats: extras.referralStats,
+    creditLedger: extras.creditLedger,
     addons: {
       extraFormsQuota: sub.extraFormsQuota,
       extraRecapsQuota: sub.extraRecapsQuota,
@@ -654,6 +666,147 @@ async function startServer(): Promise<void> {
     },
   );
 
+  const decodeUriHeader = (raw: unknown, fallback = '', maxLen = 200): string => {
+    const str = String(raw ?? '').trim();
+    if (!str) return fallback;
+    try {
+      return decodeURIComponent(str).trim().slice(0, maxLen) || fallback;
+    } catch {
+      return str.slice(0, maxLen) || fallback;
+    }
+  };
+
+  app.post(
+    '/api/payment-proofs/upload',
+    async (req: Request, res: Response, next) => {
+      try {
+        const maintenance = await getMaintenanceStateDb();
+        if (maintenance.phase !== 'locked') {
+          next();
+          return;
+        }
+        const { user } = await resolveAuthenticatedUser(req).catch(() => ({
+          user: null,
+        }));
+        if (user && isMaintenanceAdminEmail(user.email)) {
+          next();
+          return;
+        }
+        res.status(503).json({
+          error:
+            maintenance.message ||
+            'Sistem sedang dalam pemeliharaan. Semua aktivitas ditahan sementara.',
+          code: 'MAINTENANCE_LOCKED',
+        });
+      } catch {
+        next();
+      }
+    },
+    requireAuth,
+    express.raw({ type: 'application/octet-stream', limit: '26mb' }),
+    async (req: AuthRequest, res: Response) => {
+      let storedPath: string | null = null;
+      try {
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+          res.status(400).json({ error: 'File bukti pembayaran tidak boleh kosong.' });
+          return;
+        }
+
+        const sourceType = decodeUriHeader(req.headers['x-source-type'], '', 40);
+        const sourceId = decodeUriHeader(req.headers['x-source-id'], '', 260);
+        const scope = decodeUriHeader(req.headers['x-scope'], 'general', 20);
+        const rowKey = decodeUriHeader(req.headers['x-row-key'], '', 160);
+        const groupBy = decodeUriHeader(req.headers['x-group-by'], '', 80);
+        const rowLabel = decodeUriHeader(req.headers['x-row-label'], '', 160);
+        const targetUid = decodeUriHeader(req.headers['x-target-uid'], '', 128);
+        const caption = decodeUriHeader(req.headers['x-caption'], '', 200);
+        const fileName = decodeUriHeader(
+          req.headers['x-file-name'],
+          'bukti-pembayaran',
+          200,
+        );
+        const contentType = decodeUriHeader(
+          req.headers['x-file-content-type'],
+          'application/octet-stream',
+          120,
+        );
+        const sharedRaw = String(req.headers['x-shared-with-recipient'] ?? 'true')
+          .trim()
+          .toLowerCase();
+        const sharedWithRecipient = sharedRaw !== 'false' && sharedRaw !== '0';
+
+        const prepared = await preparePaymentProofUploadDb({
+          actorUid: req.user!.uid,
+          actorEmail: String(req.user!.email ?? ''),
+          actorName: String(req.user!.name ?? ''),
+          sourceType,
+          sourceId,
+          scope,
+          rowKey: rowKey || undefined,
+          groupBy: groupBy || undefined,
+          rowLabel: rowLabel || undefined,
+          targetUid: targetUid || undefined,
+          fileName,
+          contentType,
+          buffer: req.body,
+        });
+
+        const stored = await storeEncryptedPaymentProofFile({
+          ownerId: req.user!.uid,
+          sourceType: prepared.sourceType,
+          sourceId: prepared.sourceId,
+          proofId: prepared.proofId,
+          plaintext: req.body,
+        });
+        storedPath = stored.storagePath;
+
+        const proof = await createPaymentProofRecordDb({
+          proofId: prepared.proofId,
+          ownerId: req.user!.uid,
+          ownerName: prepared.ownerName,
+          sourceType: prepared.sourceType,
+          sourceId: prepared.sourceId,
+          scope: prepared.scope,
+          rowKey: prepared.rowKey,
+          groupBy: prepared.groupBy,
+          rowLabel: prepared.rowLabel,
+          targetUid: prepared.targetUid,
+          sharedWithRecipient,
+          caption,
+          fileName,
+          contentType: prepared.verifiedContentType,
+          fileSize: req.body.length,
+          storagePath: stored.storagePath,
+          storageProvider: stored.storageProvider,
+        });
+
+        res.json({ proof });
+      } catch (error) {
+        if (storedPath) {
+          await deleteEncryptedSensitiveObject(storedPath).catch(() => {});
+        }
+        if (isAppHttpError(error)) {
+          res.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        if (isTransientDbError(error)) {
+          res.status(503).json({
+            error: 'Koneksi database sedang disiapkan. Silakan coba sesaat lagi.',
+            code: 'DB_UNAVAILABLE',
+          });
+          return;
+        }
+        console.error('Error in POST /api/payment-proofs/upload:', error);
+        res.status(500).json({
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Gagal mengunggah bukti pembayaran.',
+        });
+      }
+    },
+  );
+
   app.use(
     express.json({
       limit: '5mb',
@@ -820,6 +973,7 @@ async function startServer(): Promise<void> {
             allowed: true,
             effectiveTier: 'agency',
             formsCreatedTotal: result.formsCreatedTotal + 1,
+            formsCreatedThisMonth: result.formsCreatedThisMonth + 1,
             maxFormsTotal: null,
           });
           return;
@@ -923,14 +1077,14 @@ async function startServer(): Promise<void> {
         durationDays = PAYG_ITEMS[paygItemId].durationDays ?? 0;
       } else {
         if (rawTier !== 'pic' && rawTier !== 'creator' && rawTier !== 'agency') {
-          res.status(400).json({ error: 'Pilihan paket Pass tidak valid.' });
+          res.status(400).json({ error: 'Pilihan paket tidak valid.' });
           return;
         }
         let parsedDurationDays: PassDurationDays = 30;
         if (rawDuration !== undefined && rawDuration !== null) {
           const parsedDuration = Number(rawDuration);
           if (!isValidPassDurationDays(parsedDuration)) {
-            res.status(400).json({ error: 'Pilihan durasi Pass tidak valid (30, 90, atau 180 hari).' });
+            res.status(400).json({ error: 'Pilihan durasi paket tidak valid (30, 90, atau 180 hari).' });
             return;
           }
           parsedDurationDays = parsedDuration;
@@ -952,19 +1106,11 @@ async function startServer(): Promise<void> {
 
       try {
         await assertAccountSecuredDb(uid);
-        const apiKey = getPaymenkuApiKey();
-        if (!apiKey) {
-          res.status(503).json({
-            error:
-              'Pembayaran QRIS Paymenku belum dikonfigurasi. Atur PAYMENKU_API_KEY pada Secrets environment.',
-          });
-          return;
-        }
         const sub = await getOrCreateSubscription(uid, email);
         if (sub.isPermanentAgency || isPermanentAgencyEmail(sub.email)) {
           res.status(400).json({
             error:
-              'Akun ini sudah berstatus Agensi permanen dan tidak perlu berlangganan.',
+              'Akun ini sudah berstatus Business permanen dan tidak perlu berlangganan.',
           });
           return;
         }
@@ -1032,6 +1178,39 @@ async function startServer(): Promise<void> {
           ? computeCreditUsageIdr(subtotalAfterReferral, extras.availableCreditIdr)
           : 0;
         const amount = Math.max(0, subtotalAfterReferral - creditUsedIdr);
+
+        if (amount === 0) {
+          if (!useCredit || creditUsedIdr <= 0 || creditUsedIdr < subtotalAfterReferral) {
+            res.status(400).json({
+              error: 'Saldo kredit tidak mencukupi untuk pembayaran penuh.',
+            });
+            return;
+          }
+          const paidCreditTx = await createAndApplyZeroAmountCreditTransaction({
+            referenceId,
+            uid,
+            itemKind: rawItemKind,
+            paygItemId,
+            planTier,
+            durationDays,
+            baseAmount,
+            referralCodeUsed,
+            referrerUid,
+            referralDiscountIdr,
+            creditUsedIdr,
+          });
+          res.json(serializeTransaction(paidCreditTx));
+          return;
+        }
+
+        const apiKey = getPaymenkuApiKey();
+        if (!apiKey) {
+          res.status(503).json({
+            error:
+              'Pembayaran QRIS Paymenku belum dikonfigurasi. Atur PAYMENKU_API_KEY pada Secrets environment.',
+          });
+          return;
+        }
 
         const reusable = await findReusablePendingTransaction({
           uid,

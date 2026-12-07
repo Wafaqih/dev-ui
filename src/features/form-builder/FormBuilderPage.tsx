@@ -454,7 +454,7 @@ export function FormBuilderPage() {
             : undefined,
         );
         setUpgradeReason(
-          `Formulir berstatus Published. Untuk menambahkan komponen ${compLabel}, aktifkan Pass atau beli Ketengan komponen tersebut.`,
+          `Formulir berstatus Published. Untuk menambahkan komponen ${compLabel}, aktifkan paket berbayar atau beli Ketengan komponen tersebut.`,
         );
         setUpgradeModalOpen(true);
         return false;
@@ -474,7 +474,7 @@ export function FormBuilderPage() {
           setUpgradeInitialTab('payg');
           setUpgradeInitialPaygItem('feature_multipage_30d');
           setUpgradeReason(
-            `Batas ${entitlement.limits.maxPageBreaksPerForm} Halaman Baru per formulir telah tercapai. Upgrade Pass atau aktifkan Ketengan Halaman Baru.`,
+            `Batas ${entitlement.limits.maxPageBreaksPerForm} Halaman Baru per formulir telah tercapai. Upgrade paket atau aktifkan Ketengan Halaman Baru.`,
           );
           setUpgradeModalOpen(true);
           return false;
@@ -763,7 +763,7 @@ export function FormBuilderPage() {
       setActiveSettingModal(null);
       setUpgradeInitialTier('agency');
       setUpgradeReason(
-        `Paket ${PLAN_DEFINITIONS[entitlement.effectiveTier].name} mendukung maksimal ${maxAllowedResponses.toLocaleString('id-ID')} respons per formulir. Aktifkan Agensi Pass untuk mode tanpa batas.`,
+        `Paket ${PLAN_DEFINITIONS[entitlement.effectiveTier].name} mendukung maksimal ${maxAllowedResponses.toLocaleString('id-ID')} respons per formulir. Aktifkan paket Business untuk mode tanpa batas.`,
       );
       setUpgradeModalOpen(true);
       return;
@@ -1112,7 +1112,7 @@ export function FormBuilderPage() {
     }
     setUpgradeReason(
       customReason ??
-        `Formulir mengandung komponen premium (${names}). Aktifkan Pass mana saja untuk membuka semua fitur, atau beli Ketengan komponen terkait sebelum mempublikasikan.`,
+        `Formulir mengandung komponen premium (${names}). Aktifkan paket berbayar untuk membuka semua fitur, atau beli Ketengan komponen terkait sebelum mempublikasikan.`,
     );
     setUpgradeModalOpen(true);
   };
@@ -1146,7 +1146,7 @@ export function FormBuilderPage() {
         setUpgradeInitialTab('payg');
         setUpgradeInitialPaygItem('feature_vault_30d');
         setUpgradeReason(
-          'Formulir memakai fitur Brankas Sensitif. Aktifkan Kreator Pass atau Ketengan Brankas Sensitif sebelum mempublikasikan.',
+          'Formulir memakai fitur Brankas Sensitif. Aktifkan paket Pro atau Ketengan Brankas Sensitif sebelum mempublikasikan.',
         );
         setUpgradeModalOpen(true);
         return;
@@ -1315,7 +1315,7 @@ export function FormBuilderPage() {
     if (maxBatches <= 0) {
       setUpgradeInitialTier('pic');
       setUpgradeReason(
-        `Duplikasi sheet formulir tersedia mulai PIC Pass (hingga ${PLAN_DEFINITIONS.pic.limits.maxBatchesPerGroup} sheet/grup).`,
+        `Duplikasi sheet formulir tersedia mulai paket Plus (hingga ${PLAN_DEFINITIONS.pic.limits.maxBatchesPerGroup} sheet/grup).`,
       );
       setUpgradeModalOpen(true);
       return;
@@ -2076,7 +2076,7 @@ export function FormBuilderPage() {
                           setUpgradeInitialTab('payg');
                           setUpgradeInitialPaygItem('feature_vault_30d');
                           setUpgradeReason(
-                            'Fitur Brankas Sensitif tersedia mulai Kreator Pass atau Ketengan Brankas Sensitif (30 hari).',
+                            'Fitur Brankas Sensitif tersedia mulai paket Pro atau Ketengan Brankas Sensitif (30 hari).',
                           );
                           setUpgradeModalOpen(true);
                           return;
@@ -2305,7 +2305,7 @@ export function FormBuilderPage() {
                 <strong className="font-semibold">
                   {lockedInForm.map((t) => PREMIUM_COMPONENT_LABELS[t]).join(', ')}
                 </strong>{' '}
-                dapat dicoba dan dilihat di Preview. Untuk menerbitkan formulir, aktifkan Pass atau Ketengan saat klik Publikasikan.
+                dapat dicoba dan dilihat di Preview. Untuk menerbitkan formulir, aktifkan Paket atau Ketengan saat klik Publikasikan.
               </div>
             );
           })()}
@@ -2358,7 +2358,7 @@ export function FormBuilderPage() {
                 setUpgradeInitialTab('payg');
                 setUpgradeInitialPaygItem('feature_vault_30d');
                 setUpgradeReason(
-                  'Fitur Brankas Sensitif tersedia mulai Kreator Pass atau Ketengan Brankas Sensitif (30 hari).',
+                  'Fitur Brankas Sensitif tersedia mulai paket Pro atau Ketengan Brankas Sensitif (30 hari).',
                 );
                 setUpgradeModalOpen(true);
               }}

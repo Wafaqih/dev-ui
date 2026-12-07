@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { and, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   computeReferralRewardIdr,
+  CREDIT_VALIDITY_DAYS,
   getNextUpgradeTier,
   isValidPaygItemId,
   PASS_DURATION_PRICES_IDR,
@@ -21,7 +22,12 @@ import { AppHttpError } from './errors.ts';
 import { isTransientDbError, logDbError, withDbRetry } from './errors.ts';
 import { db } from './index.ts';
 import { createNotificationDb } from './notifications.ts';
-import { billingTransactions, userSubscriptions } from './schema.ts';
+import {
+  billingTransactions,
+  creditLedger,
+  userSubscriptions,
+  users,
+} from './schema.ts';
 
 export interface SubscriptionRecord {
   uid: string;
@@ -30,9 +36,12 @@ export interface SubscriptionRecord {
   isPermanentAgency: boolean;
   planExpiresAt: Date | null;
   formsCreatedTotal: number;
+  formsCreatedMonthly: number;
+  formsQuotaMonthKey: string | null;
   referralCode: string | null;
   referredByUid: string | null;
   creditBalanceIdr: number;
+  creditExpiresAt: Date | null;
   extraFormsQuota: number;
   extraRecapsQuota: number;
   extraTakeItemListsQuota: number;
@@ -83,9 +92,12 @@ export async function ensureBillingSchemaColumnsDb(): Promise<void> {
       try {
         await db.execute(sql`
           ALTER TABLE user_subscriptions
+            ADD COLUMN IF NOT EXISTS forms_created_monthly integer NOT NULL DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS forms_quota_month_key text,
             ADD COLUMN IF NOT EXISTS referral_code text,
             ADD COLUMN IF NOT EXISTS referred_by_uid text,
             ADD COLUMN IF NOT EXISTS credit_balance_idr integer NOT NULL DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS credit_expires_at timestamptz,
             ADD COLUMN IF NOT EXISTS extra_forms_quota integer NOT NULL DEFAULT 0,
             ADD COLUMN IF NOT EXISTS extra_recaps_quota integer NOT NULL DEFAULT 0,
             ADD COLUMN IF NOT EXISTS extra_take_item_lists_quota integer NOT NULL DEFAULT 0,
@@ -114,6 +126,27 @@ export async function ensureBillingSchemaColumnsDb(): Promise<void> {
             ADD COLUMN IF NOT EXISTS referral_reward_credited_at timestamptz,
             ADD COLUMN IF NOT EXISTS credit_deducted_at timestamptz
         `);
+        await db.execute(sql`
+          CREATE TABLE IF NOT EXISTS credit_ledger (
+            id text PRIMARY KEY,
+            uid text NOT NULL REFERENCES user_subscriptions(uid) ON DELETE CASCADE,
+            entry_type text NOT NULL,
+            amount_idr integer NOT NULL,
+            balance_after_idr integer NOT NULL,
+            reference_id text,
+            description text NOT NULL DEFAULT '',
+            expires_at timestamptz,
+            created_at timestamptz NOT NULL DEFAULT now()
+          )
+        `);
+        await db.execute(sql`
+          CREATE INDEX IF NOT EXISTS credit_ledger_uid_idx
+          ON credit_ledger (uid, created_at)
+        `);
+        await db.execute(sql`
+          CREATE INDEX IF NOT EXISTS credit_ledger_ref_idx
+          ON credit_ledger (reference_id)
+        `);
       } catch (err) {
         ensureBillingSchemaPromise = null;
         throw err;
@@ -126,6 +159,29 @@ export async function ensureBillingSchemaColumnsDb(): Promise<void> {
 function normalizePlanTier(raw: string | null | undefined): PlanTier {
   if (raw === 'pic' || raw === 'creator' || raw === 'agency') return raw;
   return 'starter';
+}
+
+export function getCurrentFormQuotaMonthKey(nowMs = Date.now()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(new Date(nowMs));
+  const year = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const month = parts.find((p) => p.type === 'month')?.value ?? '01';
+  return `${year}-${month}`;
+}
+
+export function resolveMonthlyFormsUsed(
+  sub: {
+    formsCreatedMonthly?: number | null;
+    formsQuotaMonthKey?: string | null;
+  },
+  nowMs = Date.now(),
+): number {
+  const currentKey = getCurrentFormQuotaMonthKey(nowMs);
+  if (sub.formsQuotaMonthKey !== currentKey) return 0;
+  return Math.max(0, sub.formsCreatedMonthly ?? 0);
 }
 
 function normalizePdfWatermarkConfig(raw: unknown): PdfWatermarkConfig | null {
@@ -169,9 +225,12 @@ function toSubscriptionRecord(
     isPermanentAgency: Boolean(row.isPermanentAgency),
     planExpiresAt: row.planExpiresAt ?? null,
     formsCreatedTotal: row.formsCreatedTotal,
+    formsCreatedMonthly: Math.max(0, row.formsCreatedMonthly ?? 0),
+    formsQuotaMonthKey: row.formsQuotaMonthKey ?? null,
     referralCode: row.referralCode ?? null,
     referredByUid: row.referredByUid ?? null,
     creditBalanceIdr: Math.max(0, row.creditBalanceIdr ?? 0),
+    creditExpiresAt: row.creditExpiresAt ?? null,
     extraFormsQuota: Math.max(0, row.extraFormsQuota ?? 0),
     extraRecapsQuota: Math.max(0, row.extraRecapsQuota ?? 0),
     extraTakeItemListsQuota: Math.max(0, row.extraTakeItemListsQuota ?? 0),
@@ -341,9 +400,12 @@ export async function getOrCreateSubscription(
         isPermanentAgency: isPerm,
         planExpiresAt: null,
         formsCreatedTotal: 0,
+        formsCreatedMonthly: 0,
+        formsQuotaMonthKey: null,
         referralCode: null,
         referredByUid: null,
         creditBalanceIdr: 0,
+        creditExpiresAt: null,
         extraFormsQuota: 0,
         extraRecapsQuota: 0,
         extraTakeItemListsQuota: 0,
@@ -487,6 +549,7 @@ export async function consumeFormQuotaTx(
   allowed: boolean;
   effectiveTier: PlanTier;
   formsCreatedTotal: number;
+  formsCreatedThisMonth: number;
   maxFormsTotal: number | null;
   message?: string;
 }> {
@@ -497,6 +560,8 @@ export async function consumeFormQuotaTx(
       : 0;
 
   const isPerm = isPermanentAgencyEmail(cleanEmail);
+  const nowMs = Date.now();
+  const currentMonthKey = getCurrentFormQuotaMonthKey(nowMs);
 
   await tx
     .insert(userSubscriptions)
@@ -507,6 +572,8 @@ export async function consumeFormQuotaTx(
       isPermanentAgency: isPerm,
       planExpiresAt: null,
       formsCreatedTotal: floor,
+      formsCreatedMonthly: 0,
+      formsQuotaMonthKey: currentMonthKey,
     })
     .onConflictDoNothing({ target: userSubscriptions.uid });
 
@@ -522,8 +589,11 @@ export async function consumeFormQuotaTx(
   }
 
   const permanentAgency = Boolean(row.isPermanentAgency) || isPerm;
-  const currentCount = Math.max(row.formsCreatedTotal, floor);
-  const nowMs = Date.now();
+  const currentTotalCount = Math.max(row.formsCreatedTotal, floor);
+  const currentMonthlyCount =
+    row.formsQuotaMonthKey === currentMonthKey
+      ? Math.max(0, row.formsCreatedMonthly ?? 0)
+      : 0;
   const { effectiveTier } = resolveEffectiveTier(
     normalizePlanTier(row.planTier),
     row.planExpiresAt ? row.planExpiresAt.getTime() : null,
@@ -532,12 +602,22 @@ export async function consumeFormQuotaTx(
   );
   const limits = resolveEffectiveLimits(effectiveTier, row, nowMs);
   const maxFormsTotal = limits.maxFormsTotal;
+  const isStarterMonthly = effectiveTier === 'starter';
+  const currentUsageCount = isStarterMonthly ? currentMonthlyCount : currentTotalCount;
 
-  if (maxFormsTotal !== null && currentCount >= maxFormsTotal) {
-    if (currentCount > row.formsCreatedTotal) {
+  if (maxFormsTotal !== null && currentUsageCount >= maxFormsTotal) {
+    if (
+      currentTotalCount > row.formsCreatedTotal ||
+      row.formsQuotaMonthKey !== currentMonthKey
+    ) {
       await tx
         .update(userSubscriptions)
-        .set({ formsCreatedTotal: currentCount, updatedAt: new Date() })
+        .set({
+          formsCreatedTotal: currentTotalCount,
+          formsCreatedMonthly: currentMonthlyCount,
+          formsQuotaMonthKey: currentMonthKey,
+          updatedAt: new Date(),
+        })
         .where(eq(userSubscriptions.uid, uid));
     }
 
@@ -552,16 +632,18 @@ export async function consumeFormQuotaTx(
     return {
       allowed: false,
       effectiveTier,
-      formsCreatedTotal: currentCount,
+      formsCreatedTotal: currentTotalCount,
+      formsCreatedThisMonth: currentMonthlyCount,
       maxFormsTotal,
       message:
         effectiveTier === 'starter'
-          ? `Batas ${maxFormsTotal} formulir paket Starter telah tercapai. Aktifkan ${nextPlan.name} untuk ${nextLimitLabel} atau tambah kuota lewat Ketengan.`
+          ? `Batas ${maxFormsTotal} formulir gratis bulan ini pada paket Starter telah tercapai. Aktifkan ${nextPlan.name} untuk ${nextLimitLabel} atau tambah kuota lewat Ketengan.`
           : `Batas ${maxFormsTotal} formulir pada ${currentPlan.name} telah tercapai. Upgrade ke ${nextPlan.name} atau tambah +5 kuota lewat Ketengan.`,
     };
   }
 
-  const nextCount = currentCount + 1;
+  const nextTotalCount = currentTotalCount + 1;
+  const nextMonthlyCount = currentMonthlyCount + 1;
   await tx
     .update(userSubscriptions)
     .set({
@@ -573,7 +655,9 @@ export async function consumeFormQuotaTx(
             planExpiresAt: null,
           }
         : {}),
-      formsCreatedTotal: nextCount,
+      formsCreatedTotal: nextTotalCount,
+      formsCreatedMonthly: nextMonthlyCount,
+      formsQuotaMonthKey: currentMonthKey,
       updatedAt: new Date(),
     })
     .where(eq(userSubscriptions.uid, uid));
@@ -581,7 +665,8 @@ export async function consumeFormQuotaTx(
   return {
     allowed: true,
     effectiveTier,
-    formsCreatedTotal: nextCount,
+    formsCreatedTotal: nextTotalCount,
+    formsCreatedThisMonth: nextMonthlyCount,
     maxFormsTotal,
   };
 }
@@ -594,6 +679,7 @@ export async function checkAndIncrementFormQuota(
   allowed: boolean;
   effectiveTier: PlanTier;
   formsCreatedTotal: number;
+  formsCreatedThisMonth: number;
   maxFormsTotal: number | null;
   message?: string;
 }> {
@@ -738,63 +824,272 @@ export async function ensureUserReferralCode(uid: string): Promise<string | null
   }
 }
 
+export interface CreditLedgerEntry {
+  id: string;
+  entryType: 'referral_reward' | 'checkout_spend' | 'expired' | 'adjustment';
+  amountIdr: number;
+  balanceAfterIdr: number;
+  referenceId: string | null;
+  description: string;
+  expiresAtMs: number | null;
+  createdAtMs: number;
+}
+
 export interface BillingAccountExtras {
   isFirstTimeBuyer: boolean;
   canUseReferralDiscount: boolean;
   canShareReferral: boolean;
   referralCode: string | null;
+  creditBalanceIdr: number;
+  creditExpiresAtMs: number | null;
   reservedCreditIdr: number;
   availableCreditIdr: number;
   referralStats: {
     invitedPaidCount: number;
     totalEarnedIdr: number;
   };
+  creditLedger: CreditLedgerEntry[];
+}
+
+function buildLedgerId(): string {
+  return `crd_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
+}
+
+function normalizeLedgerEntryType(
+  raw: string,
+): CreditLedgerEntry['entryType'] {
+  if (
+    raw === 'referral_reward' ||
+    raw === 'checkout_spend' ||
+    raw === 'expired' ||
+    raw === 'adjustment'
+  ) {
+    return raw;
+  }
+  return 'adjustment';
+}
+
+function formatTransactionLabelForLedger(
+  itemKind: string,
+  paygItemId: string | null,
+  planTier: string,
+  durationDays: number,
+): string {
+  if (itemKind === 'payg' && isValidPaygItemId(paygItemId)) {
+    return PAYG_ITEMS[paygItemId].name;
+  }
+  const tierName =
+    planTier === 'pic' || planTier === 'creator' || planTier === 'agency'
+      ? PLAN_DEFINITIONS[planTier].name
+      : planTier;
+  return `Paket ${tierName} (${durationDays} hari)`;
+}
+
+async function expireStaleCreditInTx(
+  tx: BillingTxClient,
+  uid: string,
+  now: Date,
+): Promise<{ creditBalanceIdr: number; creditExpiresAt: Date | null }> {
+  const rows = await tx
+    .select({
+      creditBalanceIdr: userSubscriptions.creditBalanceIdr,
+      creditExpiresAt: userSubscriptions.creditExpiresAt,
+    })
+    .from(userSubscriptions)
+    .where(eq(userSubscriptions.uid, uid))
+    .for('update');
+
+  const current = rows[0];
+  if (!current) {
+    return { creditBalanceIdr: 0, creditExpiresAt: null };
+  }
+
+  const balance = Math.max(0, current.creditBalanceIdr ?? 0);
+  if (
+    balance > 0 &&
+    current.creditExpiresAt &&
+    current.creditExpiresAt.getTime() <= now.getTime()
+  ) {
+    const pendingReservedRows = await tx
+      .select({
+        total: sql<number>`coalesce(sum(${billingTransactions.creditUsedIdr}), 0)::int`,
+      })
+      .from(billingTransactions)
+      .where(
+        and(
+          eq(billingTransactions.uid, uid),
+          eq(billingTransactions.status, 'pending'),
+          gt(billingTransactions.creditUsedIdr, 0),
+          or(
+            isNull(billingTransactions.expiresAt),
+            gt(billingTransactions.expiresAt, now),
+          ),
+        ),
+      );
+    const reserved = Math.max(0, pendingReservedRows[0]?.total ?? 0);
+    const expirableAmount = Math.max(0, balance - reserved);
+    if (expirableAmount > 0) {
+      const nextBalance = balance - expirableAmount;
+      await tx
+        .update(userSubscriptions)
+        .set({
+          creditBalanceIdr: nextBalance,
+          creditExpiresAt: nextBalance > 0 ? current.creditExpiresAt : null,
+          updatedAt: now,
+        })
+        .where(eq(userSubscriptions.uid, uid));
+
+      await tx.insert(creditLedger).values({
+        id: buildLedgerId(),
+        uid,
+        entryType: 'expired',
+        amountIdr: -expirableAmount,
+        balanceAfterIdr: nextBalance,
+        referenceId: null,
+        description: 'Masa berlaku saldo kredit telah habis.',
+        expiresAt: current.creditExpiresAt,
+        createdAt: now,
+      });
+
+      return {
+        creditBalanceIdr: nextBalance,
+        creditExpiresAt: nextBalance > 0 ? current.creditExpiresAt : null,
+      };
+    }
+  }
+
+  return {
+    creditBalanceIdr: balance,
+    creditExpiresAt: current.creditExpiresAt ?? null,
+  };
+}
+
+async function expireStaleCreditIfNeeded(
+  sub: SubscriptionRecord,
+): Promise<{ creditBalanceIdr: number; creditExpiresAt: Date | null }> {
+  const balance = Math.max(0, sub.creditBalanceIdr ?? 0);
+  if (
+    balance <= 0 ||
+    !sub.creditExpiresAt ||
+    sub.creditExpiresAt.getTime() > Date.now()
+  ) {
+    return {
+      creditBalanceIdr: balance,
+      creditExpiresAt: sub.creditExpiresAt ?? null,
+    };
+  }
+
+  try {
+    return await db.transaction((tx) =>
+      expireStaleCreditInTx(tx, sub.uid, new Date()),
+    );
+  } catch (error) {
+    logDbError('expireStaleCreditIfNeeded', error);
+    return {
+      creditBalanceIdr: balance,
+      creditExpiresAt: sub.creditExpiresAt ?? null,
+    };
+  }
+}
+
+async function getUserSecurityRecord(uid: string): Promise<{
+  isSecured: boolean;
+  googleUid: string | null;
+}> {
+  try {
+    const rows = await db
+      .select({
+        passwordHash: users.passwordHash,
+        googleUid: users.googleUid,
+      })
+      .from(users)
+      .where(eq(users.uid, uid))
+      .limit(1);
+    const row = rows[0];
+    return {
+      isSecured: Boolean(row?.passwordHash || row?.googleUid),
+      googleUid: row?.googleUid ?? null,
+    };
+  } catch {
+    return { isSecured: false, googleUid: null };
+  }
 }
 
 export async function getBillingAccountExtras(
   sub: SubscriptionRecord,
 ): Promise<BillingAccountExtras> {
   const permanent = Boolean(sub.isPermanentAgency || isPermanentAgencyEmail(sub.email));
-  const [paidPassBefore, paidAnyBefore, reservedCreditIdr, statsRows] =
-    await Promise.all([
-      hasUserPaidPassBefore(sub.uid),
-      hasAnyPaidTransaction(sub.uid),
-      getReservedCreditIdr(sub.uid),
-      db
-        .select({
-          invitedPaidCount: sql<number>`count(*)::int`,
-          totalEarnedIdr: sql<number>`coalesce(sum(greatest(500, (round((${billingTransactions.amount} * 15.0) / 100.0 / 100.0) * 100)::int)), 0)::int`,
-        })
-        .from(billingTransactions)
-        .where(
-          and(
-            eq(billingTransactions.referrerUid, sub.uid),
-            eq(billingTransactions.status, 'paid'),
-          ),
-        )
-        .catch(() => [{ invitedPaidCount: 0, totalEarnedIdr: 0 }]),
-    ]);
+  const [
+    freshCredit,
+    userSecurity,
+    paidPassBefore,
+    reservedCreditIdr,
+    statsRows,
+    ledgerRows,
+  ] = await Promise.all([
+    expireStaleCreditIfNeeded(sub),
+    getUserSecurityRecord(sub.uid),
+    hasUserPaidPassBefore(sub.uid),
+    getReservedCreditIdr(sub.uid),
+    db
+      .select({
+        invitedPaidCount: sql<number>`count(*)::int`,
+        totalEarnedIdr: sql<number>`coalesce(sum(greatest(500, (round((${billingTransactions.amount} * 15.0) / 100.0 / 100.0) * 100)::int)), 0)::int`,
+      })
+      .from(billingTransactions)
+      .where(
+        and(
+          eq(billingTransactions.referrerUid, sub.uid),
+          eq(billingTransactions.status, 'paid'),
+          gt(billingTransactions.amount, 0),
+        ),
+      )
+      .catch(() => [{ invitedPaidCount: 0, totalEarnedIdr: 0 }]),
+    db
+      .select()
+      .from(creditLedger)
+      .where(eq(creditLedger.uid, sub.uid))
+      .orderBy(desc(creditLedger.createdAt))
+      .limit(20)
+      .catch(() => []),
+  ]);
 
   const isFirstTimeBuyer = !permanent && !paidPassBefore;
   const canUseReferralDiscount =
-    !permanent && !paidAnyBefore && !sub.referredByUid;
-  const canShareReferral = permanent || paidAnyBefore;
+    !permanent && !(await hasAnyPaidTransaction(sub.uid)) && !sub.referredByUid;
+  const canShareReferral = permanent || userSecurity.isSecured;
   const referralCode = canShareReferral
     ? sub.referralCode ?? (await ensureUserReferralCode(sub.uid))
     : null;
-  const availableCreditIdr = Math.max(0, sub.creditBalanceIdr - reservedCreditIdr);
+  const creditBalanceIdr = Math.max(0, freshCredit.creditBalanceIdr);
+  const availableCreditIdr = Math.max(0, creditBalanceIdr - reservedCreditIdr);
 
   return {
     isFirstTimeBuyer,
     canUseReferralDiscount,
     canShareReferral,
     referralCode,
+    creditBalanceIdr,
+    creditExpiresAtMs:
+      creditBalanceIdr > 0 && freshCredit.creditExpiresAt
+        ? freshCredit.creditExpiresAt.getTime()
+        : null,
     reservedCreditIdr,
     availableCreditIdr,
     referralStats: {
       invitedPaidCount: Math.max(0, statsRows[0]?.invitedPaidCount ?? 0),
       totalEarnedIdr: Math.max(0, statsRows[0]?.totalEarnedIdr ?? 0),
     },
+    creditLedger: ledgerRows.map((entry) => ({
+      id: entry.id,
+      entryType: normalizeLedgerEntryType(entry.entryType),
+      amountIdr: entry.amountIdr,
+      balanceAfterIdr: Math.max(0, entry.balanceAfterIdr),
+      referenceId: entry.referenceId ?? null,
+      description: entry.description,
+      expiresAtMs: entry.expiresAt ? entry.expiresAt.getTime() : null,
+      createdAtMs: entry.createdAt.getTime(),
+    })),
   };
 }
 
@@ -814,9 +1109,12 @@ export async function validateReferralCodeForCheckout(
     return { valid: false, reason: 'Format kode referral tidak valid.' };
   }
 
-  const buyerSub = await getOrCreateSubscription(buyerUid, buyerEmail);
+  const [buyerSub, buyerSecurity] = await Promise.all([
+    getOrCreateSubscription(buyerUid, buyerEmail),
+    getUserSecurityRecord(buyerUid),
+  ]);
   if (buyerSub.isPermanentAgency || isPermanentAgencyEmail(buyerSub.email)) {
-    return { valid: false, reason: 'Akun Agensi permanen tidak memerlukan kode referral.' };
+    return { valid: false, reason: 'Akun Business permanen tidak memerlukan kode referral.' };
   }
   if (buyerSub.referredByUid) {
     return { valid: false, reason: 'Akun ini sudah pernah menggunakan kode referral.' };
@@ -847,9 +1145,19 @@ export async function validateReferralCodeForCheckout(
     return { valid: false, reason: 'Kode referral tidak dapat digunakan pada akun yang sama.' };
   }
 
+  const ownerSecurity = await getUserSecurityRecord(owner.uid);
+  if (
+    ownerSecurity.googleUid &&
+    buyerSecurity.googleUid &&
+    ownerSecurity.googleUid === buyerSecurity.googleUid
+  ) {
+    return { valid: false, reason: 'Kode referral tidak dapat digunakan pada akun Google yang sama.' };
+  }
+
   const ownerEligible =
     Boolean(owner.isPermanentAgency) ||
     isPermanentAgencyEmail(owner.email) ||
+    ownerSecurity.isSecured ||
     (await hasAnyPaidTransaction(owner.uid));
 
   if (!ownerEligible) {
@@ -880,28 +1188,62 @@ export async function createPendingTransaction(input: {
 }): Promise<BillingTransactionRecord> {
   try {
     await ensureBillingSchemaColumnsDb();
-    const rows = await db
-      .insert(billingTransactions)
-      .values({
-        referenceId: input.referenceId,
-        uid: input.uid,
-        itemKind: input.itemKind ?? 'pass',
-        paygItemId: input.paygItemId ?? null,
-        planTier: input.planTier,
-        durationDays: input.durationDays,
-        baseAmount: input.baseAmount,
-        amount: input.amount,
-        referralCodeUsed: input.referralCodeUsed ?? null,
-        referrerUid: input.referrerUid ?? null,
-        referralDiscountIdr: Math.max(0, input.referralDiscountIdr ?? 0),
-        creditUsedIdr: Math.max(0, input.creditUsedIdr ?? 0),
-        channelCode: input.channelCode,
-        status: 'pending',
-      })
-      .returning();
+    const creditToReserve = Math.max(0, input.creditUsedIdr ?? 0);
 
-    return rows[0];
+    return await db.transaction(async (tx) => {
+      if (creditToReserve > 0) {
+        const now = new Date();
+        const fresh = await expireStaleCreditInTx(tx, input.uid, now);
+        const pendingRows = await tx
+          .select({
+            total: sql<number>`coalesce(sum(${billingTransactions.creditUsedIdr}), 0)::int`,
+          })
+          .from(billingTransactions)
+          .where(
+            and(
+              eq(billingTransactions.uid, input.uid),
+              eq(billingTransactions.status, 'pending'),
+              gt(billingTransactions.creditUsedIdr, 0),
+              or(
+                isNull(billingTransactions.expiresAt),
+                gt(billingTransactions.expiresAt, now),
+              ),
+            ),
+          );
+        const reserved = Math.max(0, pendingRows[0]?.total ?? 0);
+        const available = Math.max(0, fresh.creditBalanceIdr - reserved);
+        if (available < creditToReserve) {
+          throw new AppHttpError(
+            409,
+            'Saldo kredit tersedia tidak mencukupi atau sedang digunakan pada transaksi QRIS lain.',
+          );
+        }
+      }
+
+      const rows = await tx
+        .insert(billingTransactions)
+        .values({
+          referenceId: input.referenceId,
+          uid: input.uid,
+          itemKind: input.itemKind ?? 'pass',
+          paygItemId: input.paygItemId ?? null,
+          planTier: input.planTier,
+          durationDays: input.durationDays,
+          baseAmount: input.baseAmount,
+          amount: input.amount,
+          referralCodeUsed: input.referralCodeUsed ?? null,
+          referrerUid: input.referrerUid ?? null,
+          referralDiscountIdr: Math.max(0, input.referralDiscountIdr ?? 0),
+          creditUsedIdr: creditToReserve,
+          channelCode: input.channelCode,
+          status: 'pending',
+        })
+        .returning();
+
+      return rows[0];
+    });
   } catch (error) {
+    if (error instanceof AppHttpError) throw error;
     logDbError('createPendingTransaction', error);
     throw new Error('Gagal membuat catatan transaksi pembayaran.', {
       cause: error,
@@ -1095,6 +1437,391 @@ export async function listUserTransactions(
   }
 }
 
+async function notifyAppliedTransaction(params: {
+  referenceId: string;
+  uid: string;
+  itemKind: 'pass' | 'payg';
+  paygItemId: PaygItemId | null;
+  planTier: PlanTier;
+  planExpiresAt: Date | null;
+  paidByCreditOnly: boolean;
+  rewardInfo: { referrerUid: string; rewardIdr: number } | null;
+}) {
+  if (params.itemKind === 'payg' && params.paygItemId) {
+    const paygDef = PAYG_ITEMS[params.paygItemId];
+    await createNotificationDb({
+      userId: params.uid,
+      category: 'billing',
+      eventKey: `billing_paid:${params.referenceId}`,
+      title: 'Ketengan aktif',
+      message: params.paidByCreditOnly
+        ? `Pembelian ${paygDef.name} dengan saldo kredit telah aktif di akun Anda.`
+        : `Pembayaran ${paygDef.name} telah dikonfirmasi dan langsung aktif di akun Anda.`,
+      link: '/account',
+    });
+  } else {
+    const planName = PLAN_DEFINITIONS[params.planTier].name;
+    const activeSuffix = params.planExpiresAt
+      ? 'aktif hingga ' +
+        new Intl.DateTimeFormat('id-ID', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }).format(params.planExpiresAt)
+      : 'aktif';
+    await createNotificationDb({
+      userId: params.uid,
+      category: 'billing',
+      eventKey: `billing_paid:${params.referenceId}`,
+      title: 'Paket berhasil diaktifkan',
+      message: params.paidByCreditOnly
+        ? `Aktivasi ${planName} (${activeSuffix}) menggunakan saldo kredit berhasil.`
+        : `Pembayaran ${planName} (${activeSuffix}) telah dikonfirmasi.`,
+      link: '/account',
+    });
+  }
+
+  if (params.rewardInfo) {
+    const formattedReward = new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      maximumFractionDigits: 0,
+    }).format(params.rewardInfo.rewardIdr);
+    await createNotificationDb({
+      userId: params.rewardInfo.referrerUid,
+      category: 'billing',
+      eventKey: `referral_reward:${params.referenceId}`,
+      title: 'Kredit referral masuk',
+      message: `Teman Anda baru saja berlangganan menggunakan kode referral Anda. Kredit saldo sebesar ${formattedReward} telah ditambahkan ke akun Anda.`,
+      link: '/account',
+    });
+  }
+}
+
+async function applyPaidTxRowInTx(
+  tx: BillingTxClient,
+  txRow: typeof billingTransactions.$inferSelect,
+  subRow: typeof userSubscriptions.$inferSelect | undefined,
+  paidAt: Date,
+  now: Date,
+) {
+  const nowMs = now.getTime();
+  const isPayg = txRow.itemKind === 'payg' && isValidPaygItemId(txRow.paygItemId);
+  const paygItemId = isPayg ? (txRow.paygItemId as PaygItemId) : null;
+
+  let nextTier: PlanTier = normalizePlanTier(subRow?.planTier);
+  let nextExpiresAt: Date | null = subRow?.planExpiresAt ?? null;
+  let nextExtraForms = Math.max(0, subRow?.extraFormsQuota ?? 0);
+  let nextExtraRecaps = Math.max(0, subRow?.extraRecapsQuota ?? 0);
+  let nextExtraTakeItemLists = Math.max(0, subRow?.extraTakeItemListsQuota ?? 0);
+  let nextExtraMembers = Math.max(0, subRow?.extraMembersQuota ?? 0);
+  let nextExtraPartners = Math.max(0, subRow?.extraPartnersQuota ?? 0);
+  let nextVaultExpiresAt: Date | null = subRow?.vaultAddonExpiresAt ?? null;
+  let nextMultipageExpiresAt: Date | null = subRow?.multipageAddonExpiresAt ?? null;
+  let nextCleanPdfExpiresAt: Date | null = subRow?.cleanPdfAddonExpiresAt ?? null;
+  const nextComponentAddons = normalizeComponentAddonsMap(
+    subRow?.componentAddonsExpiresAt,
+  );
+
+  if (isPayg && paygItemId) {
+    const addonDurationMs = 30 * 24 * 60 * 60 * 1000;
+    const paygDef = PAYG_ITEMS[paygItemId];
+    if (paygItemId === 'extra_forms_5') {
+      nextExtraForms += 5;
+    } else if (paygItemId === 'extra_recaps_3') {
+      nextExtraRecaps += 3;
+    } else if (paygItemId === 'extra_take_items_3') {
+      nextExtraTakeItemLists += 3;
+    } else if (paygItemId === 'extra_members_25') {
+      nextExtraMembers += 10;
+    } else if (paygItemId === 'extra_partners_3') {
+      nextExtraPartners += 3;
+    } else if (paygItemId === 'feature_vault_30d') {
+      const baseMs = Math.max(nowMs, subRow?.vaultAddonExpiresAt?.getTime() ?? 0);
+      nextVaultExpiresAt = new Date(baseMs + addonDurationMs);
+    } else if (paygItemId === 'feature_multipage_30d') {
+      const baseMs = Math.max(nowMs, subRow?.multipageAddonExpiresAt?.getTime() ?? 0);
+      nextMultipageExpiresAt = new Date(baseMs + addonDurationMs);
+    } else if (paygItemId === 'clean_pdf_30d') {
+      const baseMs = Math.max(nowMs, subRow?.cleanPdfAddonExpiresAt?.getTime() ?? 0);
+      nextCleanPdfExpiresAt = new Date(baseMs + addonDurationMs);
+    } else if (paygDef.componentType) {
+      const prevExp = nextComponentAddons[paygDef.componentType] ?? 0;
+      nextComponentAddons[paygDef.componentType] =
+        Math.max(nowMs, prevExp) + addonDurationMs;
+    }
+  } else {
+    const durationMs = Math.max(1, txRow.durationDays) * 24 * 60 * 60 * 1000;
+    const currentExpiryMs = subRow?.planExpiresAt?.getTime() ?? 0;
+    const txTier: PaidPlanTier =
+      txRow.planTier === 'agency'
+        ? 'agency'
+        : txRow.planTier === 'creator'
+          ? 'creator'
+          : 'pic';
+    const currentTier = normalizePlanTier(subRow?.planTier);
+    const hasUnexpiredPaidPass =
+      currentTier !== 'starter' &&
+      subRow?.planExpiresAt != null &&
+      currentExpiryMs > nowMs;
+
+    if (subRow?.isPermanentAgency) {
+      nextTier = 'agency';
+      nextExpiresAt = null;
+    } else if (!hasUnexpiredPaidPass) {
+      nextTier = txTier;
+      nextExpiresAt = new Date(nowMs + durationMs);
+    } else if (txTier === currentTier) {
+      nextTier = currentTier;
+      nextExpiresAt = new Date(Math.max(nowMs, currentExpiryMs) + durationMs);
+    } else if (PLAN_TIER_RANK[txTier] > PLAN_TIER_RANK[currentTier]) {
+      const remainingMs = Math.max(0, currentExpiryMs - nowMs);
+      const currentPrice = Math.max(
+        1,
+        PASS_DURATION_PRICES_IDR[currentTier as PaidPlanTier][30],
+      );
+      const txPrice = Math.max(1, PASS_DURATION_PRICES_IDR[txTier][30]);
+      const ratio = Math.min(1, currentPrice / txPrice);
+      const convertedRemainingMs = Math.round(remainingMs * ratio);
+      nextTier = txTier;
+      nextExpiresAt = new Date(nowMs + durationMs + convertedRemainingMs);
+    } else {
+      const currentPrice = Math.max(
+        1,
+        PASS_DURATION_PRICES_IDR[currentTier as PaidPlanTier][30],
+      );
+      const txPrice = Math.max(1, PASS_DURATION_PRICES_IDR[txTier][30]);
+      const ratio = Math.min(1, txPrice / currentPrice);
+      const convertedPaidMs = Math.max(60 * 60 * 1000, Math.round(durationMs * ratio));
+      nextTier = currentTier as PaidPlanTier;
+      nextExpiresAt = new Date(Math.max(nowMs, currentExpiryMs) + convertedPaidMs);
+    }
+  }
+
+  const creditToDeduct =
+    txRow.creditDeductedAt === null
+      ? Math.min(
+          Math.max(0, txRow.creditUsedIdr ?? 0),
+          Math.max(0, subRow?.creditBalanceIdr ?? 0),
+        )
+      : 0;
+  const nextCreditBalance = Math.max(
+    0,
+    (subRow?.creditBalanceIdr ?? 0) - creditToDeduct,
+  );
+  const nextBuyerCreditExpiresAt =
+    nextCreditBalance > 0 ? (subRow?.creditExpiresAt ?? null) : null;
+
+  const txLabel = formatTransactionLabelForLedger(
+    txRow.itemKind,
+    txRow.paygItemId,
+    txRow.planTier,
+    txRow.durationDays,
+  );
+
+  if (creditToDeduct > 0) {
+    await tx.insert(creditLedger).values({
+      id: buildLedgerId(),
+      uid: txRow.uid,
+      entryType: 'checkout_spend',
+      amountIdr: -creditToDeduct,
+      balanceAfterIdr: nextCreditBalance,
+      referenceId: txRow.referenceId,
+      description: `Pembelian ${txLabel}`,
+      expiresAt: nextBuyerCreditExpiresAt,
+      createdAt: now,
+    });
+  }
+
+  let rewardInfo: { referrerUid: string; rewardIdr: number } | null = null;
+  const shouldCreditReferrer =
+    Boolean(txRow.referrerUid) &&
+    txRow.referrerUid !== txRow.uid &&
+    txRow.referralRewardCreditedAt === null &&
+    txRow.amount > 0;
+
+  if (shouldCreditReferrer && txRow.referrerUid) {
+    const rewardIdr = computeReferralRewardIdr(txRow.amount);
+    if (rewardIdr > 0) {
+      const refFresh = await expireStaleCreditInTx(tx, txRow.referrerUid, now);
+      const nextRefBalance = Math.max(0, refFresh.creditBalanceIdr) + rewardIdr;
+      const nextRefExpiresAt = new Date(
+        nowMs + CREDIT_VALIDITY_DAYS * 24 * 60 * 60 * 1000,
+      );
+      await tx
+        .update(userSubscriptions)
+        .set({
+          creditBalanceIdr: nextRefBalance,
+          creditExpiresAt: nextRefExpiresAt,
+          updatedAt: now,
+        })
+        .where(eq(userSubscriptions.uid, txRow.referrerUid));
+
+      await tx.insert(creditLedger).values({
+        id: buildLedgerId(),
+        uid: txRow.referrerUid,
+        entryType: 'referral_reward',
+        amountIdr: rewardIdr,
+        balanceAfterIdr: nextRefBalance,
+        referenceId: txRow.referenceId,
+        description: `Reward referral dari ${txLabel}`,
+        expiresAt: nextRefExpiresAt,
+        createdAt: now,
+      });
+
+      rewardInfo = { referrerUid: txRow.referrerUid, rewardIdr };
+    }
+  }
+
+  const updatedTxRows = await tx
+    .update(billingTransactions)
+    .set({
+      status: 'paid',
+      paidAt: txRow.paidAt ?? paidAt,
+      appliedAt: now,
+      creditDeductedAt: txRow.creditUsedIdr > 0 ? (txRow.creditDeductedAt ?? now) : null,
+      referralRewardCreditedAt: rewardInfo ? now : txRow.referralRewardCreditedAt,
+      updatedAt: now,
+    })
+    .where(eq(billingTransactions.id, txRow.id))
+    .returning();
+
+  await tx
+    .update(userSubscriptions)
+    .set({
+      planTier: nextTier,
+      planExpiresAt: nextExpiresAt,
+      creditBalanceIdr: nextCreditBalance,
+      creditExpiresAt: nextBuyerCreditExpiresAt,
+      referredByUid:
+        subRow?.referredByUid ??
+        (txRow.referrerUid && txRow.referrerUid !== txRow.uid
+          ? txRow.referrerUid
+          : null),
+      extraFormsQuota: nextExtraForms,
+      extraRecapsQuota: nextExtraRecaps,
+      extraTakeItemListsQuota: nextExtraTakeItemLists,
+      extraMembersQuota: nextExtraMembers,
+      extraPartnersQuota: nextExtraPartners,
+      vaultAddonExpiresAt: nextVaultExpiresAt,
+      multipageAddonExpiresAt: nextMultipageExpiresAt,
+      cleanPdfAddonExpiresAt: nextCleanPdfExpiresAt,
+      componentAddonsExpiresAt: nextComponentAddons,
+      updatedAt: now,
+    })
+    .where(eq(userSubscriptions.uid, txRow.uid));
+
+  return {
+    alreadyApplied: false,
+    uid: txRow.uid,
+    itemKind: isPayg ? ('payg' as const) : ('pass' as const),
+    paygItemId,
+    planTier: nextTier,
+    planExpiresAt: nextExpiresAt,
+    rewardInfo,
+    updatedTx: updatedTxRows[0] ?? txRow,
+  };
+}
+
+export async function createAndApplyZeroAmountCreditTransaction(input: {
+  referenceId: string;
+  uid: string;
+  itemKind: 'pass' | 'payg';
+  paygItemId: PaygItemId | null;
+  planTier: PaidPlanTier | 'payg';
+  durationDays: number;
+  baseAmount: number;
+  referralCodeUsed?: string | null;
+  referrerUid?: string | null;
+  referralDiscountIdr?: number;
+  creditUsedIdr: number;
+}): Promise<BillingTransactionRecord> {
+  try {
+    await ensureBillingSchemaColumnsDb();
+    const creditUsedIdr = Math.max(0, Math.floor(input.creditUsedIdr));
+    if (creditUsedIdr <= 0) {
+      throw new AppHttpError(400, 'Nominal kredit untuk transaksi ini tidak valid.');
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const now = new Date();
+      const fresh = await expireStaleCreditInTx(tx, input.uid, now);
+      const pendingRows = await tx
+        .select({
+          total: sql<number>`coalesce(sum(${billingTransactions.creditUsedIdr}), 0)::int`,
+        })
+        .from(billingTransactions)
+        .where(
+          and(
+            eq(billingTransactions.uid, input.uid),
+            eq(billingTransactions.status, 'pending'),
+            gt(billingTransactions.creditUsedIdr, 0),
+            or(
+              isNull(billingTransactions.expiresAt),
+              gt(billingTransactions.expiresAt, now),
+            ),
+          ),
+        );
+      const reserved = Math.max(0, pendingRows[0]?.total ?? 0);
+      const available = Math.max(0, fresh.creditBalanceIdr - reserved);
+      if (available < creditUsedIdr) {
+        throw new AppHttpError(
+          409,
+          'Saldo kredit tersedia tidak mencukupi atau sedang digunakan pada transaksi QRIS pending.',
+        );
+      }
+
+      const subRows = await tx
+        .select()
+        .from(userSubscriptions)
+        .where(eq(userSubscriptions.uid, input.uid))
+        .for('update');
+      const subRow = subRows[0];
+
+      const inserted = await tx
+        .insert(billingTransactions)
+        .values({
+          referenceId: input.referenceId,
+          uid: input.uid,
+          itemKind: input.itemKind,
+          paygItemId: input.paygItemId,
+          planTier: input.planTier,
+          durationDays: input.durationDays,
+          baseAmount: input.baseAmount,
+          amount: 0,
+          referralCodeUsed: input.referralCodeUsed ?? null,
+          referrerUid: input.referrerUid ?? null,
+          referralDiscountIdr: Math.max(0, input.referralDiscountIdr ?? 0),
+          creditUsedIdr,
+          channelCode: 'credit',
+          status: 'pending',
+        })
+        .returning();
+
+      return applyPaidTxRowInTx(tx, inserted[0], subRow, now, now);
+    });
+
+    await notifyAppliedTransaction({
+      referenceId: input.referenceId,
+      uid: result.uid,
+      itemKind: result.itemKind,
+      paygItemId: result.paygItemId,
+      planTier: result.planTier,
+      planExpiresAt: result.planExpiresAt,
+      paidByCreditOnly: true,
+      rewardInfo: result.rewardInfo,
+    });
+
+    return result.updatedTx;
+  } catch (error) {
+    if (error instanceof AppHttpError) throw error;
+    logDbError('createAndApplyZeroAmountCreditTransaction', error);
+    throw new Error('Gagal memproses pembayaran dengan saldo kredit.', {
+      cause: error,
+    });
+  }
+}
+
 export async function applyPaidTransactionIdempotent(
   referenceId: string,
   paidAt: Date = new Date(),
@@ -1140,221 +1867,20 @@ export async function applyPaidTransactionIdempotent(
         };
       }
 
-      const now = new Date();
-      const nowMs = now.getTime();
-      const isPayg = txRow.itemKind === 'payg' && isValidPaygItemId(txRow.paygItemId);
-      const paygItemId = isPayg ? (txRow.paygItemId as PaygItemId) : null;
-
-      let nextTier: PlanTier = normalizePlanTier(subRow?.planTier);
-      let nextExpiresAt: Date | null = subRow?.planExpiresAt ?? null;
-      let nextExtraForms = Math.max(0, subRow?.extraFormsQuota ?? 0);
-      let nextExtraRecaps = Math.max(0, subRow?.extraRecapsQuota ?? 0);
-      let nextExtraTakeItemLists = Math.max(0, subRow?.extraTakeItemListsQuota ?? 0);
-      let nextExtraMembers = Math.max(0, subRow?.extraMembersQuota ?? 0);
-      let nextExtraPartners = Math.max(0, subRow?.extraPartnersQuota ?? 0);
-      let nextVaultExpiresAt: Date | null = subRow?.vaultAddonExpiresAt ?? null;
-      let nextMultipageExpiresAt: Date | null = subRow?.multipageAddonExpiresAt ?? null;
-      let nextCleanPdfExpiresAt: Date | null = subRow?.cleanPdfAddonExpiresAt ?? null;
-      const nextComponentAddons = normalizeComponentAddonsMap(
-        subRow?.componentAddonsExpiresAt,
-      );
-
-      if (isPayg && paygItemId) {
-        const addonDurationMs = 30 * 24 * 60 * 60 * 1000;
-        const paygDef = PAYG_ITEMS[paygItemId];
-        if (paygItemId === 'extra_forms_5') {
-          nextExtraForms += 5;
-        } else if (paygItemId === 'extra_recaps_3') {
-          nextExtraRecaps += 3;
-        } else if (paygItemId === 'extra_take_items_3') {
-          nextExtraTakeItemLists += 3;
-        } else if (paygItemId === 'extra_members_25') {
-          nextExtraMembers += 25;
-        } else if (paygItemId === 'extra_partners_3') {
-          nextExtraPartners += 3;
-        } else if (paygItemId === 'feature_vault_30d') {
-          const baseMs = Math.max(nowMs, subRow?.vaultAddonExpiresAt?.getTime() ?? 0);
-          nextVaultExpiresAt = new Date(baseMs + addonDurationMs);
-        } else if (paygItemId === 'feature_multipage_30d') {
-          const baseMs = Math.max(nowMs, subRow?.multipageAddonExpiresAt?.getTime() ?? 0);
-          nextMultipageExpiresAt = new Date(baseMs + addonDurationMs);
-        } else if (paygItemId === 'clean_pdf_30d') {
-          const baseMs = Math.max(nowMs, subRow?.cleanPdfAddonExpiresAt?.getTime() ?? 0);
-          nextCleanPdfExpiresAt = new Date(baseMs + addonDurationMs);
-        } else if (paygDef.componentType) {
-          const prevExp = nextComponentAddons[paygDef.componentType] ?? 0;
-          nextComponentAddons[paygDef.componentType] =
-            Math.max(nowMs, prevExp) + addonDurationMs;
-        }
-      } else {
-        const durationMs = Math.max(1, txRow.durationDays) * 24 * 60 * 60 * 1000;
-        const currentExpiryMs = subRow?.planExpiresAt?.getTime() ?? 0;
-        const txTier: PaidPlanTier =
-          txRow.planTier === 'agency'
-            ? 'agency'
-            : txRow.planTier === 'creator'
-              ? 'creator'
-              : 'pic';
-        const currentTier = normalizePlanTier(subRow?.planTier);
-        const hasUnexpiredPaidPass =
-          currentTier !== 'starter' &&
-          subRow?.planExpiresAt != null &&
-          currentExpiryMs > nowMs;
-
-        if (subRow?.isPermanentAgency) {
-          nextTier = 'agency';
-          nextExpiresAt = null;
-        } else if (!hasUnexpiredPaidPass) {
-          nextTier = txTier;
-          nextExpiresAt = new Date(nowMs + durationMs);
-        } else if (txTier === currentTier) {
-          nextTier = currentTier;
-          nextExpiresAt = new Date(Math.max(nowMs, currentExpiryMs) + durationMs);
-        } else if (PLAN_TIER_RANK[txTier] > PLAN_TIER_RANK[currentTier]) {
-          const remainingMs = Math.max(0, currentExpiryMs - nowMs);
-          const currentPrice = Math.max(
-            1,
-            PASS_DURATION_PRICES_IDR[currentTier as PaidPlanTier][30],
-          );
-          const txPrice = Math.max(1, PASS_DURATION_PRICES_IDR[txTier][30]);
-          const ratio = Math.min(1, currentPrice / txPrice);
-          const convertedRemainingMs = Math.round(remainingMs * ratio);
-          nextTier = txTier;
-          nextExpiresAt = new Date(nowMs + durationMs + convertedRemainingMs);
-        } else {
-          const currentPrice = Math.max(
-            1,
-            PASS_DURATION_PRICES_IDR[currentTier as PaidPlanTier][30],
-          );
-          const txPrice = Math.max(1, PASS_DURATION_PRICES_IDR[txTier][30]);
-          const ratio = Math.min(1, txPrice / currentPrice);
-          const convertedPaidMs = Math.max(60 * 60 * 1000, Math.round(durationMs * ratio));
-          nextTier = currentTier as PaidPlanTier;
-          nextExpiresAt = new Date(Math.max(nowMs, currentExpiryMs) + convertedPaidMs);
-        }
-      }
-
-      const creditToDeduct =
-        txRow.creditDeductedAt === null
-          ? Math.min(
-              Math.max(0, txRow.creditUsedIdr ?? 0),
-              Math.max(0, subRow?.creditBalanceIdr ?? 0),
-            )
-          : 0;
-      const nextCreditBalance = Math.max(
-        0,
-        (subRow?.creditBalanceIdr ?? 0) - creditToDeduct,
-      );
-
-      let rewardInfo: { referrerUid: string; rewardIdr: number } | null = null;
-      const shouldCreditReferrer =
-        Boolean(txRow.referrerUid) &&
-        txRow.referrerUid !== txRow.uid &&
-        txRow.referralRewardCreditedAt === null;
-
-      if (shouldCreditReferrer && txRow.referrerUid) {
-        const rewardIdr = computeReferralRewardIdr(txRow.amount);
-        if (rewardIdr > 0) {
-          const refRows = await tx
-            .select()
-            .from(userSubscriptions)
-            .where(eq(userSubscriptions.uid, txRow.referrerUid))
-            .for('update');
-          if (refRows[0]) {
-            await tx
-              .update(userSubscriptions)
-              .set({
-                creditBalanceIdr: Math.max(0, refRows[0].creditBalanceIdr ?? 0) + rewardIdr,
-                updatedAt: now,
-              })
-              .where(eq(userSubscriptions.uid, txRow.referrerUid));
-            rewardInfo = { referrerUid: txRow.referrerUid, rewardIdr };
-          }
-        }
-      }
-
-      await tx
-        .update(billingTransactions)
-        .set({
-          status: 'paid',
-          paidAt: txRow.paidAt ?? paidAt,
-          appliedAt: now,
-          creditDeductedAt: txRow.creditUsedIdr > 0 ? (txRow.creditDeductedAt ?? now) : null,
-          referralRewardCreditedAt: rewardInfo ? now : txRow.referralRewardCreditedAt,
-          updatedAt: now,
-        })
-        .where(eq(billingTransactions.id, txRow.id));
-
-      await tx
-        .update(userSubscriptions)
-        .set({
-          planTier: nextTier,
-          planExpiresAt: nextExpiresAt,
-          creditBalanceIdr: nextCreditBalance,
-          referredByUid:
-            subRow?.referredByUid ?? (rewardInfo ? rewardInfo.referrerUid : null),
-          extraFormsQuota: nextExtraForms,
-          extraRecapsQuota: nextExtraRecaps,
-          extraTakeItemListsQuota: nextExtraTakeItemLists,
-          extraMembersQuota: nextExtraMembers,
-          extraPartnersQuota: nextExtraPartners,
-          vaultAddonExpiresAt: nextVaultExpiresAt,
-          multipageAddonExpiresAt: nextMultipageExpiresAt,
-          cleanPdfAddonExpiresAt: nextCleanPdfExpiresAt,
-          componentAddonsExpiresAt: nextComponentAddons,
-          updatedAt: now,
-        })
-        .where(eq(userSubscriptions.uid, txRow.uid));
-
-      return {
-        alreadyApplied: false,
-        uid: txRow.uid,
-        itemKind: isPayg ? ('payg' as const) : ('pass' as const),
-        paygItemId,
-        planTier: nextTier,
-        planExpiresAt: nextExpiresAt,
-        rewardInfo,
-      };
+      return applyPaidTxRowInTx(tx, txRow, subRow, paidAt, new Date());
     });
 
     if (result && !result.alreadyApplied) {
-      if (result.itemKind === 'payg' && result.paygItemId) {
-        const paygDef = PAYG_ITEMS[result.paygItemId];
-        await createNotificationDb({
-          userId: result.uid,
-          category: 'billing',
-          eventKey: `billing_paid:${referenceId}`,
-          title: 'Ketengan aktif',
-          message: `Pembayaran ${paygDef.name} telah dikonfirmasi dan langsung aktif di akun Anda.`,
-          link: '/account',
-        });
-      } else {
-        const planName = PLAN_DEFINITIONS[result.planTier].name;
-        await createNotificationDb({
-          userId: result.uid,
-          category: 'billing',
-          eventKey: `billing_paid:${referenceId}`,
-          title: 'Paket berhasil diaktifkan',
-          message: `Pembayaran ${planName} (${result.planExpiresAt ? 'aktif hingga ' + new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(result.planExpiresAt) : 'aktif'}) telah dikonfirmasi.`,
-          link: '/account',
-        });
-      }
-
-      if (result.rewardInfo) {
-        const formattedReward = new Intl.NumberFormat('id-ID', {
-          style: 'currency',
-          currency: 'IDR',
-          maximumFractionDigits: 0,
-        }).format(result.rewardInfo.rewardIdr);
-        await createNotificationDb({
-          userId: result.rewardInfo.referrerUid,
-          category: 'billing',
-          eventKey: `referral_reward:${referenceId}`,
-          title: 'Kredit referral masuk',
-          message: `Teman Anda baru saja berlangganan menggunakan kode referral Anda. Kredit saldo sebesar ${formattedReward} telah ditambahkan ke akun Anda.`,
-          link: '/account',
-        });
-      }
+      await notifyAppliedTransaction({
+        referenceId,
+        uid: result.uid,
+        itemKind: result.itemKind,
+        paygItemId: result.paygItemId,
+        planTier: result.planTier,
+        planExpiresAt: result.planExpiresAt,
+        paidByCreditOnly: false,
+        rewardInfo: result.rewardInfo,
+      });
     }
 
     if (!result) return null;
@@ -1424,7 +1950,7 @@ export async function updatePdfWatermarkConfigDb(
   if (!limits.allowCustomPdfWatermark) {
     throw new AppHttpError(
       403,
-      'Fitur Custom Watermark PDF tersedia di Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
+      'Fitur Custom Watermark PDF tersedia di paket Pro, Business, atau Ketengan PDF Tanpa Watermark.',
     );
   }
 

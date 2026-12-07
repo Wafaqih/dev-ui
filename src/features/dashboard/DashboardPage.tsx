@@ -986,7 +986,7 @@ export function DashboardPage() {
                       Upgrade Tier Akun
                     </p>
                     <p className="text-xs sm:text-sm text-purple-700 leading-relaxed">
-                      Nikmati kuota tak terbatas dan fitur premium dengan Upgrade Pass.
+                      Nikmati kuota tak terbatas dan fitur premium dengan Upgrade Paket.
                     </p>
                   </div>
                 </div>
@@ -998,7 +998,7 @@ export function DashboardPage() {
                   }}
                   className="inline-flex items-center justify-center gap-1.5 min-h-10 px-4 py-2 text-xs font-semibold text-purple-900 bg-white hover:bg-slate-50 border border-purple-200 rounded-full shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
                 >
-                  <span>Lihat Pilihan Pass</span>
+                  <span>Lihat Pilihan Paket</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>

@@ -496,9 +496,9 @@ export async function resolveSharePageMetadata(
 
     const roleLabel =
       user.accountType === 'creator'
-        ? 'Creator'
+        ? 'Pro'
         : user.accountType === 'pic'
-          ? 'PIC'
+          ? 'Plus'
           : user.accountType === 'team'
             ? 'Tim'
             : 'Pengguna Forbuz';

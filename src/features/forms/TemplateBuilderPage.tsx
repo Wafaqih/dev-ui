@@ -644,7 +644,7 @@ export function TemplateBuilderPage() {
       setActiveSettingModal(null);
       setUpgradeInitialTier('agency');
       setUpgradeReason(
-        `Paket ${PLAN_DEFINITIONS[entitlement.effectiveTier].name} mendukung maksimal ${maxAllowedResponses.toLocaleString('id-ID')} respons per formulir. Aktifkan Agensi Pass untuk mode tanpa batas.`,
+        `Paket ${PLAN_DEFINITIONS[entitlement.effectiveTier].name} mendukung maksimal ${maxAllowedResponses.toLocaleString('id-ID')} respons per formulir. Aktifkan paket Business untuk mode tanpa batas.`,
       );
       setUpgradeModalOpen(true);
       return;

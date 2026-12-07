@@ -3,13 +3,29 @@ import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
+  BookOpen,
   Check,
+  ClipboardList,
   Clock,
+  Columns3,
+  Copy,
   ExternalLink,
+  FileCheck2,
+  FileText,
+  Layers,
   Loader2,
+  MessageCircle,
+  Paperclip,
   QrCode,
   RefreshCw,
+  SeparatorHorizontal,
+  Share2,
   ShieldAlert,
+  ShieldCheck,
+  UserPlus,
+  Users,
+  Video,
+  Wallet,
   X,
 } from 'lucide-react';
 import { TierBadgeIcon } from '@/src/components/TierBadgeIcon';
@@ -22,6 +38,7 @@ import {
   getPlanDurationPrice,
   isValidPassDurationDays,
   isValidPaygItemId,
+  MIN_QRIS_PAYABLE_IDR,
   PASS_DURATION_OPTIONS,
   PASS_DURATION_PRICES_IDR,
   PAYG_ITEM_LIST,
@@ -54,6 +71,24 @@ interface UpgradePassModalProps {
 }
 
 const PAID_PLANS: PaidPlanTier[] = ['pic', 'creator', 'agency'];
+
+const PAYG_ITEM_ICONS: Record<PaygItemId, typeof FileText> = {
+  extra_forms_5: FileText,
+  extra_recaps_3: ClipboardList,
+  extra_take_items_3: Layers,
+  extra_members_25: Users,
+  extra_partners_3: UserPlus,
+  feature_multipage_30d: SeparatorHorizontal,
+  feature_vault_30d: ShieldCheck,
+  clean_pdf_30d: FileCheck2,
+  comp_metrics_row_30d: Columns3,
+  comp_whatsapp_30d: MessageCircle,
+  comp_social_media_30d: Share2,
+  comp_content_block_30d: BookOpen,
+  comp_copy_snippet_30d: Copy,
+  comp_file_attachment_30d: Paperclip,
+  comp_video_embed_30d: Video,
+};
 
 function toPaidPlanTier(raw: string | undefined, fallback: PaidPlanTier): PaidPlanTier {
   if (raw === 'pic' || raw === 'creator' || raw === 'agency') return raw;
@@ -438,11 +473,6 @@ export function UpgradePassModal({
       ? PAYG_ITEMS[transaction.paygItemId]
       : null;
 
-  const highlightedTier: PaidPlanTier =
-    entitlement.isActivePass && entitlement.effectiveTier === 'agency'
-      ? 'agency'
-      : 'creator';
-
   return (
     <div
       role="dialog"
@@ -460,7 +490,7 @@ export function UpgradePassModal({
         tabIndex={-1}
         className={`relative z-10 w-full fb-finance-canvas border-0 sm:border sm:border-slate-200/80 rounded-none sm:rounded-[28px] shadow-2xl overflow-hidden flex flex-col h-dvh sm:h-auto sm:max-h-[90dvh] sm:my-auto focus:outline-none fb-modal-panel ${
           step === 'select' && !entitlement.isPermanent
-            ? 'sm:max-w-2xl lg:max-w-5xl'
+            ? 'sm:max-w-2xl lg:max-w-4xl xl:max-w-[1220px]'
             : 'sm:max-w-lg'
         }`}
       >
@@ -476,17 +506,17 @@ export function UpgradePassModal({
                 : step === 'paid'
                   ? activePaygTransactionDef
                     ? 'Ketengan Aktif'
-                    : 'Pass Aktif'
+                    : 'Paket Aktif'
                   : checkoutTab === 'payg'
                     ? 'Ketengan'
                     : entitlement.isActivePass
-                      ? 'Perpanjang atau Upgrade Pass'
-                      : 'Aktifkan Pass'}
+                      ? 'Perpanjang atau Upgrade Paket'
+                      : 'Aktifkan Paket'}
             </h2>
             {step === 'select' && (
               <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-snug">
                 {checkoutTab === 'payg'
-                  ? 'Beli kuota atau fitur satuan sesuai kebutuhan, tanpa perlu paket Pass.'
+                  ? 'Beli kuota atau fitur satuan sesuai kebutuhan, tanpa perlu berlangganan paket.'
                   : 'Sekali bayar tanpa auto-debit. Pilih durasi 30, 90, atau 180 hari.'}
               </p>
             )}
@@ -526,10 +556,10 @@ export function UpgradePassModal({
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-lg font-bold tracking-tight text-slate-900">
-                  Agensi Aktif Permanen
+                  Business Aktif Permanen
                 </h3>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Akun Anda sudah memiliki akses penuh Agensi secara permanen tanpa perlu berlangganan.
+                  Akun Anda sudah memiliki akses penuh Business secara permanen tanpa perlu berlangganan.
                 </p>
               </div>
               <button
@@ -622,7 +652,7 @@ export function UpgradePassModal({
                         : 'text-slate-600 hover:text-slate-900 font-medium'
                     }`}
                   >
-                    Paket Pass
+                    Paket
                   </button>
                   <button
                     type="button"
@@ -642,7 +672,7 @@ export function UpgradePassModal({
                 {checkoutTab === 'pass' && (
                   <div
                     role="group"
-                    aria-label="Pilih durasi Pass"
+                    aria-label="Pilih durasi paket"
                     className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto p-1 fb-finance-surface border border-slate-200/80 rounded-full gap-1"
                   >
                     {PASS_DURATION_OPTIONS.map((opt) => {
@@ -731,23 +761,29 @@ export function UpgradePassModal({
                   )}
 
                   {(availableCreditIdr > 0 || reservedCreditIdr > 0) && (
-                    <div className="text-xs sm:text-[13px] text-slate-700">
+                    <div className="text-xs sm:text-[13px] text-slate-700 space-y-1">
                       {availableCreditIdr > 0 ? (
-                        <label className="inline-flex items-center gap-2.5 cursor-pointer font-medium min-h-9">
-                          <input
-                            type="checkbox"
-                            checked={useCredit}
-                            onChange={(e) => setUseCredit(e.target.checked)}
-                            className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 shrink-0"
-                          />
-                          <span>
-                            Gunakan kredit saldo{' '}
-                            <strong className="font-mono tabular-nums text-slate-900">
-                              {formatIdrCurrency(availableCreditIdr)}
-                            </strong>{' '}
-                            (maks. 50%)
-                          </span>
-                        </label>
+                        <>
+                          <label className="inline-flex items-center gap-2.5 cursor-pointer font-medium min-h-9">
+                            <input
+                              type="checkbox"
+                              checked={useCredit}
+                              onChange={(e) => setUseCredit(e.target.checked)}
+                              className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600 shrink-0"
+                            />
+                            <span>
+                              Gunakan kredit saldo{' '}
+                              <strong className="font-mono tabular-nums text-slate-900">
+                                {formatIdrCurrency(availableCreditIdr)}
+                              </strong>
+                            </span>
+                          </label>
+                          <p className="text-[11px] sm:text-xs text-slate-500 pl-6.5 leading-snug">
+                            {useCredit && availableCreditIdr < MIN_QRIS_PAYABLE_IDR
+                              ? 'Saldo di bawah Rp5.000 memotong tagihan di atas Rp5.000 (sisa bayar QRIS min. Rp5.000).'
+                              : 'Bisa bayar penuh Rp0 jika saldo cukup, atau memotong tagihan (sisa QRIS min. Rp5.000).'}
+                          </p>
+                        </>
                       ) : (
                         <p className="text-slate-500">
                           Kredit {formatIdrCurrency(reservedCreditIdr)} sedang tertahan di tagihan QRIS pending.
@@ -759,7 +795,75 @@ export function UpgradePassModal({
               )}
 
               {checkoutTab === 'pass' ? (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 items-stretch">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
+                  {(() => {
+                    const starterDef = PLAN_DEFINITIONS.starter;
+                    const isStarterCurrent = entitlement.effectiveTier === 'starter';
+                    return (
+                      <div
+                        key="starter"
+                        className={`rounded-3xl p-5 flex flex-col justify-between gap-5 relative overflow-hidden fb-tier-starter ${
+                          isStarterCurrent ? 'ring-2 ring-slate-400/50' : ''
+                        }`}
+                      >
+                        <div className="relative z-10 space-y-3.5">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 bg-slate-100 border border-slate-200/80">
+                                  <TierBadgeIcon tier="starter" className="w-5 h-5 shrink-0" />
+                                </div>
+                                <h3 className="text-base sm:text-lg font-bold tracking-tight truncate text-slate-900">
+                                  {starterDef.name}
+                                </h3>
+                              </div>
+                              {isStarterCurrent && (
+                                <span className="text-xs font-semibold shrink-0 text-slate-600">
+                                  Aktif
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-500 leading-snug">
+                              Untuk mulai dan uji coba
+                            </p>
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="flex items-baseline gap-2 flex-wrap">
+                              <span className="text-2xl sm:text-[26px] font-bold font-mono tabular-nums tracking-tight text-slate-900">
+                                Gratis
+                              </span>
+                              <span className="text-xs sm:text-[13px] text-slate-500">
+                                / selamanya
+                              </span>
+                            </div>
+                            <p className="text-xs sm:text-[13px] text-slate-500">
+                              Reset 3 formulir setiap bulan
+                            </p>
+                          </div>
+
+                          <ul className="grid grid-cols-1 gap-y-2 pt-3.5 border-t border-slate-200/80 text-[13px] leading-snug text-slate-600">
+                            {starterDef.highlights.map((item) => (
+                              <li key={item} className="flex items-start gap-2">
+                                <Check className="w-4 h-4 shrink-0 mt-0.5 text-slate-500" />
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled
+                          className="relative z-10 w-full inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 text-sm font-semibold rounded-full bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-400 cursor-default whitespace-nowrap"
+                        >
+                          <span>
+                            {isStarterCurrent ? 'Paket Saat Ini' : 'Paket Dasar (Gratis)'}
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })()}
                   {PAID_PLANS.map((tier) => {
                     const def = PLAN_DEFINITIONS[tier];
                     const basePrice = getPlanDurationPrice(
@@ -772,7 +876,11 @@ export function UpgradePassModal({
                       selectedDuration,
                       isFirstTimeBuyer,
                     );
-                    const { finalAmount } = computeFinalPricing(basePrice, 'pass');
+                    const { finalAmount, creditUsed } = computeFinalPricing(
+                      basePrice,
+                      'pass',
+                    );
+                    const isFullCredit = finalAmount === 0 && creditUsed > 0;
                     const strikePrice =
                       finalAmount < basePrice
                         ? Math.max(basePrice, baselinePrice ?? basePrice)
@@ -788,73 +896,121 @@ export function UpgradePassModal({
                       !entitlement.isPermanent &&
                       PLAN_TIER_RANK[tier] > PLAN_TIER_RANK[entitlement.effectiveTier];
                     const isBusyThis = creatingTx && selectedTier === tier;
-                    const isFeaturedHighlight =
-                      tier === highlightedTier && !isLowerThanActive;
+                    const isBusiness = tier === 'agency';
+                    const isPro = tier === 'creator';
+
+                    const tierAudienceLabel =
+                      tier === 'pic'
+                        ? 'Operasional & tim kecil'
+                        : isPro
+                          ? 'Proyek aktif & kolaborasi'
+                          : 'Organisasi & skala penuh';
+
+                    const cardSurfaceClass = isBusiness
+                      ? 'fb-tier-business'
+                      : isPro
+                        ? 'fb-tier-pro'
+                        : 'fb-tier-plus';
+
+                    const activeRingClass = isCurrentActive
+                      ? isBusiness
+                        ? 'ring-2 ring-amber-400/65'
+                        : isPro
+                          ? 'ring-2 ring-brand-500/45'
+                          : 'ring-2 ring-emerald-500/45'
+                      : '';
 
                     return (
                       <div
                         key={tier}
-                        className={`rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-5 relative overflow-hidden ${
-                          isFeaturedHighlight
-                            ? 'fb-finance-highlight text-white'
-                            : `fb-finance-surface border ${
-                                isCurrentActive
-                                  ? 'border-brand-300'
-                                  : 'border-slate-200/80'
-                              }`
-                        }`}
+                        className={`rounded-3xl p-5 flex flex-col justify-between gap-5 relative overflow-hidden ${cardSurfaceClass} ${activeRingClass}`}
                       >
-                        {isFeaturedHighlight && (
+                        {isPro && (
                           <svg
                             aria-hidden="true"
                             viewBox="0 0 260 200"
-                            className="pointer-events-none select-none absolute -right-4 -bottom-6 w-48 h-auto text-white opacity-[0.09]"
+                            className="pointer-events-none select-none absolute -right-4 -bottom-6 w-44 h-auto text-brand-500 opacity-[0.07]"
                           >
-                            <circle cx="170" cy="130" r="95" fill="currentColor" />
-                            <circle cx="105" cy="155" r="62" fill="currentColor" />
+                            <circle cx="170" cy="130" r="90" fill="currentColor" />
+                            <circle cx="105" cy="155" r="58" fill="currentColor" />
+                          </svg>
+                        )}
+                        {isBusiness && (
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 260 200"
+                            className="pointer-events-none select-none absolute -right-4 -bottom-6 w-48 h-auto text-amber-300 opacity-[0.07]"
+                          >
+                            <path
+                              d="M145 30L225 62V122C225 170 190 204 145 220C100 204 65 170 65 122V62L145 30Z"
+                              fill="currentColor"
+                            />
                           </svg>
                         )}
 
                         <div className="relative z-10 space-y-3.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div
-                                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
-                                  isFeaturedHighlight
-                                    ? 'bg-white/90 border border-white/40 shadow-xs'
-                                    : 'bg-slate-50 border border-slate-200/80'
-                                }`}
-                              >
-                                <TierBadgeIcon tier={tier} className="w-5 h-5 shrink-0" />
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div
+                                  className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                                    isBusiness
+                                      ? 'fb-tier-business-icon'
+                                      : isPro
+                                        ? 'bg-white border border-brand-200 shadow-xs'
+                                        : 'bg-emerald-50 border border-emerald-200/80'
+                                  }`}
+                                >
+                                  <TierBadgeIcon tier={tier} className="w-5 h-5 shrink-0" />
+                                </div>
+                                <h3
+                                  className={`text-base sm:text-lg font-bold tracking-tight truncate ${
+                                    isBusiness ? 'text-white' : 'text-slate-900'
+                                  }`}
+                                >
+                                  {def.name}
+                                </h3>
                               </div>
-                              <h3
-                                className={`text-base sm:text-lg font-bold tracking-tight truncate ${
-                                  isFeaturedHighlight ? 'text-white' : 'text-slate-900'
-                                }`}
-                              >
-                                {def.name}
-                              </h3>
+                              {isCurrentActive ? (
+                                <span
+                                  className={`text-xs font-semibold shrink-0 ${
+                                    isBusiness
+                                      ? 'text-amber-300'
+                                      : isPro
+                                        ? 'text-brand-700'
+                                        : 'text-emerald-700'
+                                  }`}
+                                >
+                                  Aktif
+                                </span>
+                              ) : isBusiness ? (
+                                <span className="text-xs font-semibold shrink-0 text-amber-300">
+                                  Terlengkap
+                                </span>
+                              ) : isPro ? (
+                                <span className="text-xs font-semibold shrink-0 text-brand-700">
+                                  Populer
+                                </span>
+                              ) : null}
                             </div>
-                            {isCurrentActive && (
-                              <span
-                                className={`text-xs font-semibold shrink-0 ${
-                                  isFeaturedHighlight
-                                    ? 'text-blue-100'
-                                    : tier === 'pic'
-                                      ? 'text-emerald-700'
-                                      : 'text-brand-700'
-                                }`}
-                              >
-                                Aktif
-                              </span>
-                            )}
+                            <p
+                              className={`text-xs leading-snug ${
+                                isBusiness
+                                  ? 'text-amber-200/90'
+                                  : isPro
+                                    ? 'text-brand-700/90 font-medium'
+                                    : 'text-slate-500'
+                              }`}
+                            >
+                              {tierAudienceLabel}
+                            </p>
                           </div>
 
                           <div className="space-y-1">
                             <div className="flex items-baseline gap-2 flex-wrap">
                               <span
                                 className={`text-2xl sm:text-[26px] font-bold font-mono tabular-nums tracking-tight ${
-                                  isFeaturedHighlight ? 'text-white' : 'text-slate-900'
+                                  isBusiness ? 'text-white' : 'text-slate-900'
                                 }`}
                               >
                                 {formatIdrCurrency(finalAmount)}
@@ -862,9 +1018,7 @@ export function UpgradePassModal({
                               {strikePrice && strikePrice > finalAmount && (
                                 <span
                                   className={`text-xs sm:text-[13px] font-mono tabular-nums line-through ${
-                                    isFeaturedHighlight
-                                      ? 'text-blue-100/80'
-                                      : 'text-slate-400'
+                                    isBusiness ? 'text-white/55' : 'text-slate-400'
                                   }`}
                                 >
                                   {formatIdrCurrency(strikePrice)}
@@ -872,20 +1026,44 @@ export function UpgradePassModal({
                               )}
                               <span
                                 className={`text-xs sm:text-[13px] ${
-                                  isFeaturedHighlight ? 'text-blue-100' : 'text-slate-500'
+                                  isBusiness ? 'text-white/75' : 'text-slate-500'
                                 }`}
                               >
                                 / {selectedDuration} hari
                               </span>
                             </div>
-                            {isFirstTimeBuyer && selectedDuration === 30 && (
+                            {isFullCredit ? (
                               <p
                                 className={`text-xs sm:text-[13px] font-medium ${
-                                  isFeaturedHighlight ? 'text-blue-50' : 'text-emerald-700'
+                                  isBusiness
+                                    ? 'text-amber-300'
+                                    : isPro
+                                      ? 'text-brand-700'
+                                      : 'text-emerald-700'
                                 }`}
                               >
-                                Promo bulan pertama · Normal{' '}
+                                Lunas dengan saldo kredit · Rp0 QRIS
+                              </p>
+                            ) : isFirstTimeBuyer && selectedDuration === 30 ? (
+                              <p
+                                className={`text-xs sm:text-[13px] font-medium ${
+                                  isBusiness
+                                    ? 'text-amber-300'
+                                    : isPro
+                                      ? 'text-brand-700'
+                                      : 'text-emerald-700'
+                                }`}
+                              >
+                                Promo Pengguna Baru · Normal{' '}
                                 {formatIdrCurrency(PASS_DURATION_PRICES_IDR[tier][30])}/bln
+                              </p>
+                            ) : (
+                              <p
+                                className={`text-xs sm:text-[13px] ${
+                                  isBusiness ? 'text-white/70' : 'text-slate-500'
+                                }`}
+                              >
+                                Sekali bayar · tanpa auto-debit
                               </p>
                             )}
                           </div>
@@ -893,7 +1071,7 @@ export function UpgradePassModal({
                           {isUpgradeWithActivePass && (
                             <p
                               className={`text-xs sm:text-[13px] leading-snug ${
-                                isFeaturedHighlight ? 'text-blue-100' : 'text-brand-700'
+                                isBusiness ? 'text-amber-200' : 'text-brand-700'
                               }`}
                             >
                               Sisa masa {PLAN_DEFINITIONS[entitlement.effectiveTier].name} otomatis dikonversi.
@@ -901,21 +1079,23 @@ export function UpgradePassModal({
                           )}
 
                           <ul
-                            className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-x-4 gap-y-2 pt-3.5 border-t text-[13px] leading-snug ${
-                              isFeaturedHighlight
-                                ? 'border-white/20 text-blue-50'
-                                : 'border-slate-200/70 text-slate-600'
+                            className={`grid grid-cols-1 gap-y-2 pt-3.5 border-t text-[13px] leading-snug ${
+                              isBusiness
+                                ? 'border-white/15 text-white/90'
+                                : isPro
+                                  ? 'border-brand-200/80 text-slate-700'
+                                  : 'border-slate-200/70 text-slate-600'
                             }`}
                           >
                             {def.highlights.map((item) => (
                               <li key={item} className="flex items-start gap-2">
                                 <Check
                                   className={`w-4 h-4 shrink-0 mt-0.5 ${
-                                    isFeaturedHighlight
-                                      ? 'text-white'
-                                      : tier === 'pic'
-                                        ? 'text-emerald-600'
-                                        : 'text-brand-600'
+                                    isBusiness
+                                      ? 'text-amber-400'
+                                      : isPro
+                                        ? 'text-brand-600'
+                                        : 'text-emerald-600'
                                   }`}
                                 />
                                 <span>{item}</span>
@@ -929,28 +1109,28 @@ export function UpgradePassModal({
                           disabled={creatingTx || !isAccountSecured || isLowerThanActive}
                           onClick={() => void handleStartCheckout(tier, selectedDuration)}
                           className={`relative z-10 w-full inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 text-sm font-semibold rounded-full transition-all active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed whitespace-nowrap ${
-                            isFeaturedHighlight
-                              ? 'fb-highlight-pill-cta disabled:opacity-60'
-                              : `disabled:bg-slate-100 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 ${
-                                  tier === 'pic'
-                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                                    : tier === 'creator'
-                                      ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-xs'
-                                      : 'bg-slate-900 hover:bg-slate-800 text-white shadow-xs'
-                                }`
+                            isBusiness
+                              ? 'fb-tier-business-cta'
+                              : isPro
+                                ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-sm disabled:bg-slate-100 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400'
+                                : 'fb-tier-plus-cta'
                           }`}
                         >
                           {isBusyThis ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : isFullCredit && !isLowerThanActive ? (
+                            <Wallet className="w-4 h-4" />
                           ) : (
                             <QrCode className="w-4 h-4" />
                           )}
                           <span>
                             {isLowerThanActive
-                              ? 'Tercakup di Pass Aktif'
-                              : isCurrentActive
-                                ? 'Perpanjang QRIS'
-                                : 'Bayar QRIS'}
+                              ? 'Tercakup di Paket Aktif'
+                              : isFullCredit
+                                ? 'Aktifkan dengan Kredit'
+                                : isCurrentActive
+                                  ? 'Perpanjang QRIS'
+                                  : 'Bayar QRIS'}
                           </span>
                         </button>
                       </div>
@@ -964,22 +1144,39 @@ export function UpgradePassModal({
                       {
                         key: 'quota',
                         title: 'Kuota & Kapasitas Tim',
+                        subtitle: 'Berlaku permanen di akun',
                         items: PAYG_ITEM_LIST.filter((i) => i.category === 'quota'),
                       },
                       {
                         key: 'feature',
-                        title: 'Fitur & Komponen Premium (30 Hari)',
+                        title: 'Fitur & Komponen Premium',
+                        subtitle: 'Aktif 30 hari tanpa auto-debit',
                         items: PAYG_ITEM_LIST.filter((i) => i.category === 'feature'),
                       },
-                    ] as Array<{ key: string; title: string; items: PaygItemDefinition[] }>
+                    ] as Array<{
+                      key: string;
+                      title: string;
+                      subtitle: string;
+                      items: PaygItemDefinition[];
+                    }>
                   ).map((group) => (
                     <div key={group.key} className="space-y-3">
-                      <h3 className="text-sm sm:text-base font-bold tracking-tight text-slate-900">
-                        {group.title}
-                      </h3>
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-1 border-b border-slate-200/70">
+                        <h3 className="text-sm sm:text-base font-semibold tracking-tight text-slate-900">
+                          {group.title}
+                        </h3>
+                        <span className="text-xs text-slate-500 tabular-nums">
+                          {group.subtitle} · {group.items.length} item
+                        </span>
+                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
                         {group.items.map((item) => {
-                          const { finalAmount } = computeFinalPricing(item.priceIdr, 'payg');
+                          const ItemIcon = PAYG_ITEM_ICONS[item.id];
+                          const { finalAmount, creditUsed } = computeFinalPricing(
+                            item.priceIdr,
+                            'payg',
+                          );
+                          const isFullCredit = finalAmount === 0 && creditUsed > 0;
                           const tierLimits = PLAN_DEFINITIONS[entitlement.effectiveTier].limits;
                           const componentAddonsMap =
                             entitlement.addons?.componentAddonsExpiresAt ?? {};
@@ -1017,27 +1214,59 @@ export function UpgradePassModal({
 
                           const isHighlighted = selectedPaygItem === item.id;
                           const isBusyThis = creatingTx && selectedPaygItem === item.id;
+                          const isActiveAddon = Boolean(activeKetenganExpiryMs && !coveredByPass);
 
                           return (
                             <div
                               key={item.id}
-                              className={`fb-finance-surface rounded-3xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors ${
+                              className={`fb-finance-surface rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors duration-150 ${
                                 isHighlighted
-                                  ? 'border-brand-400 ring-1 ring-brand-500/20 bg-brand-50/30'
-                                  : 'border-slate-200/80'
+                                  ? 'border-brand-500 ring-2 ring-brand-500/20 bg-brand-50/25'
+                                  : isActiveAddon
+                                    ? 'border-emerald-200/90'
+                                    : coveredByPass
+                                      ? 'border-slate-200/70 opacity-85'
+                                      : 'border-slate-200/80 hover:border-brand-300'
                               }`}
                             >
-                              <div className="space-y-2">
-                                <div className="flex items-start justify-between gap-2">
-                                  <h4 className="text-[15px] font-bold tracking-tight text-slate-900 leading-snug">
-                                    {item.name}
-                                  </h4>
-                                  <span className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0 pt-0.5">
-                                    {item.durationDays ? `${item.durationDays} hari` : 'Permanen'}
-                                  </span>
+                              <div className="space-y-3">
+                                <div className="flex items-start gap-3">
+                                  <div
+                                    className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                                      isActiveAddon
+                                        ? 'bg-emerald-50 border-emerald-200/80 text-emerald-600'
+                                        : coveredByPass
+                                          ? 'bg-slate-100 border-slate-200/80 text-slate-500'
+                                          : 'bg-brand-50 border-brand-100 text-brand-600'
+                                    }`}
+                                  >
+                                    <ItemIcon className="w-5 h-5" />
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <h4 className="text-[15px] font-semibold tracking-tight text-slate-900 leading-snug">
+                                      {item.name}
+                                    </h4>
+                                    <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                                      <span>{item.durationDays ? `${item.durationDays} hari` : 'Permanen'}</span>
+                                      {isActiveAddon && activeKetenganExpiryMs && (
+                                        <span className="font-medium text-emerald-700">
+                                          {' '}
+                                          · Aktif s.d.{' '}
+                                          {new Intl.DateTimeFormat('id-ID', {
+                                            day: 'numeric',
+                                            month: 'short',
+                                          }).format(new Date(activeKetenganExpiryMs))}
+                                        </span>
+                                      )}
+                                      {coveredByPass && (
+                                        <span className="text-slate-500"> · Termasuk paket</span>
+                                      )}
+                                    </p>
+                                  </div>
                                 </div>
-                                <div className="flex items-baseline gap-2 flex-wrap">
-                                  <span className="text-xl sm:text-[22px] font-bold font-mono tabular-nums tracking-tight text-slate-900">
+
+                                <div className="flex items-baseline gap-2 flex-wrap pt-0.5">
+                                  <span className="text-xl font-bold font-mono tabular-nums tracking-tight text-slate-900">
                                     {formatIdrCurrency(finalAmount)}
                                   </span>
                                   {finalAmount < item.priceIdr && (
@@ -1045,16 +1274,8 @@ export function UpgradePassModal({
                                       {formatIdrCurrency(item.priceIdr)}
                                     </span>
                                   )}
-                                  {activeKetenganExpiryMs && !coveredByPass && (
-                                    <span className="text-xs font-medium text-emerald-700">
-                                      · Aktif s.d.{' '}
-                                      {new Intl.DateTimeFormat('id-ID', {
-                                        day: 'numeric',
-                                        month: 'short',
-                                      }).format(new Date(activeKetenganExpiryMs))}
-                                    </span>
-                                  )}
                                 </div>
+
                                 <p className="text-[13px] text-slate-600 leading-relaxed">
                                   {item.description}
                                 </p>
@@ -1064,7 +1285,7 @@ export function UpgradePassModal({
                                 type="button"
                                 disabled={creatingTx || !isAccountSecured || coveredByPass}
                                 onClick={() => void handleStartPaygCheckout(item.id)}
-                                className={`w-full inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold rounded-full transition-all active:scale-[0.98] cursor-pointer disabled:bg-slate-100 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 disabled:cursor-not-allowed whitespace-nowrap ${
+                                className={`w-full inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2 text-xs sm:text-[13px] font-semibold rounded-full transition-colors cursor-pointer disabled:bg-slate-100 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 disabled:cursor-not-allowed whitespace-nowrap ${
                                   coveredByPass
                                     ? ''
                                     : 'bg-brand-600 hover:bg-brand-700 text-white shadow-xs'
@@ -1072,15 +1293,25 @@ export function UpgradePassModal({
                               >
                                 {isBusyThis ? (
                                   <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : coveredByPass ? (
+                                  <Check className="w-4 h-4" />
+                                ) : isFullCredit ? (
+                                  <Wallet className="w-4 h-4" />
+                                ) : isActiveAddon ? (
+                                  <RefreshCw className="w-4 h-4" />
                                 ) : (
                                   <QrCode className="w-4 h-4" />
                                 )}
                                 <span>
                                   {coveredByPass
-                                    ? 'Tercakup di Pass Aktif'
-                                    : activeKetenganExpiryMs
-                                      ? 'Perpanjang +30 Hari'
-                                      : 'Bayar QRIS'}
+                                    ? 'Tercakup di Paket Aktif'
+                                    : isFullCredit
+                                      ? isActiveAddon
+                                        ? 'Perpanjang pakai Kredit'
+                                        : 'Beli dengan Kredit'
+                                      : isActiveAddon
+                                        ? 'Perpanjang +30 Hari'
+                                        : 'Bayar QRIS'}
                                 </span>
                               </button>
                             </div>
@@ -1098,7 +1329,12 @@ export function UpgradePassModal({
             <div className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-5 text-center max-w-md mx-auto">
               <div>
                 <p className="inline-flex items-center justify-center gap-2 text-sm sm:text-base font-semibold text-slate-900">
-                  {!activePaygTransactionDef && (
+                  {activePaygTransactionDef ? (
+                    (() => {
+                      const ActivePaygIcon = PAYG_ITEM_ICONS[activePaygTransactionDef.id];
+                      return <ActivePaygIcon className="w-5 h-5 text-brand-600 shrink-0" />;
+                    })()
+                  ) : (
                     <TierBadgeIcon tier={selectedTier} className="w-5 h-5 shrink-0" />
                   )}
                   <span>
@@ -1254,18 +1490,29 @@ export function UpgradePassModal({
             <div className="fb-finance-surface border border-slate-200/80 rounded-3xl p-6 text-center max-w-md mx-auto space-y-4">
               <div
                 className={`w-14 h-14 rounded-2xl border flex items-center justify-center mx-auto ${
-                  entitlement.effectiveTier === 'agency'
-                    ? 'bg-slate-900 border-slate-800'
-                    : entitlement.effectiveTier === 'pic'
-                      ? 'bg-emerald-50 border-emerald-200'
-                      : 'bg-brand-50 border-brand-200'
+                  activePaygTransactionDef
+                    ? 'bg-brand-50 border-brand-200 text-brand-600'
+                    : entitlement.effectiveTier === 'agency'
+                      ? 'bg-slate-900 border-slate-800'
+                      : entitlement.effectiveTier === 'pic'
+                        ? 'bg-emerald-50 border-emerald-200'
+                        : 'bg-brand-50 border-brand-200'
                 }`}
               >
-                <TierBadgeIcon tier={entitlement.effectiveTier} className="w-9 h-9" />
+                {activePaygTransactionDef ? (
+                  (() => {
+                    const ActivePaygIcon = PAYG_ITEM_ICONS[activePaygTransactionDef.id];
+                    return <ActivePaygIcon className="w-7 h-7" />;
+                  })()
+                ) : (
+                  <TierBadgeIcon tier={entitlement.effectiveTier} className="w-9 h-9" />
+                )}
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-lg font-bold tracking-tight text-slate-900">
-                  Pembayaran Berhasil
+                  {transaction?.amount === 0 && (transaction?.creditUsedIdr ?? 0) > 0
+                    ? 'Aktivasi dengan Kredit Berhasil'
+                    : 'Pembayaran Berhasil'}
                 </h3>
                 {activePaygTransactionDef ? (
                   <p className="text-sm text-slate-600 leading-relaxed">
@@ -1283,6 +1530,11 @@ export function UpgradePassModal({
                         }).format(new Date(entitlement.planExpiresAtMs))
                       : '30 hari ke depan'}
                     .
+                  </p>
+                )}
+                {transaction?.amount === 0 && (transaction?.creditUsedIdr ?? 0) > 0 && (
+                  <p className="text-xs text-emerald-700 font-medium">
+                    Dibayar penuh menggunakan saldo kredit ({formatIdrCurrency(transaction.creditUsedIdr ?? 0)}).
                   </p>
                 )}
               </div>

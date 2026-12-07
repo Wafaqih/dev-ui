@@ -23,9 +23,12 @@ export const userSubscriptions = pgTable('user_subscriptions', {
   isPermanentAgency: boolean('is_permanent_agency').notNull().default(false),
   planExpiresAt: timestamp('plan_expires_at', { withTimezone: true }),
   formsCreatedTotal: integer('forms_created_total').notNull().default(0),
+  formsCreatedMonthly: integer('forms_created_monthly').notNull().default(0),
+  formsQuotaMonthKey: text('forms_quota_month_key'),
   referralCode: text('referral_code').unique(),
   referredByUid: text('referred_by_uid'),
   creditBalanceIdr: integer('credit_balance_idr').notNull().default(0),
+  creditExpiresAt: timestamp('credit_expires_at', { withTimezone: true }),
   extraFormsQuota: integer('extra_forms_quota').notNull().default(0),
   extraRecapsQuota: integer('extra_recaps_quota').notNull().default(0),
   extraTakeItemListsQuota: integer('extra_take_item_lists_quota').notNull().default(0),
@@ -72,10 +75,32 @@ export const billingTransactions = pgTable('billing_transactions', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const creditLedger = pgTable(
+  'credit_ledger',
+  {
+    id: text('id').primaryKey(),
+    uid: text('uid')
+      .notNull()
+      .references(() => userSubscriptions.uid, { onDelete: 'cascade' }),
+    entryType: text('entry_type').notNull(),
+    amountIdr: integer('amount_idr').notNull(),
+    balanceAfterIdr: integer('balance_after_idr').notNull(),
+    referenceId: text('reference_id'),
+    description: text('description').notNull().default(''),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('credit_ledger_uid_idx').on(table.uid, table.createdAt),
+    index('credit_ledger_ref_idx').on(table.referenceId),
+  ],
+);
+
 export const userSubscriptionsRelations = relations(
   userSubscriptions,
   ({ many }) => ({
     transactions: many(billingTransactions),
+    creditLedgerEntries: many(creditLedger),
   }),
 );
 
@@ -88,6 +113,13 @@ export const billingTransactionsRelations = relations(
     }),
   }),
 );
+
+export const creditLedgerRelations = relations(creditLedger, ({ one }) => ({
+  subscription: one(userSubscriptions, {
+    fields: [creditLedger.uid],
+    references: [userSubscriptions.uid],
+  }),
+}));
 
 // ============================================================================
 // Core App Entities (PostgreSQL)
@@ -672,6 +704,36 @@ export const personalPayments = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index('personal_payments_owner_idx').on(table.ownerId)],
+);
+
+export const paymentProofs = pgTable(
+  'payment_proofs',
+  {
+    id: text('id').primaryKey(),
+    ownerId: text('owner_id').notNull(),
+    ownerName: text('owner_name').notNull().default(''),
+    sourceType: text('source_type').notNull(),
+    sourceId: text('source_id').notNull(),
+    scope: text('scope').notNull().default('general'),
+    rowKey: text('row_key'),
+    groupBy: text('group_by'),
+    rowLabel: text('row_label'),
+    targetUid: text('target_uid'),
+    sharedWithRecipient: boolean('shared_with_recipient').notNull().default(true),
+    caption: text('caption').notNull().default(''),
+    fileName: text('file_name').notNull(),
+    contentType: text('content_type').notNull(),
+    fileSize: integer('file_size').notNull().default(0),
+    storagePath: text('storage_path').notNull(),
+    storageProvider: text('storage_provider').notNull().default('vault'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('payment_proofs_source_idx').on(table.sourceType, table.sourceId),
+    index('payment_proofs_owner_idx').on(table.ownerId),
+    index('payment_proofs_target_idx').on(table.targetUid),
+  ],
 );
 
 export const maintenanceSettings = pgTable('maintenance_settings', {

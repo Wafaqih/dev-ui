@@ -209,3 +209,32 @@ export interface EarningsSummaryResponse {
   totalEarnings: number;
   items: EarningsLedgerItem[];
 }
+
+export type PaymentProofSourceType = 'recap' | 'recap_share' | 'personal_payment';
+
+export type PaymentProofScope = 'general' | 'row';
+
+export interface PaymentProofRecord {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  sourceType: PaymentProofSourceType;
+  sourceId: string;
+  scope: PaymentProofScope;
+  rowKey: string | null;
+  groupBy: string | null;
+  rowLabel: string | null;
+  targetUid: string | null;
+  sharedWithRecipient: boolean;
+  caption: string;
+  fileName: string;
+  contentType: string;
+  fileSize: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReceivedPaymentProofItem extends PaymentProofRecord {
+  sourceTitle?: string;
+}
+

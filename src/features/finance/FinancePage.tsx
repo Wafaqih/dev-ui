@@ -1226,7 +1226,7 @@ function FinanceRecapPayoutPanel({
                         }}
                         className="w-full text-left px-3.5 py-2 border-t border-slate-100 mt-1 pt-2 hover:bg-brand-50/70 text-xs font-medium text-brand-700 cursor-pointer"
                       >
-                        Custom Watermark PDF (Kreator / Ketengan)
+                        Custom Watermark PDF (Pro / Ketengan)
                       </button>
                     )
                   )}
@@ -2795,7 +2795,7 @@ export function FinancePage() {
           setWatermarkModalOpen(false);
           setUpgradeInitialTier('creator');
           setUpgradeReason(
-            'Fitur Custom Watermark & Logo PDF tersedia mulai Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
+            'Fitur Custom Watermark & Logo PDF tersedia mulai Pro, Business, atau Ketengan PDF Tanpa Watermark.',
           );
           setUpgradeModalOpen(true);
         }}
@@ -3062,7 +3062,7 @@ export function FinancePage() {
             onRequestCleanPdfUpgrade={() => {
               setUpgradeInitialTier('creator');
               setUpgradeReason(
-                'Fitur Custom Watermark & Logo PDF tersedia mulai Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
+                'Fitur Custom Watermark & Logo PDF tersedia mulai Pro, Business, atau Ketengan PDF Tanpa Watermark.',
               );
               setUpgradeModalOpen(true);
             }}

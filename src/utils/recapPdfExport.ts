@@ -31,6 +31,18 @@ export interface RecapPdfExportInput {
   watermark?: boolean;
   allowCustomWatermark?: boolean;
   customWatermark?: PdfWatermarkConfig | null;
+  proofAttachments?: RecapPdfProofAttachment[];
+}
+
+export interface RecapPdfProofAttachment {
+  scopeLabel: string;
+  fileName: string;
+  caption?: string;
+  contentType: string;
+  imageDataUrl?: string;
+  imageFormat?: 'PNG' | 'JPEG';
+  width?: number;
+  height?: number;
 }
 
 function formatRupiahPlain(amount: number): string {
@@ -373,6 +385,139 @@ export async function exportRecapToPdf(
     columnStyles,
     theme: 'grid',
   });
+
+  // Payment proof attachments appendix (images + optional PDF listing)
+  const proofAttachments = input.proofAttachments ?? [];
+  if (proofAttachments.length > 0) {
+    const pageHeight = doc.internal.pageSize.getHeight();
+    doc.addPage();
+    cursorY = 16;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(15, 23, 42);
+    doc.text(
+      `Lampiran Bukti Pembayaran (${proofAttachments.length} file)`,
+      margin,
+      cursorY,
+    );
+    cursorY += 3;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      'Bukti transaksi yang dilampirkan pada pembayaran rekapitulasi ini.',
+      margin,
+      cursorY + 2,
+    );
+    cursorY += 8;
+
+    const imageAttachments = proofAttachments.filter(
+      (a) => Boolean(a.imageDataUrl && a.imageFormat),
+    );
+    const pdfOnlyAttachments = proofAttachments.filter((a) => !a.imageDataUrl);
+
+    for (let idx = 0; idx < imageAttachments.length; idx += 1) {
+      const att = imageAttachments[idx];
+      const headerHeight = att.caption ? 13 : 9;
+      if (cursorY + headerHeight + 55 > pageHeight - 16) {
+        doc.addPage();
+        cursorY = 16;
+      }
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(15, 23, 42);
+      const headerText = `${idx + 1}. [${att.scopeLabel}] ${att.fileName}`;
+      const headerLines = doc.splitTextToSize(headerText, contentWidth);
+      doc.text(headerLines, margin, cursorY);
+      cursorY += headerLines.length * 4.2;
+
+      if (att.caption) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(71, 85, 105);
+        const capLines = doc.splitTextToSize(att.caption, contentWidth);
+        doc.text(capLines, margin, cursorY);
+        cursorY += capLines.length * 4;
+      }
+
+      const maxBoxW = contentWidth;
+      const maxBoxH = Math.min(115, pageHeight - 18 - cursorY);
+      const natW = Math.max(1, att.width ?? 800);
+      const natH = Math.max(1, att.height ?? 600);
+      const aspect = natW / natH;
+
+      let drawW = maxBoxW;
+      let drawH = drawW / aspect;
+      if (drawH > maxBoxH) {
+        drawH = maxBoxH;
+        drawW = drawH * aspect;
+      }
+
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(margin, cursorY, drawW, drawH, 1.5, 1.5, 'S');
+      doc.addImage(
+        att.imageDataUrl!,
+        att.imageFormat!,
+        margin,
+        cursorY,
+        drawW,
+        drawH,
+      );
+      cursorY += drawH + 8;
+    }
+
+    if (pdfOnlyAttachments.length > 0) {
+      if (cursorY > pageHeight - 45) {
+        doc.addPage();
+        cursorY = 16;
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      doc.text(
+        'Lampiran Bukti Berformat PDF (Dapat Diunduh di Forbuz)',
+        margin,
+        cursorY,
+      );
+      cursorY += 3;
+
+      autoTable(doc, {
+        startY: cursorY,
+        margin: { left: margin, right: margin },
+        head: [['No', 'Cakupan', 'Nama File PDF', 'Keterangan']],
+        body: pdfOnlyAttachments.map((att, idx) => [
+          String(idx + 1),
+          att.scopeLabel,
+          att.fileName,
+          att.caption || '-',
+        ]),
+        styles: {
+          font: 'helvetica',
+          fontSize: 8.5,
+          cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+          textColor: [30, 41, 59],
+          lineColor: [226, 232, 240],
+          lineWidth: 0.2,
+        },
+        headStyles: {
+          fillColor: [248, 250, 252],
+          textColor: [71, 85, 105],
+          fontStyle: 'bold',
+        },
+        columnStyles: {
+          0: { halign: 'center', cellWidth: 12 },
+          1: { halign: 'left', cellWidth: 40 },
+          2: { halign: 'left' },
+          3: { halign: 'left', cellWidth: 46 },
+        },
+        theme: 'grid',
+      });
+    }
+  }
 
   // Page numbers & export timestamp footer on every page
   const totalPages = doc.getNumberOfPages();

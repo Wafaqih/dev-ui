@@ -403,7 +403,7 @@ function CategoryOptionsMenu({
                 !isAvailable
                   ? item.description
                   : isPremiumLocked
-                    ? 'Fitur premium · bisa dicoba & dipratinjau, perlu Pass atau Ketengan untuk terbit'
+                    ? 'Fitur premium · bisa dicoba & dipratinjau, perlu Paket atau Ketengan untuk terbit'
                     : undefined
               }
               initial={

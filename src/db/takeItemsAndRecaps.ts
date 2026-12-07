@@ -43,6 +43,9 @@ import {
   ensurePersonalPaymentsTableDb,
 } from './personalPayments.ts';
 import {
+  deletePaymentProofsForRecapCascadeDb,
+} from './paymentProofs.ts';
+import {
   batchGroups,
   earningsLedger,
   formQuestions,
@@ -334,7 +337,7 @@ export async function addTakeItemsDb(
     if (isImport && !entitlement.limits.allowTakeItemImport) {
       throw new AppHttpError(
         403,
-        'Impor CSV/Excel tersedia mulai PIC Pass.',
+        'Impor CSV/Excel tersedia mulai paket Plus.',
         'QUOTA_EXCEEDED',
       );
     }
@@ -905,7 +908,7 @@ export async function enableLiveSheetShareDb(input: {
     if (!entitlement.limits.allowLiveSheetShare) {
       throw new AppHttpError(
         403,
-        'Bagikan Live Sheet ke penonton eksternal tersedia mulai PIC Pass.',
+        'Bagikan Live Sheet ke penonton eksternal tersedia mulai paket Plus.',
         'QUOTA_EXCEEDED',
       );
     }
@@ -1077,7 +1080,7 @@ export async function regenerateLiveSheetShareDb(input: {
     if (!entitlement.limits.allowLiveSheetShare) {
       throw new AppHttpError(
         403,
-        'Bagikan Live Sheet ke penonton eksternal tersedia mulai PIC Pass.',
+        'Bagikan Live Sheet ke penonton eksternal tersedia mulai paket Plus.',
         'QUOTA_EXCEEDED',
       );
     }
@@ -2788,7 +2791,7 @@ export async function createRecapDb(input: {
     if (maxRecaps === 0) {
       throw new AppHttpError(
         403,
-        'Fitur Rekapitulasi tersedia mulai PIC Pass.',
+        'Fitur Rekapitulasi tersedia mulai paket Plus.',
         'QUOTA_EXCEEDED',
       );
     }
@@ -3161,6 +3164,7 @@ export async function deleteRecapRecordDb(recapId: string, ownerId: string) {
   }
   try {
     await ensureRecapCompletionColumnsDb();
+    let deletedShareIds: string[] = [];
     await db.transaction(async (tx) => {
       const rows = await tx
         .select()
@@ -3181,6 +3185,8 @@ export async function deleteRecapRecordDb(recapId: string, ownerId: string) {
         .from(recapShares)
         .where(eq(recapShares.recapId, recapId));
 
+      deletedShareIds = shareRows.map((s) => s.shareId);
+
       for (const sh of shareRows) {
         if (sh.status === 'accepted') {
           await upsertPartnerEarningsLedger(sh, { markDeleted: true, tx });
@@ -3190,6 +3196,7 @@ export async function deleteRecapRecordDb(recapId: string, ownerId: string) {
       await tx.delete(recapShares).where(eq(recapShares.recapId, recapId));
       await tx.delete(recaps).where(eq(recaps.id, recapId));
     });
+    await deletePaymentProofsForRecapCascadeDb(recapId, deletedShareIds);
   } catch (error) {
     if (isAppHttpError(error)) throw error;
     logDbError('deleteRecapRecordDb', error);

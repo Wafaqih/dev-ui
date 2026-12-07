@@ -117,13 +117,20 @@ export function AccountBillingTab({
     }
   };
 
+  const isStarterMonthlyForms = entitlement.effectiveTier === 'starter';
+  const usedFormsCount = isStarterMonthlyForms
+    ? (entitlement.formsCreatedThisMonth ?? 0)
+    : entitlement.formsCreatedTotal;
+
   const capacityItems: Array<{ label: string; value: string }> = [
     {
-      label: 'Formulir Dibuat',
+      label: isStarterMonthlyForms ? 'Formulir Bulan Ini' : 'Formulir Dibuat',
       value:
         limits.maxFormsTotal === null
           ? `${entitlement.formsCreatedTotal} (Unlimited)`
-          : `${entitlement.formsCreatedTotal} / ${limits.maxFormsTotal}`,
+          : isStarterMonthlyForms
+            ? `${usedFormsCount} / ${limits.maxFormsTotal} (reset tiap bulan)`
+            : `${usedFormsCount} / ${limits.maxFormsTotal}`,
     },
     {
       label: 'Respons per Formulir',
@@ -281,8 +288,8 @@ export function AccountBillingTab({
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm text-slate-500">
                 {entitlement.canShareReferral && entitlement.referralCode
-                  ? 'Teman mendapat diskon 10% pada Paket Pass pertama (tidak berlaku untuk Ketengan), dan Anda mendapat kredit 15% setelah pembayaran mereka lunas.'
-                  : 'Kode referral aktif otomatis setelah menyelesaikan minimal 1 transaksi Pass atau Ketengan.'}
+                  ? 'Bagikan kode referral Anda ke siapa saja. Teman mendapat diskon 10% pada Paket pertama, dan Anda mendapat kredit 15% setelah pembayaran QRIS mereka lunas. Kredit dapat dipakai memotong atau membeli penuh Paket dan Ketengan.'
+                  : 'Amankan akun terlebih dahulu (buat password atau kaitkan akun Google di tab Keamanan) untuk mengaktifkan kode referral gratis Anda.'}
               </p>
             </div>
 
@@ -317,6 +324,16 @@ export function AccountBillingTab({
                     ({formatIdrCurrency(entitlement.reservedCreditIdr ?? 0)} tertahan di tagihan pending)
                   </span>
                 )}
+                {(entitlement.creditBalanceIdr ?? 0) > 0 && entitlement.creditExpiresAtMs && (
+                  <span className="block text-xs font-normal font-sans text-slate-500 mt-0.5">
+                    Berlaku s.d.{' '}
+                    {new Intl.DateTimeFormat('id-ID', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    }).format(new Date(entitlement.creditExpiresAtMs))}
+                  </span>
+                )}
               </dd>
             </div>
             <div className="space-y-1">
@@ -332,6 +349,59 @@ export function AccountBillingTab({
               </dd>
             </div>
           </dl>
+
+          {(entitlement.creditLedger?.length ?? 0) > 0 && (
+            <div className="pt-4 border-t border-slate-200/70 space-y-2.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Riwayat Mutasi Kredit
+              </h3>
+              <ul className="divide-y divide-slate-200/60">
+                {entitlement.creditLedger!.slice(0, 8).map((entry) => {
+                  const isPositive = entry.amountIdr > 0;
+                  return (
+                    <li
+                      key={entry.id}
+                      className="py-2.5 flex items-center justify-between gap-3 text-xs sm:text-[13px]"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-800 truncate">
+                          {entry.description ||
+                            (entry.entryType === 'referral_reward'
+                              ? 'Reward referral'
+                              : entry.entryType === 'checkout_spend'
+                                ? 'Pemakaian kredit'
+                                : entry.entryType === 'expired'
+                                  ? 'Kredit kedaluwarsa'
+                                  : 'Penyesuaian kredit')}
+                        </p>
+                        <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+                          {formatDateTimeShort(entry.createdAtMs)}
+                          {entry.referenceId ? ` · ${entry.referenceId}` : ''}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p
+                          className={`font-bold font-mono tabular-nums ${
+                            isPositive
+                              ? 'text-emerald-700'
+                              : entry.entryType === 'expired'
+                                ? 'text-slate-500'
+                                : 'text-slate-900'
+                          }`}
+                        >
+                          {isPositive ? '+' : ''}
+                          {formatIdrCurrency(entry.amountIdr)}
+                        </p>
+                        <p className="text-[11px] font-mono tabular-nums text-slate-500">
+                          Saldo {formatIdrCurrency(entry.balanceAfterIdr)}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </section>
       )}
 
@@ -343,7 +413,7 @@ export function AccountBillingTab({
               Riwayat Transaksi
             </h2>
             <p className="mt-0.5 text-xs sm:text-sm text-slate-500">
-              Catatan pembayaran QRIS untuk paket Pass dan item Ketengan.
+              Catatan pembayaran QRIS untuk paket dan item Ketengan.
             </p>
           </div>
           <button
@@ -367,7 +437,7 @@ export function AccountBillingTab({
               Belum ada transaksi pembayaran
             </p>
             <p className="text-xs text-slate-500">
-              Riwayat transaksi QRIS Anda akan muncul di sini setelah memulai pembayaran Pass atau Ketengan.
+              Riwayat transaksi QRIS Anda akan muncul di sini setelah memulai pembayaran Paket atau Ketengan.
             </p>
           </div>
         ) : (
@@ -404,9 +474,16 @@ export function AccountBillingTab({
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
                           {formatIdrCurrency(tx.amount)}
+                          {(tx.creditUsedIdr ?? 0) > 0 && (
+                            <span className="block text-[11px] font-normal text-emerald-700">
+                              Kredit {formatIdrCurrency(tx.creditUsedIdr ?? 0)}
+                            </span>
+                          )}
                         </td>
                         <td className={`py-3.5 px-4 text-xs whitespace-nowrap ${meta.className}`}>
-                          {meta.label}
+                          {tx.channelCode === 'credit' && tx.status === 'paid'
+                            ? 'Lunas (Kredit)'
+                            : meta.label}
                         </td>
                         <td className="py-3.5 pl-4 text-right whitespace-nowrap">
                           {canResume ? (
@@ -451,8 +528,15 @@ export function AccountBillingTab({
                         <p className="text-sm font-bold font-mono tabular-nums text-slate-900">
                           {formatIdrCurrency(tx.amount)}
                         </p>
+                        {(tx.creditUsedIdr ?? 0) > 0 && (
+                          <p className="text-[11px] font-mono tabular-nums text-emerald-700">
+                            Kredit {formatIdrCurrency(tx.creditUsedIdr ?? 0)}
+                          </p>
+                        )}
                         <p className={`text-xs mt-0.5 ${meta.className}`}>
-                          {meta.label}
+                          {tx.channelCode === 'credit' && tx.status === 'paid'
+                            ? 'Lunas (Kredit)'
+                            : meta.label}
                         </p>
                       </div>
                     </div>

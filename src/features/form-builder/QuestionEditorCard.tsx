@@ -1854,7 +1854,7 @@ export function QuestionEditorCard({
                     value={size}
                     disabled={size > effectiveMaxUploadMB}
                   >
-                    {size} MB{size > effectiveMaxUploadMB ? ' (Pass)' : ''}
+                    {size} MB{size > effectiveMaxUploadMB ? ' (Upgrade)' : ''}
                   </option>
                 ))}
               </select>

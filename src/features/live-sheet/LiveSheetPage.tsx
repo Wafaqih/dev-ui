@@ -1829,7 +1829,7 @@ export function LiveSheetPage() {
       <UpgradePassModal
         open={upgradeModalOpen}
         initialTier="pic"
-        reason="Bagikan Live Sheet ke penonton eksternal tersedia mulai PIC Pass."
+        reason="Bagikan Live Sheet ke penonton eksternal tersedia mulai paket Plus."
         onClose={() => setUpgradeModalOpen(false)}
       />
 

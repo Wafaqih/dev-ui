@@ -363,7 +363,7 @@ function RecapSummarySection({
                         }}
                         className="w-full text-left px-3.5 py-2 border-t border-slate-100 mt-1 pt-2 hover:bg-brand-50/70 text-xs font-medium text-brand-700 cursor-pointer"
                       >
-                        Custom Watermark PDF (Kreator / Ketengan)
+                        Custom Watermark PDF (Pro / Ketengan)
                       </button>
                     )
                   )}
@@ -896,7 +896,7 @@ export function RecapPage() {
     if (maxRecaps === 0) {
       setUpgradeInitialTier('pic');
       setUpgradeReason(
-        'Fitur Rekapitulasi tersedia mulai PIC Pass.',
+        'Fitur Rekapitulasi tersedia mulai paket Plus.',
       );
       setUpgradeModalOpen(true);
       return;
@@ -1203,7 +1203,7 @@ export function RecapPage() {
           setWatermarkModalOpen(false);
           setUpgradeInitialTier('creator');
           setUpgradeReason(
-            'Fitur Custom Watermark & Logo PDF tersedia mulai Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
+            'Fitur Custom Watermark & Logo PDF tersedia mulai Pro, Business, atau Ketengan PDF Tanpa Watermark.',
           );
           setUpgradeModalOpen(true);
         }}
@@ -1525,7 +1525,7 @@ export function RecapPage() {
             onRequestCleanPdfUpgrade={() => {
               setUpgradeInitialTier('creator');
               setUpgradeReason(
-                'Fitur Custom Watermark & Logo PDF tersedia mulai Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
+                'Fitur Custom Watermark & Logo PDF tersedia mulai Pro, Business, atau Ketengan PDF Tanpa Watermark.',
               );
               setUpgradeModalOpen(true);
             }}
@@ -1797,7 +1797,7 @@ export function RecapPage() {
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
                   {entitlement.limits.maxRecaps === 0
-                    ? 'Fitur Rekapitulasi tersedia mulai PIC Pass untuk menggabungkan jawaban beberapa formulir menjadi satu ringkasan.'
+                    ? 'Fitur Rekapitulasi tersedia mulai paket Plus untuk menggabungkan jawaban beberapa formulir menjadi satu ringkasan.'
                     : 'Buat rekapitulasi baru untuk menggabungkan jawaban dari beberapa formulir pilihan Anda.'}
                 </p>
               </div>

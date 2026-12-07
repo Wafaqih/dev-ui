@@ -71,6 +71,9 @@ export interface PlanLimits {
   pdfWatermark: boolean;
   allowCustomPdfWatermark: boolean;
   allowSensitiveVault: boolean;
+  allowPaymentProofs: boolean;
+  maxPaymentProofsGeneral: number | null;
+  maxPaymentProofsPerRow: number | null;
   maxPageBreaksPerForm: number | null;
   unlockedPremiumComponents: PremiumComponentType[];
 }
@@ -110,8 +113,8 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
     promoPriceIdr: 0,
     normalPriceIdr: null,
     limits: {
-      maxFormsTotal: 2,
-      maxResponsesPerForm: 100,
+      maxFormsTotal: 3,
+      maxResponsesPerForm: 50,
       maxTakeItemLists: 1,
       maxItemsPerTakeList: 50,
       allowTakeItemImport: false,
@@ -125,21 +128,24 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
       pdfWatermark: true,
       allowCustomPdfWatermark: false,
       allowSensitiveVault: false,
+      allowPaymentProofs: false,
+      maxPaymentProofsGeneral: 0,
+      maxPaymentProofsPerRow: 0,
       maxPageBreaksPerForm: 0,
       unlockedPremiumComponents: [],
     },
     highlights: [
-      '2 formulir percobaan (total)',
-      'Maks. 100 respons per formulir',
+      '3 formulir gratis setiap bulan',
+      'Maks. 50 respons per formulir',
       '1 daftar item (maks. 50 item)',
       'Upload file maks. 2 MB per file',
-      'Undang hingga 10 Anggota (Partner butuh Pass / Ketengan)',
+      'Undang hingga 10 Anggota (Partner butuh Paket / Ketengan)',
     ],
   },
   pic: {
     tier: 'pic',
-    name: 'PIC Pass',
-    tagline: 'Pass 30 hari tanpa auto-debit untuk PIC acara & koordinasi tim.',
+    name: 'Plus',
+    tagline: 'Paket 30 hari tanpa auto-debit untuk kebutuhan tim kecil & operasional.',
     durationDays: 30,
     promoPriceIdr: 7500,
     normalPriceIdr: 17500,
@@ -159,6 +165,9 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
       pdfWatermark: true,
       allowCustomPdfWatermark: false,
       allowSensitiveVault: false,
+      allowPaymentProofs: true,
+      maxPaymentProofsGeneral: 5,
+      maxPaymentProofsPerRow: 2,
       maxPageBreaksPerForm: 2,
       unlockedPremiumComponents: [...PREMIUM_COMPONENT_TYPES],
     },
@@ -169,12 +178,13 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
       'Hingga 2 Halaman Baru (3 halaman/form) & 3 sheet/grup',
       'Upload file hingga 5 MB + Share Live Sheet',
       'Hingga 150 Anggota, 5 Partner & 5 Rekap (5 form/rekap)',
+      'Bukti Pembayaran (maks. 5 umum & 2/penerima)',
     ],
   },
   creator: {
     tier: 'creator',
-    name: 'Kreator Pass',
-    tagline: 'Pass 30 hari tanpa auto-debit untuk koordinator proyek.',
+    name: 'Pro',
+    tagline: 'Paket 30 hari tanpa auto-debit untuk proyek menengah & fitur profesional.',
     durationDays: 30,
     promoPriceIdr: 19500,
     normalPriceIdr: 47500,
@@ -194,6 +204,9 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
       pdfWatermark: true,
       allowCustomPdfWatermark: true,
       allowSensitiveVault: true,
+      allowPaymentProofs: true,
+      maxPaymentProofsGeneral: 15,
+      maxPaymentProofsPerRow: 5,
       maxPageBreaksPerForm: 5,
       unlockedPremiumComponents: [...PREMIUM_COMPONENT_TYPES],
     },
@@ -204,12 +217,13 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
       'Duplikasi hingga 10 sheet/grup & maks. 5 Halaman Baru',
       'Brankas Sensitif aktif + Upload file hingga 10 MB',
       'Hingga 500 Anggota, 50 Partner & 10 Rekap (15 form/rekap)',
+      'Bukti Pembayaran (maks. 15 umum & 5/penerima)',
     ],
   },
   agency: {
     tier: 'agency',
-    name: 'Agensi Pass',
-    tagline: 'Pass 30 hari tanpa auto-debit untuk vendor & tim skala besar.',
+    name: 'Business',
+    tagline: 'Paket 30 hari tanpa auto-debit untuk organisasi & tim skala besar.',
     durationDays: 30,
     promoPriceIdr: 39000,
     normalPriceIdr: 87500,
@@ -229,6 +243,9 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
       pdfWatermark: false,
       allowCustomPdfWatermark: true,
       allowSensitiveVault: true,
+      allowPaymentProofs: true,
+      maxPaymentProofsGeneral: null,
+      maxPaymentProofsPerRow: null,
       maxPageBreaksPerForm: null,
       unlockedPremiumComponents: [...PREMIUM_COMPONENT_TYPES],
     },
@@ -238,6 +255,7 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
       'Unlimited daftar item, Halaman Baru & 50 sheet/grup',
       'Brankas Sensitif aktif + Upload file hingga 25 MB',
       'Unlimited Anggota, Partner & Rekap + PDF bersih',
+      'Bukti Pembayaran unlimited (umum & per penerima)',
     ],
   },
 };
@@ -365,8 +383,8 @@ export const PAYG_ITEMS: Record<PaygItemId, PaygItemDefinition> = {
   },
   extra_members_25: {
     id: 'extra_members_25',
-    name: '+25 Slot Anggota',
-    description: 'Tambah 25 kapasitas anggota tim secara permanen.',
+    name: '+10 Slot Anggota',
+    description: 'Tambah 10 kapasitas anggota tim secara permanen.',
     priceIdr: 6000,
     durationDays: null,
     category: 'quota',
@@ -374,7 +392,7 @@ export const PAYG_ITEMS: Record<PaygItemId, PaygItemDefinition> = {
   extra_partners_3: {
     id: 'extra_partners_3',
     name: '+3 Slot Partner',
-    description: 'Buka dan tambah 3 slot partner/tim permanen tanpa perlu Pass.',
+    description: 'Buka dan tambah 3 slot partner/tim permanen tanpa perlu upgrade paket.',
     priceIdr: 7500,
     durationDays: null,
     category: 'quota',
@@ -505,9 +523,9 @@ export function isValidPaygItemId(value: unknown): value is PaygItemId {
   return typeof value === 'string' && value in PAYG_ITEMS;
 }
 
+export const CREDIT_VALIDITY_DAYS = 180;
 export const REFERRAL_RECEIVER_DISCOUNT_PERCENT = 10;
 export const REFERRAL_OWNER_REWARD_PERCENT = 15;
-export const MAX_CREDIT_USAGE_RATIO = 0.5;
 export const MIN_QRIS_PAYABLE_IDR = 5000;
 
 export function computeReferralDiscountIdr(baseAmountIdr: number): number {
@@ -521,15 +539,19 @@ export function computeCreditUsageIdr(
   subtotalAfterReferralIdr: number,
   availableCreditIdr: number,
 ): number {
-  if (availableCreditIdr <= 0 || subtotalAfterReferralIdr <= MIN_QRIS_PAYABLE_IDR) {
+  const subtotal = Math.max(0, Math.floor(subtotalAfterReferralIdr));
+  const credit = Math.max(0, Math.floor(availableCreditIdr));
+  if (credit <= 0 || subtotal <= 0) {
     return 0;
   }
-  const maxByRatio = Math.floor(subtotalAfterReferralIdr * MAX_CREDIT_USAGE_RATIO);
-  const maxAboveFloor = Math.max(0, subtotalAfterReferralIdr - MIN_QRIS_PAYABLE_IDR);
-  return Math.max(
-    0,
-    Math.min(Math.floor(availableCreditIdr), maxByRatio, maxAboveFloor),
-  );
+  if (credit >= subtotal) {
+    return subtotal;
+  }
+  if (subtotal <= MIN_QRIS_PAYABLE_IDR) {
+    return 0;
+  }
+  const maxAboveFloor = Math.max(0, subtotal - MIN_QRIS_PAYABLE_IDR);
+  return Math.max(0, Math.min(credit, maxAboveFloor));
 }
 
 export function computeReferralRewardIdr(netPaidAmountIdr: number): number {

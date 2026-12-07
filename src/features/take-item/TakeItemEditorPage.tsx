@@ -264,7 +264,7 @@ export function TakeItemEditorPage() {
     if (!listId || extractedItems.length === 0) return;
     if (!allowImport) {
       openUpgradeModal(
-        'Impor CSV/Excel tersedia mulai PIC Pass.',
+        'Impor CSV/Excel tersedia mulai paket Plus.',
         'pic',
       );
       return;
@@ -583,7 +583,7 @@ export function TakeItemEditorPage() {
                   onClick={() => {
                     if (!allowImport) {
                       openUpgradeModal(
-                        'Impor item dari CSV atau Excel tersedia mulai PIC Pass.',
+                        'Impor item dari CSV atau Excel tersedia mulai paket Plus.',
                         'pic',
                       );
                       return;

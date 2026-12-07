@@ -723,9 +723,13 @@ export function AccountPage() {
   const isProfileUnchanged = !isNameChanged && !isUsernameChanged && !isEmailChanged;
 
   const maxFormsTotal = entitlement.limits.maxFormsTotal;
+  const isStarterMonthlyForms = entitlement.effectiveTier === 'starter';
+  const usedFormsCount = isStarterMonthlyForms
+    ? (entitlement.formsCreatedThisMonth ?? 0)
+    : entitlement.formsCreatedTotal;
   const formQuotaPercent =
     maxFormsTotal && maxFormsTotal > 0
-      ? Math.min(100, Math.round((entitlement.formsCreatedTotal / maxFormsTotal) * 100))
+      ? Math.min(100, Math.round((usedFormsCount / maxFormsTotal) * 100))
       : null;
 
   const nowMs = Date.now();
@@ -749,11 +753,11 @@ export function AccountPage() {
         label: 'Aktif Permanen',
         tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
         dotClass: 'bg-emerald-300',
-        detail: 'Akses penuh Agensi tanpa masa berlaku.',
+        detail: 'Akses penuh Business tanpa masa berlaku.',
       }
     : entitlement.isActivePass && entitlement.planExpiresAtMs
       ? {
-          label: 'Pass Aktif',
+          label: 'Aktif',
           tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
           dotClass: 'bg-emerald-300',
           detail: `Berlaku hingga ${formatShortPassDate(entitlement.planExpiresAtMs)} · ${
@@ -1306,7 +1310,7 @@ export function AccountPage() {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
       const nextPlan = PLAN_DEFINITIONS[nextTier];
       openUpgradeModal(
-        `Batas ${maxMembers} Anggota pada ${activePlanDef.name} tercapai. Tambah +25 Slot Anggota lewat Ketengan atau aktifkan ${nextPlan.name}.`,
+        `Batas ${maxMembers} Anggota pada ${activePlanDef.name} tercapai. Tambah +10 Slot Anggota lewat Ketengan atau aktifkan ${nextPlan.name}.`,
         nextTier,
         { tab: 'payg', paygItem: 'extra_members_25' },
       );
@@ -1866,81 +1870,170 @@ export function AccountPage() {
             </div>
           </section>
 
-          {/* Membership / Pass Overview (Signature Blue Highlight Card) */}
-          <section className="lg:col-span-5 fb-finance-highlight rounded-[26px] p-5 sm:p-6 text-white relative overflow-hidden flex flex-col justify-between gap-4">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 260 200"
-              className="pointer-events-none select-none absolute -right-4 -bottom-6 w-48 h-auto text-white opacity-[0.09]"
-            >
-              <circle cx="170" cy="130" r="95" fill="currentColor" />
-              <circle cx="105" cy="155" r="62" fill="currentColor" />
-            </svg>
+          {/* Membership / Package Status Banner (Tier-aware visual hierarchy) */}
+          {(() => {
+            const tier = entitlement.effectiveTier;
+            const isBusinessTier = tier === 'agency';
+            const isProTier = tier === 'creator';
+            const isPlusTier = tier === 'pic';
 
-            <div className="relative z-10 space-y-3.5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-white/85 border border-white/40 shadow-xs flex items-center justify-center shrink-0">
-                    <TierBadgeIcon tier={entitlement.effectiveTier} className="w-6 h-6" />
+            const bannerSurfaceClass = isBusinessTier
+              ? 'fb-tier-business'
+              : isProTier
+                ? 'fb-tier-pro'
+                : isPlusTier
+                  ? 'fb-tier-plus'
+                  : 'fb-tier-starter';
+
+            const iconBoxClass = isBusinessTier
+              ? 'fb-tier-business-icon'
+              : isProTier
+                ? 'bg-white border border-brand-200 shadow-xs'
+                : isPlusTier
+                  ? 'bg-emerald-50 border border-emerald-200/80'
+                  : 'bg-slate-100 border border-slate-200/80';
+
+            const statusLabelClass = isBusinessTier
+              ? 'text-amber-300'
+              : isProTier
+                ? 'text-brand-700'
+                : isPlusTier
+                  ? 'text-emerald-700'
+                  : entitlement.isExpired
+                    ? 'text-amber-700'
+                    : 'text-slate-500';
+
+            const trackClass = isBusinessTier
+              ? 'bg-white/15'
+              : isProTier
+                ? 'bg-brand-100'
+                : isPlusTier
+                  ? 'bg-emerald-100'
+                  : 'bg-slate-200/70';
+
+            const barFillClass = isBusinessTier
+              ? 'bg-amber-400'
+              : formQuotaPercent !== null && formQuotaPercent >= 100
+                ? 'bg-amber-500'
+                : isPlusTier
+                  ? 'bg-emerald-600'
+                  : 'bg-brand-600';
+
+            const ctaClass = isBusinessTier
+              ? 'fb-tier-business-cta'
+              : isPlusTier
+                ? 'fb-tier-plus-cta'
+                : 'bg-brand-600 hover:bg-brand-700 text-white shadow-xs';
+
+            return (
+              <section
+                className={`lg:col-span-5 rounded-[26px] p-5 sm:p-6 relative overflow-hidden flex flex-col justify-between gap-4 ${bannerSurfaceClass}`}
+              >
+                {isProTier && (
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 260 200"
+                    className="pointer-events-none select-none absolute -right-4 -bottom-6 w-44 h-auto text-brand-500 opacity-[0.07]"
+                  >
+                    <circle cx="170" cy="130" r="90" fill="currentColor" />
+                    <circle cx="105" cy="155" r="58" fill="currentColor" />
+                  </svg>
+                )}
+                {isBusinessTier && (
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 260 200"
+                    className="pointer-events-none select-none absolute -right-4 -bottom-6 w-48 h-auto text-amber-300 opacity-[0.07]"
+                  >
+                    <path
+                      d="M145 30L225 62V122C225 170 190 204 145 220C100 204 65 170 65 122V62L145 30Z"
+                      fill="currentColor"
+                    />
+                  </svg>
+                )}
+
+                <div className="relative z-10 space-y-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${iconBoxClass}`}
+                      >
+                        <TierBadgeIcon tier={tier} className="w-6 h-6" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3
+                            className={`text-base font-bold truncate ${
+                              isBusinessTier ? 'text-white' : 'text-slate-900'
+                            }`}
+                          >
+                            {activePlanDef.name}
+                          </h3>
+                          <span className={`text-xs font-semibold ${statusLabelClass}`}>
+                            · {passStatusMeta.label}
+                          </span>
+                        </div>
+                        <p
+                          className={`mt-0.5 text-xs leading-relaxed ${
+                            isBusinessTier ? 'text-white/80' : 'text-slate-600'
+                          }`}
+                        >
+                          {passStatusMeta.detail}
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-base font-bold text-white truncate">
-                        {activePlanDef.name}
-                      </h3>
-                      <span className="text-xs font-medium text-blue-100">
-                        · {passStatusMeta.label}
+
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className={isBusinessTier ? 'text-white/80' : 'text-slate-600'}>
+                        {isStarterMonthlyForms ? 'Kuota Formulir Bulan Ini' : 'Kuota Formulir'}
+                      </span>
+                      <span
+                        className={`font-mono font-bold tabular-nums ${
+                          isBusinessTier ? 'text-white' : 'text-slate-900'
+                        }`}
+                      >
+                        {maxFormsTotal === null
+                          ? `${entitlement.formsCreatedTotal} (Unlimited)`
+                          : `${usedFormsCount} / ${maxFormsTotal}`}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-blue-50/95 leading-relaxed">
-                      {passStatusMeta.detail}
+                    {formQuotaPercent !== null && (
+                      <div className={`h-2 w-full rounded-full overflow-hidden ${trackClass}`}>
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${barFillClass}`}
+                          style={{ width: `${Math.max(4, formQuotaPercent)}%` }}
+                        />
+                      </div>
+                    )}
+                    <p
+                      className={`text-xs tabular-nums pt-0.5 ${
+                        isBusinessTier ? 'text-amber-200/85' : 'text-slate-500'
+                      }`}
+                    >
+                      Maks. {entitlement.limits.maxResponsesPerForm.toLocaleString('id-ID')} respons/form · Upload {entitlement.limits.maxUploadSizeMB} MB
                     </p>
                   </div>
                 </div>
-              </div>
 
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-blue-50/90">Kuota Formulir</span>
-                  <span className="font-mono font-bold text-white tabular-nums">
-                    {maxFormsTotal === null
-                      ? `${entitlement.formsCreatedTotal} (Unlimited)`
-                      : `${entitlement.formsCreatedTotal} / ${maxFormsTotal}`}
-                  </span>
-                </div>
-                {formQuotaPercent !== null && (
-                  <div className="h-2 w-full bg-white/20 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        formQuotaPercent >= 100
-                          ? 'bg-amber-300'
-                          : 'bg-white/85'
-                      }`}
-                      style={{ width: `${Math.max(4, formQuotaPercent)}%` }}
-                    />
+                {!entitlement.isPermanent && (
+                  <div className="relative z-10 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openUpgradeModal()}
+                      className={`w-full inline-flex items-center justify-center gap-2 px-5 min-h-11 sm:min-h-10 text-sm font-semibold rounded-full transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap ${ctaClass}`}
+                    >
+                      <span>
+                        {entitlement.isActivePass ? 'Perpanjang / Upgrade' : 'Aktifkan Paket'}
+                      </span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
                 )}
-                <p className="text-xs text-blue-100/90 tabular-nums pt-0.5">
-                  Maks. {entitlement.limits.maxResponsesPerForm.toLocaleString('id-ID')} respons/form · Upload {entitlement.limits.maxUploadSizeMB} MB
-                </p>
-              </div>
-            </div>
-
-            {!entitlement.isPermanent && (
-              <div className="relative z-10 pt-1">
-                <button
-                  type="button"
-                  onClick={() => openUpgradeModal()}
-                  className="fb-highlight-pill-cta w-full inline-flex items-center justify-center gap-2 px-5 min-h-11 sm:min-h-10 text-sm font-semibold rounded-full transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
-                >
-                  <span>
-                    {entitlement.isActivePass ? 'Perpanjang / Upgrade' : 'Aktifkan Pass'}
-                  </span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-          </section>
+              </section>
+            );
+          })()}
         </div>
 
         {activePendingTx && (
@@ -2090,7 +2183,7 @@ export function AccountPage() {
           }}
           onOpenCustomWatermarkUpgrade={() =>
             openUpgradeModal(
-              'Fitur Custom Watermark & Logo PDF tersedia mulai Kreator Pass, Agensi Pass, atau Ketengan PDF Tanpa Watermark.',
+              'Fitur Custom Watermark & Logo PDF tersedia mulai Pro, Business, atau Ketengan PDF Tanpa Watermark.',
               'creator',
               { tab: 'payg', paygItem: 'clean_pdf_30d' },
             )

@@ -1547,7 +1547,7 @@ export async function updateFormResponseLimitDb(
         if (maxResponsesPerForm < FORM_RESPONSE_LIMIT_MAX) {
           throw new AppHttpError(
             403,
-            `Paket ${planName} mendukung maksimal ${maxResponsesPerForm.toLocaleString('id-ID')} respons per formulir. Aktifkan Agensi Pass untuk mode tanpa batas.`,
+            `Paket ${planName} mendukung maksimal ${maxResponsesPerForm.toLocaleString('id-ID')} respons per formulir. Aktifkan paket Business untuk mode tanpa batas.`,
             'QUOTA_EXCEEDED',
           );
         }
@@ -1853,7 +1853,7 @@ export async function publishFormDb(
     if (lockedLabels.length > 0) {
       throw new AppHttpError(
         403,
-        `Formulir tidak dapat diterbitkan karena mengandung fitur premium (${lockedLabels.join(', ')}). Aktifkan paket Pass untuk membuka semua fitur, atau beli satuan lewat Ketengan.`,
+        `Formulir tidak dapat diterbitkan karena mengandung fitur premium (${lockedLabels.join(', ')}). Aktifkan paket berbayar untuk membuka semua fitur, atau beli satuan lewat Ketengan.`,
         'QUOTA_EXCEEDED',
       );
     }
@@ -1864,7 +1864,7 @@ export async function publishFormDb(
     ) {
       throw new AppHttpError(
         403,
-        `Formulir memiliki ${pageBreakCount} Halaman Baru, melebihi batas paket Anda (maks. ${entitlement.limits.maxPageBreaksPerForm}). Upgrade Pass atau aktifkan Ketengan Halaman Baru.`,
+        `Formulir memiliki ${pageBreakCount} Halaman Baru, melebihi batas paket Anda (maks. ${entitlement.limits.maxPageBreaksPerForm}). Upgrade paket atau aktifkan Ketengan Halaman Baru.`,
         'QUOTA_EXCEEDED',
       );
     }
@@ -1877,7 +1877,7 @@ export async function publishFormDb(
     if (hasSensitiveQuestion && !entitlement.limits.allowSensitiveVault) {
       throw new AppHttpError(
         403,
-        'Formulir mengandung fitur Brankas Sensitif. Aktifkan Kreator Pass, Agensi Pass, atau Ketengan Brankas Sensitif sebelum menerbitkan.',
+        'Formulir mengandung fitur Brankas Sensitif. Aktifkan paket Pro, Business, atau Ketengan Brankas Sensitif sebelum menerbitkan.',
         'QUOTA_EXCEEDED',
       );
     }
@@ -2115,7 +2115,7 @@ export async function createFormBatchDb(
       if (maxBatchesForTier <= 0) {
         throw new AppHttpError(
           403,
-          `Duplikasi sheet formulir tersedia mulai PIC Pass (hingga ${PLAN_DEFINITIONS.pic.limits.maxBatchesPerGroup} sheet/grup).`,
+          `Duplikasi sheet formulir tersedia mulai paket Plus (hingga ${PLAN_DEFINITIONS.pic.limits.maxBatchesPerGroup} sheet/grup).`,
           'QUOTA_EXCEEDED',
         );
       }
@@ -2444,7 +2444,7 @@ export async function addFormQuestionDb(
     ) {
       throw new AppHttpError(
         403,
-        `Komponen ${PREMIUM_COMPONENT_LABELS[type]} adalah fitur premium. Aktifkan paket Pass atau beli satuan lewat Ketengan untuk menambahkannya ke formulir yang sudah terbit.`,
+        `Komponen ${PREMIUM_COMPONENT_LABELS[type]} adalah fitur premium. Aktifkan paket berbayar atau beli satuan lewat Ketengan untuk menambahkannya ke formulir yang sudah terbit.`,
         'QUOTA_EXCEEDED',
       );
     }
@@ -2468,7 +2468,7 @@ export async function addFormQuestionDb(
       if (currentBreaks >= maxBreaks) {
         throw new AppHttpError(
           403,
-          `Batas maksimal ${maxBreaks} Halaman Baru per formulir pada paket Anda telah tercapai. Upgrade Pass atau aktifkan Ketengan Halaman Baru.`,
+          `Batas maksimal ${maxBreaks} Halaman Baru per formulir pada paket Anda telah tercapai. Upgrade paket atau aktifkan Ketengan Halaman Baru.`,
           'QUOTA_EXCEEDED',
         );
       }
@@ -2599,7 +2599,7 @@ export async function saveFormQuestionDb(
     ) {
       throw new AppHttpError(
         403,
-        `Komponen ${PREMIUM_COMPONENT_LABELS[qType]} adalah fitur premium. Aktifkan paket Pass atau beli satuan lewat Ketengan untuk mengubahnya pada formulir yang sudah terbit.`,
+        `Komponen ${PREMIUM_COMPONENT_LABELS[qType]} adalah fitur premium. Aktifkan paket berbayar atau beli satuan lewat Ketengan untuk mengubahnya pada formulir yang sudah terbit.`,
         'QUOTA_EXCEEDED',
       );
     }
@@ -2611,7 +2611,7 @@ export async function saveFormQuestionDb(
       if (!wasSensitive && !entitlement?.limits.allowSensitiveVault) {
         throw new AppHttpError(
           403,
-          'Fitur Brankas Sensitif tersedia mulai Kreator Pass atau melalui Ketengan.',
+          'Fitur Brankas Sensitif tersedia mulai paket Pro atau melalui Ketengan.',
           'QUOTA_EXCEEDED',
         );
       }
@@ -2638,7 +2638,7 @@ export async function saveFormQuestionDb(
       if (currentBreaks >= maxBreaks) {
         throw new AppHttpError(
           403,
-          `Batas maksimal ${maxBreaks} Halaman Baru per formulir telah tercapai. Upgrade Pass atau aktifkan Ketengan Halaman Baru.`,
+          `Batas maksimal ${maxBreaks} Halaman Baru per formulir telah tercapai. Upgrade paket atau aktifkan Ketengan Halaman Baru.`,
           'QUOTA_EXCEEDED',
         );
       }
@@ -2834,7 +2834,7 @@ export async function duplicateFormQuestionDb(
     ) {
       throw new AppHttpError(
         403,
-        `Komponen ${PREMIUM_COMPONENT_LABELS[qType]} adalah fitur premium. Aktifkan paket Pass atau beli satuan lewat Ketengan untuk menduplikasinya ke formulir yang sudah terbit.`,
+        `Komponen ${PREMIUM_COMPONENT_LABELS[qType]} adalah fitur premium. Aktifkan paket berbayar atau beli satuan lewat Ketengan untuk menduplikasinya ke formulir yang sudah terbit.`,
         'QUOTA_EXCEEDED',
       );
     }
@@ -2845,7 +2845,7 @@ export async function duplicateFormQuestionDb(
     ) {
       throw new AppHttpError(
         403,
-        'Fitur Brankas Sensitif tersedia mulai Kreator Pass atau melalui Ketengan.',
+        'Fitur Brankas Sensitif tersedia mulai paket Pro atau melalui Ketengan.',
         'QUOTA_EXCEEDED',
       );
     }
@@ -2869,7 +2869,7 @@ export async function duplicateFormQuestionDb(
       if (currentBreaks >= maxBreaks) {
         throw new AppHttpError(
           403,
-          `Batas maksimal ${maxBreaks} Halaman Baru per formulir telah tercapai. Upgrade Pass atau aktifkan Ketengan Halaman Baru.`,
+          `Batas maksimal ${maxBreaks} Halaman Baru per formulir telah tercapai. Upgrade paket atau aktifkan Ketengan Halaman Baru.`,
           'QUOTA_EXCEEDED',
         );
       }
@@ -5320,7 +5320,7 @@ export async function setFormSensitiveVaultPasswordDb(
     if (!entitlement.limits.allowSensitiveVault) {
       throw new AppHttpError(
         403,
-        'Fitur Brankas Sensitif tersedia mulai Kreator Pass atau melalui Ketengan.',
+        'Fitur Brankas Sensitif tersedia mulai paket Pro atau melalui Ketengan.',
         'QUOTA_EXCEEDED',
       );
     }

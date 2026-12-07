@@ -638,7 +638,7 @@ export function MyFormsPage() {
     if (maxBatches <= 0) {
       setUpgradeInitialTier('pic');
       setUpgradeReason(
-        `Duplikasi sheet formulir tersedia mulai PIC Pass (hingga ${PLAN_DEFINITIONS.pic.limits.maxBatchesPerGroup} sheet/grup).`,
+        `Duplikasi sheet formulir tersedia mulai paket Plus (hingga ${PLAN_DEFINITIONS.pic.limits.maxBatchesPerGroup} sheet/grup).`,
       );
       setUpgradeModalOpen(true);
       return;
@@ -696,7 +696,7 @@ export function MyFormsPage() {
     if (maxRecaps === 0) {
       setUpgradeInitialTier('pic');
       setUpgradeReason(
-        'Fitur Rekapitulasi tersedia mulai PIC Pass.',
+        'Fitur Rekapitulasi tersedia mulai paket Plus.',
       );
       setUpgradeModalOpen(true);
       return;
@@ -1279,17 +1279,27 @@ export function MyFormsPage() {
             <div className="text-base md:text-2xl font-bold tracking-tight text-slate-900 md:mt-0.5 font-mono tabular-nums">
               {totalFormsCount}
             </div>
-            {entitlement.limits.maxFormsTotal !== null && (
-              <span
-                className={`block text-xs tabular-nums truncate mt-0.5 ${
-                  entitlement.formsCreatedTotal >= entitlement.limits.maxFormsTotal
-                    ? 'text-amber-700 font-semibold'
-                    : 'text-slate-500'
-                }`}
-              >
-                Kuota {entitlement.formsCreatedTotal}/{entitlement.limits.maxFormsTotal}
-              </span>
-            )}
+            {(() => {
+              const maxFormsTotal = entitlement.limits.maxFormsTotal;
+              if (maxFormsTotal === null) return null;
+              const isStarterMonthly = entitlement.effectiveTier === 'starter';
+              const usedFormsCount = isStarterMonthly
+                ? (entitlement.formsCreatedThisMonth ?? 0)
+                : entitlement.formsCreatedTotal;
+              return (
+                <span
+                  className={`block text-xs tabular-nums truncate mt-0.5 ${
+                    usedFormsCount >= maxFormsTotal
+                      ? 'text-amber-700 font-semibold'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  {isStarterMonthly
+                    ? `Kuota bulan ini ${usedFormsCount}/${maxFormsTotal}`
+                    : `Kuota ${usedFormsCount}/${maxFormsTotal}`}
+                </span>
+              );
+            })()}
           </div>
         </div>
 

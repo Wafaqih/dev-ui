@@ -306,7 +306,7 @@ export function ShareLiveSheetModal({
           {!allowLiveSheetShare && !isPublicActive && !isClientActive && !isPartnerActive ? (
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
               <p className="text-xs text-slate-600">
-                Bagikan Live Sheet ke penonton eksternal tersedia mulai PIC Pass.
+                Bagikan Live Sheet ke penonton eksternal tersedia mulai paket Plus.
               </p>
               {onRequestUpgrade && (
                 <button
@@ -317,7 +317,7 @@ export function ShareLiveSheetModal({
                   }}
                   className="w-full px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer"
                 >
-                  Aktifkan PIC Pass
+                  Aktifkan Paket Plus
                 </button>
               )}
             </div>

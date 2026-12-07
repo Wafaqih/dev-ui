@@ -175,6 +175,13 @@ import {
   updatePersonalPaymentRecipientsDb,
 } from '../db/personalPayments.ts';
 import {
+  deletePaymentProofDb,
+  getPaymentProofFileForViewerDb,
+  listPaymentProofsForSourceDb,
+  listSharedPaymentProofsForUserDb,
+  updatePaymentProofDb,
+} from '../db/paymentProofs.ts';
+import {
   listUserNotificationsDb,
   markAllNotificationsReadDb,
   markNotificationReadDb,
@@ -3504,6 +3511,115 @@ export function createAppRoutes(): Router {
         res.json({ ok: true });
       } catch (error) {
         handleRouteError(res, error, 'Gagal menghapus pembayaran personal.');
+      }
+    },
+  );
+
+  // ==========================================================================
+  // Payment Proofs (Bukti Pembayaran)
+  // ==========================================================================
+  router.get(
+    '/payment-proofs',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const result = await listPaymentProofsForSourceDb(
+          req.user!.uid,
+          req.query.sourceType,
+          req.query.sourceId,
+        );
+        res.json(result);
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memuat daftar bukti pembayaran.');
+      }
+    },
+  );
+
+  router.get(
+    '/payment-proofs/received',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const rawRole = typeof req.query.role === 'string' ? req.query.role : '';
+        const role =
+          rawRole === 'owner' || rawRole === 'partner' || rawRole === 'personal'
+            ? rawRole
+            : undefined;
+        const sourceId =
+          typeof req.query.sourceId === 'string' ? req.query.sourceId : undefined;
+        const ledgerId =
+          typeof req.query.ledgerId === 'string' ? req.query.ledgerId : undefined;
+
+        const proofs = await listSharedPaymentProofsForUserDb(req.user!.uid, {
+          role,
+          sourceId,
+          ledgerId,
+        });
+        res.json({ proofs });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memuat bukti pembayaran yang dibagikan.');
+      }
+    },
+  );
+
+  router.patch(
+    '/payment-proofs/:proofId',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const proof = await updatePaymentProofDb(
+          String(req.params.proofId || ''),
+          req.user!.uid,
+          {
+            sharedWithRecipient: req.body?.sharedWithRecipient,
+            caption: req.body?.caption,
+          },
+        );
+        res.json({ proof });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memperbarui bukti pembayaran.');
+      }
+    },
+  );
+
+  router.delete(
+    '/payment-proofs/:proofId',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        await deletePaymentProofDb(
+          String(req.params.proofId || ''),
+          req.user!.uid,
+        );
+        res.json({ ok: true });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal menghapus bukti pembayaran.');
+      }
+    },
+  );
+
+  router.get(
+    '/payment-proofs/:proofId/file',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const file = await getPaymentProofFileForViewerDb(
+          String(req.params.proofId || ''),
+          req.user!.uid,
+        );
+        const safeDispositionName = file.fileName
+          .replace(/[\r\n"\\]/g, '_')
+          .slice(0, 180);
+        res.setHeader('Content-Type', file.contentType);
+        res.setHeader(
+          'Content-Disposition',
+          `inline; filename="${safeDispositionName}"`,
+        );
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.send(file.buffer);
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal membuka file bukti pembayaran.');
       }
     },
   );

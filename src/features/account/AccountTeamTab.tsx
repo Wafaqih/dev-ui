@@ -235,20 +235,20 @@ export function AccountTeamTab({
               {activeTab === 'partner' && maxPartners === 0 ? (
                 <div className="p-4 sm:p-5 bg-slate-50/70 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Mengundang Partner/Tim memerlukan Pass aktif (mulai PIC Pass) atau tambah Slot Partner lewat Ketengan. Pada paket Starter, Anda tetap dapat mengundang hingga {maxMembers ?? 10} Anggota di tab Anggota.
+                    Mengundang Partner/Tim memerlukan paket aktif (mulai Plus) atau tambah Slot Partner lewat Ketengan. Pada paket Starter, Anda tetap dapat mengundang hingga {maxMembers ?? 10} Anggota di tab Anggota.
                   </p>
                   <button
                     type="button"
                     onClick={() =>
                       onOpenUpgradeModal(
-                        'Mengundang Partner/Tim memerlukan Pass aktif atau Slot Partner Ketengan.',
+                        'Mengundang Partner/Tim memerlukan paket aktif atau Slot Partner Ketengan.',
                         'pic',
                         { tab: 'payg', paygItem: 'extra_partners_3' },
                       )
                     }
                     className="inline-flex items-center justify-center px-5 min-h-11 sm:min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-full shadow-xs cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
                   >
-                    Aktifkan Pass / Ketengan
+                    Aktifkan Paket / Ketengan
                   </button>
                 </div>
               ) : (

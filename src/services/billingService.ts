@@ -46,6 +46,17 @@ export interface UserEntitlementAddons {
   componentAddonsExpiresAt: Record<string, number>;
 }
 
+export interface CreditLedgerEntry {
+  id: string;
+  entryType: 'referral_reward' | 'checkout_spend' | 'expired' | 'adjustment';
+  amountIdr: number;
+  balanceAfterIdr: number;
+  referenceId: string | null;
+  description: string;
+  expiresAtMs: number | null;
+  createdAtMs: number;
+}
+
 export interface UserEntitlement {
   planTier: PlanTier;
   effectiveTier: PlanTier;
@@ -55,18 +66,22 @@ export interface UserEntitlement {
   isStorageAlertAdmin?: boolean;
   planExpiresAtMs: number | null;
   formsCreatedTotal: number;
+  formsCreatedThisMonth?: number;
+  formsQuotaPeriod?: 'monthly' | 'total';
   limits: PlanLimits;
   isFirstTimeBuyer?: boolean;
   canUseReferralDiscount?: boolean;
   canShareReferral?: boolean;
   referralCode?: string | null;
   creditBalanceIdr?: number;
+  creditExpiresAtMs?: number | null;
   reservedCreditIdr?: number;
   availableCreditIdr?: number;
   referralStats?: {
     invitedPaidCount: number;
     totalEarnedIdr: number;
   };
+  creditLedger?: CreditLedgerEntry[];
   addons?: UserEntitlementAddons;
   pdfWatermarkConfig?: PdfWatermarkConfig | null;
   transactions: BillingTransaction[];
@@ -76,6 +91,7 @@ export interface FormQuotaCheckResult {
   allowed: boolean;
   effectiveTier: PlanTier;
   formsCreatedTotal: number;
+  formsCreatedThisMonth?: number;
   maxFormsTotal: number | null;
   message?: string;
 }
@@ -96,18 +112,22 @@ export const DEFAULT_STARTER_ENTITLEMENT: UserEntitlement = {
   isStorageAlertAdmin: false,
   planExpiresAtMs: null,
   formsCreatedTotal: 0,
+  formsCreatedThisMonth: 0,
+  formsQuotaPeriod: 'monthly',
   limits: PLAN_DEFINITIONS.starter.limits,
   isFirstTimeBuyer: true,
   canUseReferralDiscount: true,
   canShareReferral: false,
   referralCode: null,
   creditBalanceIdr: 0,
+  creditExpiresAtMs: null,
   reservedCreditIdr: 0,
   availableCreditIdr: 0,
   referralStats: {
     invitedPaidCount: 0,
     totalEarnedIdr: 0,
   },
+  creditLedger: [],
   addons: {
     extraFormsQuota: 0,
     extraRecapsQuota: 0,
@@ -168,7 +188,7 @@ function isValidTransactionPayload(
     tx.referenceId.length > 0 &&
     typeof tx.amount === 'number' &&
     Number.isFinite(tx.amount) &&
-    (Boolean(tx.qrString) || Boolean(tx.payUrl))
+    (tx.status === 'paid' || Boolean(tx.qrString) || Boolean(tx.payUrl))
   );
 }
 
@@ -256,6 +276,7 @@ export async function checkAndIncrementFormQuotaOnServer(
       allowed: false,
       effectiveTier: payload.effectiveTier ?? 'starter',
       formsCreatedTotal: payload.formsCreatedTotal ?? 0,
+      formsCreatedThisMonth: payload.formsCreatedThisMonth ?? 0,
       maxFormsTotal: payload.maxFormsTotal ?? null,
       message:
         payload.error ||

@@ -115,7 +115,7 @@ export function CustomWatermarkEditor({
           </span>
           <div className="space-y-1">
             <p className="text-sm font-semibold text-slate-900">
-              Tersedia di Kreator Pass, Agensi Pass, atau Ketengan
+              Tersedia di Pro, Business, atau Ketengan
             </p>
             <p className="text-xs text-slate-600 leading-relaxed">
               Tambahkan logo dan teks watermark Anda sendiri pada setiap dokumen PDF rekap dan pembayaran.

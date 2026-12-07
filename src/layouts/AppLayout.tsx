@@ -274,10 +274,10 @@ export function AppLayout({ children }: AppLayoutProps) {
               <span className="text-xs font-bold text-slate-900">
                 {isExpiringSoon
                   ? remainingPassDays === 0
-                    ? 'Pass Berakhir Hari Ini'
-                    : `Pass Berakhir ${remainingPassDays} Hari Lagi`
+                    ? 'Paket Berakhir Hari Ini'
+                    : `Paket Berakhir ${remainingPassDays} Hari Lagi`
                   : entitlement.isExpired
-                    ? 'Pass Anda Berakhir'
+                    ? 'Paket Anda Berakhir'
                     : `Mulai ${recommendedPlan.name}`}
               </span>
             </div>
@@ -285,7 +285,9 @@ export function AppLayout({ children }: AppLayoutProps) {
               {isExpiringSoon
                 ? `${PLAN_DEFINITIONS[entitlement.effectiveTier].name} segera berakhir. Perpanjang agar fitur tetap aktif.`
                 : entitlement.limits.maxFormsTotal !== null
-                  ? `Kuota formulir ${entitlement.formsCreatedTotal}/${entitlement.limits.maxFormsTotal} · Mulai ${formatIdrCurrency(getPlanDurationPrice(recommendedTier, 30, Boolean(entitlement.isFirstTimeBuyer)))}/30 hr`
+                  ? entitlement.effectiveTier === 'starter'
+                    ? `Kuota formulir bulan ini ${entitlement.formsCreatedThisMonth ?? 0}/${entitlement.limits.maxFormsTotal} · Mulai ${formatIdrCurrency(getPlanDurationPrice(recommendedTier, 30, Boolean(entitlement.isFirstTimeBuyer)))}/30 hr`
+                    : `Kuota formulir ${entitlement.formsCreatedTotal}/${entitlement.limits.maxFormsTotal} · Mulai ${formatIdrCurrency(getPlanDurationPrice(recommendedTier, 30, Boolean(entitlement.isFirstTimeBuyer)))}/30 hr`
                   : `Mulai ${formatIdrCurrency(getPlanDurationPrice(recommendedTier, 30, Boolean(entitlement.isFirstTimeBuyer)))} untuk 30 hari.`}
             </p>
             <button
@@ -293,7 +295,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               onClick={() => setUpgradeModalOpen(true)}
               className="mt-0.5 w-full min-h-9 py-2 px-3 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
             >
-              <span>{isExpiringSoon ? 'Perpanjang Pass' : 'Aktifkan Pass'}</span>
+              <span>{isExpiringSoon ? 'Perpanjang Paket' : 'Aktifkan Paket'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
