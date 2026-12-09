@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Eye,
   Moon,
   RotateCcw,
   Sparkles,
@@ -31,14 +32,29 @@ export function AccountAppearanceTab({
     styleTheme,
     fontTheme,
     activeTheme,
+    activeThemeId,
+    catalogThemes,
+    accessibleThemes,
     previewTier,
+    previewTheme,
     isPreviewMode,
     savingTheme,
+    activatingTheme,
     setTheme,
     setFontTheme,
+    setActiveTheme,
+    setPreviewTheme,
+    clearPreviewTier,
     resetTheme,
   } = useTheme();
   const [themeError, setThemeError] = useState<string | null>(null);
+  const accessibleThemeIds = new Set(accessibleThemes.map((item) => item.id));
+  const readyExclusiveThemes = catalogThemes.filter(
+    (item) =>
+      item.accessType === 'exclusive' &&
+      item.status === 'published' &&
+      item.isInteractiveReady !== false,
+  );
 
   const activeFont = getThemeFontPreset(fontTheme);
   const supportsLightMode = activeTheme.supportedModes.includes('light');
@@ -52,7 +68,11 @@ export function AccountAppearanceTab({
     ? TIER_THEME_PREVIEWS.find((item) => item.planTier === previewTier)?.name
     : null;
   const themeLabelPrefix = `${
-    isPreviewMode && previewPresetName ? `Pratinjau ${previewPresetName}` : activeTheme.name
+    isPreviewMode && previewPresetName
+      ? `Pratinjau ${previewPresetName}`
+      : isPreviewMode && previewTheme
+        ? `Pratinjau ${previewTheme.name}`
+        : activeTheme.name
   } · `;
 
   const handleReset = async () => {
@@ -195,6 +215,114 @@ export function AccountAppearanceTab({
             }
           }}
         />
+
+        {readyExclusiveThemes.length > 0 && (
+          <div className="pt-4 border-t border-slate-100 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Tema Eksklusif
+              </h3>
+              <span className="text-xs text-slate-500">
+                {readyExclusiveThemes.length} tema siap dicoba
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {readyExclusiveThemes.map((item) => {
+                const previewTokens =
+                  theme === 'dark' ? item.tokens.dark : item.tokens.light;
+                const isAccessible = accessibleThemeIds.has(item.id);
+                const isPreviewSelected = previewTheme?.id === item.id;
+                const isSelected = isPreviewMode
+                  ? isPreviewSelected
+                  : activeThemeId === item.id;
+                const statusLabel = isSelected
+                  ? isPreviewSelected
+                    ? 'Sedang Dicoba'
+                    : 'Aktif'
+                  : isAccessible
+                    ? 'Milik Anda'
+                    : 'Pratinjau';
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={activatingTheme}
+                    onClick={async () => {
+                      setThemeError(null);
+                      if (isAccessible) {
+                        const res = await setActiveTheme(item.id);
+                        if (!res.ok) {
+                          setThemeError(res.error ?? 'Gagal mengaktifkan tema.');
+                          return;
+                        }
+                        onThemeSaved?.(`Tema ${item.name} diaktifkan.`);
+                        return;
+                      }
+                      if (isPreviewSelected) {
+                        clearPreviewTier();
+                        onThemeSaved?.(`Kembali ke tampilan ${activeTheme.name}.`);
+                      } else {
+                        setPreviewTheme(item.id);
+                        onThemeSaved?.(
+                          `Pratinjau ${item.name} aktif di seluruh workspace.`,
+                        );
+                      }
+                    }}
+                    className={`group text-left p-4 rounded-2xl border transition-all cursor-pointer disabled:opacity-60 flex items-center justify-between gap-3 ${
+                      isSelected
+                        ? 'border-brand-600 bg-brand-50/40 ring-2 ring-brand-500/20'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className="w-10 h-10 rounded-xl border shrink-0 flex items-center justify-center"
+                        style={{
+                          backgroundColor: previewTokens.colorBackground,
+                          borderColor: previewTokens.colorBorder,
+                        }}
+                      >
+                        <span
+                          className="w-4.5 h-4.5 rounded-full"
+                          style={{ backgroundColor: previewTokens.colorPrimary }}
+                        />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-sm font-semibold text-slate-900 truncate">
+                            {item.name}
+                          </p>
+                          <span className="text-xs text-slate-500">
+                            · {statusLabel}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 truncate mt-0.5">
+                          {item.headline}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`w-6 h-6 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors ${
+                        isSelected
+                          ? 'bg-brand-600 border-brand-600 text-white'
+                          : 'border-slate-300 bg-white text-slate-500 group-hover:border-slate-400'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {isSelected ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Mode Layar */}

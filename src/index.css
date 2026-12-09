@@ -4504,5 +4504,2751 @@ html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight .an
   }
 }
 
+/* =================================
+   FORBUZ FEMININE — ELEGANT FEMININE PRODUCTIVITY
+   Full visual redesign: atmospheric blush-ivory canvas, layered porcelain surfaces,
+   rounded-line iconography with soft pastel containers, refined tactile controls,
+   and warm plum-mauve dark mode parity.
+   Scoped strictly to internal workspace (isolated from public routes)
+================================= */
 
+@keyframes fbFemModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.972) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 
+@keyframes fbFemPopoverIn {
+  from {
+    opacity: 0;
+    transform: scale(0.968) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fbFemShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] {
+  /* Core Elegant Feminine Design Tokens (Light) */
+  --fem-bg: #fff8fb;
+  --fem-ivory: #fffcf9;
+  --fem-surface: #ffffff;
+  --fem-surface-elevated: #fffcfd;
+  --fem-surface-soft: #fff0f5;
+  --fem-surface-recessed: #fdf2f7;
+  --fem-surface-hover: #fcecf3;
+  --fem-nav-surface: #fffbfd;
+  --fem-primary: #c75d88;
+  --fem-primary-hover: #ad456f;
+  --fem-primary-deep: #8f3358;
+  --fem-primary-soft: #fce7f0;
+  --fem-lavender: #9b83b8;
+  --fem-lavender-strong: #6e568e;
+  --fem-lavender-soft: #f0eaf7;
+  --fem-peach: #d99a78;
+  --fem-peach-strong: #b46d49;
+  --fem-peach-soft: #fdf1ea;
+  --fem-text: #382b33;
+  --fem-text-secondary: #5d4c56;
+  --fem-text-muted: #82727c;
+  --fem-border: #f0dfe7;
+  --fem-border-soft: #f6eaf0;
+  --fem-border-strong: #e2c5d3;
+
+  /* Unified Surface & Semantic Variables */
+  --app-canvas: var(--fem-bg);
+  --surface-1: var(--fem-surface);
+  --surface-2: var(--fem-surface-soft);
+  --surface-3: var(--fem-primary-soft);
+  --border-default: var(--fem-border);
+  --border-strong: var(--fem-border-strong);
+  --text-primary: var(--fem-text);
+  --text-secondary: var(--fem-text-secondary);
+  --text-muted: var(--fem-text-muted);
+
+  --fb-bg-canvas: #fff8fb;
+  --fb-bg-surface: #ffffff;
+  --fb-bg-subtle: #fff0f5;
+  --fb-bg-muted: #fce7f0;
+  --fb-bg-elevated: #fffcfd;
+  --fb-border-subtle: #f6eaf0;
+  --fb-border-default: #f0dfe7;
+  --fb-border-strong: #e2c5d3;
+  --fb-text-primary: #382b33;
+  --fb-text-secondary: #5d4c56;
+  --fb-text-muted: #82727c;
+  --fb-text-faint: #9d8b96;
+
+  /* Layered Rose-Plum Ambient Elevation (Soft, Zero Heavy Black Shadows) */
+  --fem-highlight-rim: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  --fem-shadow-card:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 6px 20px -6px rgba(173, 69, 111, 0.085),
+    0 1px 3px rgba(56, 43, 51, 0.03);
+  --fem-shadow-elevated:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 12px 30px -8px rgba(173, 69, 111, 0.12),
+    0 2px 6px rgba(56, 43, 51, 0.035);
+  --fem-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 14px 32px -8px rgba(173, 69, 111, 0.145),
+    0 4px 10px rgba(56, 43, 51, 0.04);
+  --fem-shadow-popover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 16px 36px -8px rgba(56, 43, 51, 0.14),
+    0 0 0 1px rgba(199, 93, 136, 0.06);
+  --fem-shadow-modal:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 24px 54px -12px rgba(56, 43, 51, 0.19),
+    0 0 0 1px rgba(199, 93, 136, 0.08);
+
+  --radius-badge: 10px;
+  --radius-control: 14px;
+  --radius-card: 22px;
+  --radius-modal: 24px;
+
+  --motion-fast: 160ms;
+  --motion-normal: 190ms;
+  --motion-slow: 220ms;
+  --ease-fem: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Brand Scale Mapped to Dusty Rose */
+  --color-brand-50: #fff0f5;
+  --color-brand-100: #fce7f0;
+  --color-brand-200: #f6cde0;
+  --color-brand-300: #eba8c6;
+  --color-brand-400: #da7da4;
+  --color-brand-500: #c75d88;
+  --color-brand-600: #c75d88;
+  --color-brand-700: #ad456f;
+  --color-brand-800: #8f3358;
+  --color-brand-900: #6b2442;
+  --color-brand-950: #421428;
+
+  --fb-brand-soft-bg: rgba(199, 93, 136, 0.12);
+  --fb-brand-soft-bg-strong: rgba(199, 93, 136, 0.2);
+  --fb-brand-soft-hover: rgba(199, 93, 136, 0.18);
+  --fb-brand-soft-hover-strong: rgba(199, 93, 136, 0.26);
+  --fb-brand-border: rgba(199, 93, 136, 0.3);
+  --fb-brand-border-strong: rgba(173, 69, 111, 0.44);
+
+  /* Multi-layered Blush Ivory + Lavender Haze + Peach Dawn Atmospheric Canvas */
+  --fb-canvas-bg:
+    radial-gradient(56% 42% at 92% 4%, rgba(217, 154, 120, 0.115) 0%, rgba(255, 248, 251, 0) 70%),
+    radial-gradient(52% 40% at 8% 12%, rgba(155, 131, 184, 0.11) 0%, rgba(255, 248, 251, 0) 72%),
+    radial-gradient(48% 36% at 54% 92%, rgba(252, 231, 240, 0.65) 0%, rgba(255, 248, 251, 0) 74%),
+    linear-gradient(180deg, #fffcf9 0%, #fff8fb 46%, #fdf2f6 100%);
+  --fb-highlight-bg:
+    radial-gradient(45% 90% at 94% 12%, rgba(217, 154, 120, 0.32) 0%, rgba(217, 154, 120, 0) 70%),
+    linear-gradient(135deg, #c75d88 0%, #b45685 52%, #9b83b8 100%);
+  --fb-highlight-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 16px 34px -10px rgba(173, 69, 111, 0.32);
+  --fb-highlight-cta-text: #8f3358;
+  --fb-highlight-cta-hover: #fff0f5;
+}
+
+/* Harmonized Feminine Dark Mode (Warm Plum-Mauve Surfaces + WCAG AA Contrast) */
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"],
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] {
+  --fem-bg: #171015;
+  --fem-ivory: #1d141a;
+  --fem-surface: #221820;
+  --fem-surface-elevated: #2c1f28;
+  --fem-surface-soft: #2a1e26;
+  --fem-surface-recessed: #1c1319;
+  --fem-surface-hover: #362732;
+  --fem-nav-surface: #1c1319;
+  --fem-primary: #d8709a;
+  --fem-primary-hover: #e589ae;
+  --fem-primary-deep: #f5b9d1;
+  --fem-primary-soft: rgba(216, 112, 154, 0.18);
+  --fem-lavender: #b59ed1;
+  --fem-lavender-strong: #d3c2e8;
+  --fem-lavender-soft: rgba(181, 158, 209, 0.16);
+  --fem-peach: #e4ad90;
+  --fem-peach-strong: #f2c4ab;
+  --fem-peach-soft: rgba(228, 173, 144, 0.15);
+  --fem-text: #f7eef3;
+  --fem-text-secondary: #dbc8d2;
+  --fem-text-muted: #b199a7;
+  --fem-border: #3f2d38;
+  --fem-border-soft: #33242e;
+  --fem-border-strong: #5a3f50;
+
+  --fb-bg-canvas: #171015;
+  --fb-bg-surface: #221820;
+  --fb-bg-subtle: #2a1e26;
+  --fb-bg-muted: #35242e;
+  --fb-bg-elevated: #362732;
+  --fb-border-subtle: #33242e;
+  --fb-border-default: #3f2d38;
+  --fb-border-strong: #5a3f50;
+  --fb-text-primary: #f7eef3;
+  --fb-text-secondary: #dbc8d2;
+  --fb-text-muted: #b199a7;
+  --fb-text-faint: #967c8b;
+
+  --fem-highlight-rim: inset 0 1px 0 rgba(255, 232, 243, 0.06);
+  --fem-shadow-card:
+    inset 0 1px 0 rgba(255, 232, 243, 0.05),
+    0 8px 24px -6px rgba(8, 3, 6, 0.48);
+  --fem-shadow-elevated:
+    inset 0 1px 0 rgba(255, 232, 243, 0.07),
+    0 14px 34px -8px rgba(8, 3, 6, 0.58);
+  --fem-shadow-hover:
+    inset 0 1px 0 rgba(255, 232, 243, 0.09),
+    0 16px 36px -8px rgba(8, 3, 6, 0.64);
+  --fem-shadow-popover:
+    inset 0 1px 0 rgba(255, 232, 243, 0.08),
+    0 18px 40px -8px rgba(6, 2, 5, 0.68);
+  --fem-shadow-modal:
+    inset 0 1px 0 rgba(255, 232, 243, 0.09),
+    0 24px 52px -10px rgba(4, 1, 3, 0.78);
+
+  --color-brand-50: rgba(216, 112, 154, 0.14);
+  --color-brand-100: rgba(216, 112, 154, 0.22);
+  --color-brand-200: rgba(216, 112, 154, 0.34);
+  --color-brand-300: #eba8c6;
+  --color-brand-400: #e589ae;
+  --color-brand-500: #d8709a;
+  --color-brand-600: #d8709a;
+  --color-brand-700: #f3b0cb;
+  --color-brand-800: #f8cfe0;
+  --color-brand-900: #fdf2f7;
+  --color-brand-950: #fff8fb;
+
+  --fb-brand-soft-bg: rgba(216, 112, 154, 0.18);
+  --fb-brand-soft-bg-strong: rgba(216, 112, 154, 0.28);
+  --fb-brand-soft-hover: rgba(216, 112, 154, 0.24);
+  --fb-brand-soft-hover-strong: rgba(216, 112, 154, 0.34);
+  --fb-brand-border: rgba(216, 112, 154, 0.36);
+  --fb-brand-border-strong: rgba(229, 137, 174, 0.48);
+  --fb-brand-text-dark: #f09dbe;
+  --fb-brand-text-light-dark: #f7c5d9;
+  --fb-brand-text-heading-dark: #fdf2f7;
+
+  --fb-canvas-dark-bg:
+    radial-gradient(56% 42% at 92% 4%, rgba(228, 173, 144, 0.07) 0%, rgba(23, 16, 21, 0) 72%),
+    radial-gradient(50% 38% at 10% 14%, rgba(181, 158, 209, 0.09) 0%, rgba(23, 16, 21, 0) 72%),
+    linear-gradient(180deg, #1d141a 0%, #171015 48%, #140d12 100%);
+  --fb-highlight-dark-bg:
+    radial-gradient(45% 90% at 94% 12%, rgba(228, 173, 144, 0.14) 0%, rgba(82, 36, 57, 0) 70%),
+    linear-gradient(135deg, #56263c 0%, #43233c 56%, #37284a 100%);
+  --fb-highlight-cta-text: #8f3358;
+  --fb-highlight-cta-hover: #fff0f5;
+}
+
+/* 1. Typography & Editorial Hierarchy (Plus Jakarta Sans + Inter Fallback) */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"]:not([data-font-theme="editorial"]):not([data-font-theme="humanist"]):not([data-font-theme="geometric"]):not([data-font-theme="classic"]) {
+  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] ::selection {
+  background-color: var(--fem-primary-soft);
+  color: var(--fem-text);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main h1 {
+  letter-spacing: -0.025em;
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main h2 {
+  letter-spacing: -0.016em;
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-highlight,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] section[aria-label="Ringkasan Kinerja"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] table td,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] table th,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .rich-text-editor-links a {
+  color: var(--fem-primary-hover);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .rich-text-editor-links a,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .rich-text-editor-links a {
+  color: var(--fem-primary-deep);
+}
+
+/* 2. Atmospheric Blush-Ivory Canvas & Subtle Architectural Texture */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] body,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .min-h-screen.bg-slate-50 {
+  background: var(--fb-canvas-bg);
+  background-color: var(--fem-bg);
+  color: var(--fem-text);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] body,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] body,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .min-h-screen.bg-slate-50,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .min-h-screen.bg-slate-50 {
+  background: var(--fb-canvas-dark-bg);
+  background-color: var(--fem-bg);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-canvas {
+  background-color: var(--fem-bg);
+  background-image:
+    radial-gradient(rgba(199, 93, 136, 0.055) 1px, transparent 1px),
+    radial-gradient(56% 42% at 92% 4%, rgba(217, 154, 120, 0.115) 0%, rgba(255, 248, 251, 0) 70%),
+    radial-gradient(52% 40% at 8% 12%, rgba(155, 131, 184, 0.11) 0%, rgba(255, 248, 251, 0) 72%),
+    radial-gradient(48% 36% at 54% 92%, rgba(252, 231, 240, 0.65) 0%, rgba(255, 248, 251, 0) 74%),
+    linear-gradient(180deg, #fffcf9 0%, #fff8fb 46%, #fdf2f6 100%);
+  background-size: 24px 24px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-position: 0 0, center, center, center, center;
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-canvas,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-canvas {
+  background-color: var(--fem-bg);
+  background-image:
+    radial-gradient(rgba(229, 137, 174, 0.045) 1px, transparent 1px),
+    radial-gradient(56% 42% at 92% 4%, rgba(228, 173, 144, 0.07) 0%, rgba(23, 16, 21, 0) 72%),
+    radial-gradient(50% 38% at 10% 14%, rgba(181, 158, 209, 0.09) 0%, rgba(23, 16, 21, 0) 72%),
+    linear-gradient(180deg, #1d141a 0%, #171015 48%, #140d12 100%);
+  background-size: 24px 24px, 100% 100%, 100% 100%, 100% 100%;
+}
+
+@media (max-width: 767px) {
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-canvas {
+    background-image:
+      radial-gradient(76% 28% at 90% 2%, rgba(217, 154, 120, 0.085) 0%, rgba(255, 248, 251, 0) 70%),
+      radial-gradient(64% 26% at 10% 14%, rgba(155, 131, 184, 0.08) 0%, rgba(255, 248, 251, 0) 70%),
+      linear-gradient(180deg, #fffcf9 0%, #fff8fb 100%);
+    background-size: 100% 100%;
+  }
+
+  html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-canvas,
+  html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-canvas {
+    background-image:
+      radial-gradient(76% 28% at 90% 2%, rgba(228, 173, 144, 0.05) 0%, rgba(23, 16, 21, 0) 70%),
+      linear-gradient(180deg, #1d141a 0%, #171015 100%);
+    background-size: 100% 100%;
+  }
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-ambient-wave {
+  color: rgba(240, 216, 228, 0.62);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-ambient-wave,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-ambient-wave {
+  color: rgba(216, 112, 154, 0.075);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-hero-orb-accent > div:first-child {
+  background-color: var(--fem-lavender-soft);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-hero-orb-accent > div:last-child {
+  background: linear-gradient(135deg, #c75d88 0%, #9b83b8 62%, #d99a78 100%);
+  box-shadow: 0 12px 26px -8px rgba(173, 69, 111, 0.3);
+  border-color: rgba(255, 255, 255, 0.48);
+}
+
+/* 3. Editorial Highlight Banner (Selective Hero Gradient) */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-bg);
+  border: 1px solid rgba(173, 69, 111, 0.24);
+  border-radius: 24px;
+  box-shadow: var(--fb-highlight-shadow);
+  color: #ffffff;
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-highlight,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-dark-bg);
+  border-color: rgba(229, 137, 174, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 243, 0.12),
+    0 18px 38px -12px rgba(8, 3, 6, 0.72);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50\/90 {
+  color: #fff3f8;
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-highlight-pill-cta {
+  background-color: #ffffff;
+  color: var(--fb-highlight-cta-text);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: var(--radius-control);
+  box-shadow: 0 4px 14px rgba(143, 51, 88, 0.18);
+  transition:
+    background-color var(--motion-fast) var(--ease-fem),
+    transform var(--motion-fast) var(--ease-fem),
+    box-shadow var(--motion-fast) var(--ease-fem);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover {
+  background-color: var(--fb-highlight-cta-hover);
+  box-shadow: 0 8px 18px rgba(143, 51, 88, 0.24);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-highlight-pill-ghost {
+  background-color: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: var(--radius-control);
+  transition: background-color var(--motion-fast) var(--ease-fem);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-highlight-pill-ghost:hover {
+  background-color: rgba(255, 255, 255, 0.24);
+}
+
+/* 4. Layered Surface Architecture & Card Composition */
+/* Layer 2: Primary Surface Cards */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-surface:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business):not([role="tablist"]):not([role="group"]) {
+  background-color: var(--fem-surface);
+  border-color: var(--fem-border);
+  box-shadow: var(--fem-shadow-card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Layer 3: Priority Hero & Summary Sections */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] section[aria-label="Ringkasan Kinerja"].fb-finance-surface,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] section[aria-label="Status Kelengkapan Akun"].fb-finance-surface,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-surface.ring-2 {
+  background-image: linear-gradient(180deg, #ffffff 0%, #fffcfe 100%);
+  border-color: color-mix(in srgb, var(--fem-primary) 16%, var(--fem-border));
+  box-shadow: var(--fem-shadow-elevated);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] section[aria-label="Ringkasan Kinerja"].fb-finance-surface,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] section[aria-label="Ringkasan Kinerja"].fb-finance-surface,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] section[aria-label="Status Kelengkapan Akun"].fb-finance-surface,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] section[aria-label="Status Kelengkapan Akun"].fb-finance-surface,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-surface.ring-2,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-surface.ring-2 {
+  background-image: linear-gradient(180deg, #261b23 0%, #221820 100%);
+  border-color: rgba(229, 137, 174, 0.28);
+  box-shadow: var(--fem-shadow-elevated);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-white:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-starter *):not(.fb-tier-plus):not(.fb-tier-plus *):not(.fb-tier-pro):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *):not(.fb-highlight-pill-cta):not(.fb-toast) {
+  background-color: var(--fem-surface);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-white\/95:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-white\/90:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-white\/85:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-white\/80:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: color-mix(in srgb, var(--fem-surface) 92%, transparent);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-white\/70:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-white\/60:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: color-mix(in srgb, var(--fem-surface) 82%, transparent);
+}
+
+/* Primary Cards Using Utility Classes (MyForms KPI Cards, FormBuilder Question Cards) */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .bg-white.border.rounded-xl:not(.theme-light):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *):not([role="dialog"] *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .bg-white.border.rounded-2xl:not(.theme-light):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *):not([role="dialog"] *) {
+  box-shadow: var(--fem-shadow-card);
+  border-color: var(--fem-border);
+}
+
+/* Layer 1: Secondary / Soft Recessed Containers */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-50:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *):not(.min-h-screen),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-50\/50:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-50\/60:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-50\/70:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-50\/80:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-50\/90:not(.theme-light *) {
+  background-color: var(--fem-surface-soft);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-100:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-100\/60:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-100\/80:not(.theme-light *) {
+  background-color: var(--fem-surface-recessed);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .hover\:bg-slate-50:hover:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .hover\:bg-slate-50\/60:hover:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .hover\:bg-slate-50\/80:hover:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .hover\:bg-slate-100:hover:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .hover\:bg-slate-100\/80:hover:not(.theme-light *) {
+  background-color: var(--fem-surface-hover);
+}
+
+/* Fine Rose-Tinted Hairline Borders & Dividers */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-slate-100:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-slate-200:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-slate-200\/60:not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-slate-200\/70:not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-slate-200\/80:not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-slate-200\/85:not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-slate-200\/90:not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business) {
+  border-color: var(--fem-border);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-slate-300:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business) {
+  border-color: var(--fem-border-strong);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .divide-slate-100 > :not(:last-child),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .divide-slate-200\/60 > :not(:last-child),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .divide-slate-200\/70 > :not(:last-child) {
+  border-color: var(--fem-border-soft);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-200:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: #f1dce6;
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-200:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-slate-200:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: var(--fem-border);
+}
+
+/* Harmonized Soft Rose-Plum Shadows Replacing Neutral Gray Shadows */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .shadow-xs:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .shadow-sm:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  --tw-shadow-color: rgba(173, 69, 111, 0.1);
+}
+
+/* Crisp Editorial Typography Colors */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-slate-900:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-slate-800:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *) {
+  color: var(--fem-text);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-slate-700:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-slate-600:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *) {
+  color: var(--fem-text-secondary);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-slate-500:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-slate-400:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *) {
+  color: var(--fem-text-muted);
+}
+
+/* Softer Editorial Card Radii */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] section.rounded-3xl,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] section.rounded-\[28px\],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] div.fb-finance-surface.rounded-3xl,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] div.fb-finance-surface.rounded-\[28px\],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] article.fb-finance-surface.rounded-2xl {
+  border-radius: var(--radius-card);
+}
+
+@media (max-width: 767px) {
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] {
+    --radius-card: 20px;
+    --fem-shadow-card:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 4px 14px -4px rgba(173, 69, 111, 0.08);
+    --fem-shadow-elevated:
+      inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      0 10px 24px -6px rgba(173, 69, 111, 0.11);
+  }
+}
+
+/* Interactive Card Elevation & Gentle Rose Lift */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-plus-interactive-card,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main a > .fb-finance-surface,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .grid > a.rounded-2xl,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .grid > div.rounded-2xl.cursor-pointer,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .grid > div.fb-finance-surface,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .grid > article.fb-finance-surface,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .grid > button.rounded-2xl {
+  transition:
+    transform var(--motion-normal) var(--ease-fem),
+    box-shadow var(--motion-normal) var(--ease-fem),
+    border-color var(--motion-normal) var(--ease-fem),
+    background-color var(--motion-normal) var(--ease-fem);
+}
+
+@media (hover: hover) {
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-plus-interactive-card:hover,
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main a:hover > .fb-finance-surface,
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .grid > a.rounded-2xl:hover,
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .grid > div.rounded-2xl.cursor-pointer:hover,
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .grid > div.fb-finance-surface:hover,
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .grid > article.fb-finance-surface:hover,
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] main .grid > button.rounded-2xl:hover {
+    transform: translateY(-2px);
+    border-color: var(--fem-border-strong);
+    box-shadow: var(--fem-shadow-hover);
+  }
+
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover {
+    transform: translateY(-1px);
+  }
+}
+
+/* 5. Redesigned Iconography & Soft Pastel Icon Containers */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] svg.lucide {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+}
+
+/* Tinted Rose-Lavender Pastel Icon Badges */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] :is(div, span).bg-brand-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background: linear-gradient(145deg, #fff1f6 0%, #f4ecf9 100%);
+  border: 1px solid color-mix(in srgb, var(--fem-primary) 20%, var(--fem-border));
+  border-radius: 15px;
+  color: var(--fem-primary-hover);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 12px -4px rgba(199, 93, 136, 0.18);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] :is(div, span).bg-brand-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] :is(div, span).bg-brand-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background: linear-gradient(145deg, rgba(216, 112, 154, 0.22) 0%, rgba(181, 158, 209, 0.18) 100%);
+  border-color: rgba(229, 137, 174, 0.34);
+  color: #f5b9d1;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 243, 0.12),
+    0 4px 12px -4px rgba(8, 3, 6, 0.48);
+}
+
+/* Soft Lavender-Peach Icon Badges (e.g., MyForms Total Respons) */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] :is(div, span).bg-purple-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a) {
+  background: linear-gradient(145deg, #f3edf9 0%, #fdf2ec 100%);
+  border: 1px solid color-mix(in srgb, var(--fem-lavender) 26%, var(--fem-border));
+  border-radius: 15px;
+  color: var(--fem-lavender-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 12px -4px rgba(155, 131, 184, 0.2);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] :is(div, span).bg-purple-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] :is(div, span).bg-purple-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a) {
+  background: linear-gradient(145deg, rgba(181, 158, 209, 0.22) 0%, rgba(228, 173, 144, 0.14) 100%);
+  border-color: rgba(181, 158, 209, 0.34);
+  color: #d3c2e8;
+}
+
+/* Empty State & Hero Badges */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-empty-hero-badge {
+  background: linear-gradient(135deg, #c75d88 0%, #b45685 55%, #9b83b8 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 20px;
+  box-shadow:
+    0 0 0 6px rgba(252, 231, 240, 0.72),
+    0 12px 26px -8px rgba(173, 69, 111, 0.32);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-empty-hero-badge,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-empty-hero-badge {
+  box-shadow:
+    0 0 0 6px rgba(216, 112, 154, 0.14),
+    0 14px 28px -8px rgba(8, 3, 6, 0.65);
+}
+
+/* Supporting Lavender, Peach & Harmonized Info Touches */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-purple-50:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-indigo-50:not(.theme-light *) {
+  background-color: var(--fem-lavender-soft);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-purple-200:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-indigo-200:not(.theme-light *) {
+  border-color: color-mix(in srgb, var(--fem-lavender) 36%, var(--fem-border));
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-purple-600:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-purple-700:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-purple-900:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-indigo-600:not(.theme-light *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-indigo-700:not(.theme-light *) {
+  color: var(--fem-lavender-strong);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-blue-50:not(.theme-light *):not(.fb-tier-pro *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-blue-50\/60:not(.theme-light *):not(.fb-tier-pro *) {
+  background-color: var(--fem-lavender-soft);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-blue-100:not(.theme-light *):not(.fb-tier-pro *) {
+  background-color: color-mix(in srgb, var(--fem-lavender) 22%, var(--fem-surface));
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .bg-blue-600:not(.theme-light *):not(.fb-tier-pro *) {
+  background-color: var(--fem-lavender-strong);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-blue-200:not(.theme-light *):not(.fb-tier-pro *) {
+  border-color: color-mix(in srgb, var(--fem-lavender) 32%, var(--fem-border));
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-l-blue-500:not(.theme-light *):not(.fb-tier-pro *) {
+  border-left-color: var(--fem-lavender);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-blue-600:not(.theme-light *):not(.fb-tier-pro *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-blue-700:not(.theme-light *):not(.fb-tier-pro *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .text-blue-900:not(.theme-light *):not(.fb-tier-pro *) {
+  color: var(--fem-lavender-strong);
+}
+
+/* Harmonized ReadOnlyText & ContentBlock Cards */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .border-l-brand-600:not(.theme-light *) {
+  border-left-color: var(--fem-primary);
+  border-radius: 18px;
+  box-shadow: var(--fem-shadow-card);
+}
+
+/* Sidebar Upgrade Card & Dashboard Notification / Prompt Banners */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-sidebar-upgrade-card {
+  background: linear-gradient(180deg, #fff5f9 0%, #fff0f5 100%);
+  border-color: var(--fem-border);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 2.5px 0 var(--fem-peach),
+    var(--fem-shadow-card);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-sidebar-upgrade-card,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-sidebar-upgrade-card {
+  background: linear-gradient(180deg, #2b1e27 0%, #241921 100%);
+  border-color: var(--fem-border);
+  box-shadow:
+    inset 0 2.5px 0 var(--fem-peach),
+    var(--fem-shadow-card);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner {
+  background: linear-gradient(135deg, #fff5f8 0%, #fdf2ec 100%);
+  border-color: color-mix(in srgb, var(--fem-peach) 28%, var(--fem-border));
+  border-radius: var(--radius-card);
+  box-shadow: var(--fem-shadow-card);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner) {
+  background: linear-gradient(135deg, #f5effa 0%, #fff4f8 100%);
+  border-color: color-mix(in srgb, var(--fem-lavender) 32%, var(--fem-border));
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner {
+  background: linear-gradient(135deg, #2a1e26 0%, #2d2024 100%);
+  border-color: var(--fem-border-strong);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner) {
+  background: linear-gradient(135deg, #2a2234 0%, #2a1e28 100%);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-icon {
+  background: linear-gradient(145deg, #ffffff 0%, #fdf2ec 100%);
+  border-color: color-mix(in srgb, var(--fem-peach) 34%, var(--fem-border));
+  color: var(--fem-peach-strong);
+  border-radius: 14px;
+  box-shadow: 0 4px 10px -4px rgba(217, 154, 120, 0.25);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner) .fb-starter-neutral-icon {
+  background: linear-gradient(145deg, #ffffff 0%, #f0eaf7 100%);
+  border-color: color-mix(in srgb, var(--fem-lavender) 36%, var(--fem-border));
+  color: var(--fem-lavender-strong);
+  box-shadow: 0 4px 10px -4px rgba(155, 131, 184, 0.24);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-icon,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-icon {
+  background: rgba(228, 173, 144, 0.16);
+  border-color: rgba(228, 173, 144, 0.34);
+  color: var(--fem-peach-strong);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner) .fb-starter-neutral-icon,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner) .fb-starter-neutral-icon {
+  background: rgba(181, 158, 209, 0.18);
+  border-color: rgba(181, 158, 209, 0.36);
+  color: var(--fem-lavender-strong);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-title {
+  color: var(--fem-text);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-desc {
+  color: var(--fem-text-secondary);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-cta {
+  background-color: var(--fem-surface);
+  border-color: var(--fem-border-strong);
+  color: var(--fem-primary-deep);
+  border-radius: var(--radius-control);
+  box-shadow: 0 2px 8px -2px rgba(56, 43, 51, 0.08);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-cta:hover {
+  background-color: var(--fem-primary-soft);
+  border-color: var(--fem-primary);
+}
+
+/* Preserve Product Tier Showcase Cards inside Billing & Upgrade Modals */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-tier-pro {
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #2563eb;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+}
+
+/* 6. Redesigned Sidebar, Top Bar, Mobile Drawer & Expressive Active Nav */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] aside:not([role="dialog"] *) {
+  background: linear-gradient(180deg, #fffdfe 0%, #fff7fa 100%);
+  border-right-color: var(--fem-border);
+  box-shadow: 4px 0 24px -6px rgba(173, 69, 111, 0.065);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] aside:not([role="dialog"] *),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] aside:not([role="dialog"] *) {
+  background: linear-gradient(180deg, #1d141a 0%, #191117 100%);
+  border-right-color: var(--fem-border);
+  box-shadow: 4px 0 24px -6px rgba(4, 1, 3, 0.48);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] header.md\:hidden {
+  background-color: rgba(255, 252, 253, 0.92);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-bottom-color: var(--fem-border);
+  box-shadow: 0 4px 16px -6px rgba(173, 69, 111, 0.08);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] header.md\:hidden,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] header.md\:hidden {
+  background-color: rgba(29, 20, 26, 0.9);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .md\:hidden.fixed.inset-0 > div.bg-white {
+  background: linear-gradient(180deg, #fffdfe 0%, #fff7fa 100%);
+  border-right-color: var(--fem-border);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .md\:hidden.fixed.inset-0 > div.bg-white,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .md\:hidden.fixed.inset-0 > div.bg-white {
+  background: linear-gradient(180deg, #1d141a 0%, #191117 100%);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .md\:hidden.fixed.inset-0 > div.bg-slate-900\/30 {
+  background-color: rgba(56, 43, 51, 0.36);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a {
+  position: relative;
+  border-radius: var(--radius-control);
+  color: var(--fem-text-secondary);
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  transition:
+    background-color var(--motion-fast) var(--ease-fem),
+    color var(--motion-fast) var(--ease-fem),
+    box-shadow var(--motion-fast) var(--ease-fem),
+    transform var(--motion-fast) var(--ease-fem);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a .fb-nav-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background-color: transparent;
+  color: var(--fem-text-muted);
+  transition:
+    background-color var(--motion-fast) var(--ease-fem),
+    color var(--motion-fast) var(--ease-fem),
+    box-shadow var(--motion-fast) var(--ease-fem),
+    transform var(--motion-fast) var(--ease-fem);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]) {
+  background-color: var(--fem-surface-soft);
+  color: var(--fem-text);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]) .fb-nav-icon {
+  background-color: rgba(255, 255, 255, 0.85);
+  color: var(--fem-primary);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]) .fb-nav-icon,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]) .fb-nav-icon {
+  background-color: rgba(216, 112, 154, 0.14);
+  color: var(--fem-primary-hover);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background: linear-gradient(90deg, #fce7f0 0%, #f5effa 100%);
+  color: var(--fem-primary-deep);
+  font-weight: 600;
+  box-shadow:
+    inset 0 0 0 1px rgba(199, 93, 136, 0.2),
+    0 4px 12px -4px rgba(199, 93, 136, 0.16);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3.5px;
+  height: 18px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #c75d88 0%, #9b83b8 100%);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] .fb-nav-icon {
+  background: linear-gradient(145deg, #ffffff 0%, #fff4f8 100%);
+  color: var(--fem-primary-hover);
+  box-shadow:
+    inset 0 0 0 1px rgba(199, 93, 136, 0.22),
+    0 2px 6px rgba(173, 69, 111, 0.14);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] aside.md\:w-\[72px\] [aria-label="Navigasi utama"] a[aria-current="page"]::before {
+  display: none;
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"],
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background: linear-gradient(90deg, rgba(216, 112, 154, 0.2) 0%, rgba(181, 158, 209, 0.15) 100%);
+  color: #f7c5d9;
+  box-shadow:
+    inset 0 0 0 1px rgba(229, 137, 174, 0.28),
+    0 4px 14px -4px rgba(8, 3, 6, 0.45);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] .fb-nav-icon,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] .fb-nav-icon {
+  background: rgba(216, 112, 154, 0.24);
+  color: #f5b9d1;
+  box-shadow: inset 0 0 0 1px rgba(229, 137, 174, 0.34);
+}
+
+/* 7. Tactile Buttons, Form Builder Dock & Segmented Tabs */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-600 {
+  background-color: var(--fem-primary);
+  background-image: linear-gradient(180deg, #cf6791 0%, #c75d88 100%);
+  color: #ffffff;
+  border: 1px solid rgba(173, 69, 111, 0.28);
+  border-radius: var(--radius-control);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 14px -3px rgba(199, 93, 136, 0.34);
+  transition:
+    background-color var(--motion-fast) var(--ease-fem),
+    transform var(--motion-fast) var(--ease-fem),
+    box-shadow var(--motion-fast) var(--ease-fem),
+    border-color var(--motion-fast) var(--ease-fem);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-600.rounded-full:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-600.rounded-full {
+  border-radius: 9999px;
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-600.rounded-md:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-600.rounded-md {
+  border-radius: var(--radius-badge);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):not(:disabled),
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-600,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):not(:disabled),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-600 {
+  background-image: linear-gradient(180deg, #e17ca5 0%, #d8709a 100%);
+  border-color: rgba(243, 176, 203, 0.34);
+  color: #1d0f17;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 6px 18px -4px rgba(216, 112, 154, 0.32);
+}
+
+@media (hover: hover) {
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):hover:not(:disabled),
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-600:hover {
+    background-color: var(--fem-primary-hover);
+    background-image: linear-gradient(180deg, #bf5580 0%, #ad456f 100%);
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 8px 20px -4px rgba(173, 69, 111, 0.36);
+  }
+
+  html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):hover:not(:disabled),
+  html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-600:hover,
+  html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):hover:not(:disabled),
+  html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-600:hover {
+    background-image: linear-gradient(180deg, #eb94b7 0%, #e589ae 100%);
+    color: #1d0f17;
+  }
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):active:not(:disabled),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-600:active {
+  transform: translateY(0) scale(0.985);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):disabled {
+  background-color: var(--fem-primary-soft);
+  background-image: none;
+  color: var(--fem-text-muted);
+  border-color: var(--fem-border);
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+}
+
+/* Secondary Outlined Controls */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  background-color: var(--fem-surface);
+  border-color: var(--fem-border-strong);
+  color: var(--fem-text);
+  border-radius: var(--radius-control);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 6px -2px rgba(56, 43, 51, 0.05);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-white.border-slate-200.rounded-full:not([role="radio"]),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-white.border-slate-200.rounded-full,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-white.border-slate-300.rounded-full:not([role="radio"]),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-white.border-slate-300.rounded-full {
+  border-radius: 9999px;
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-white.border-slate-300,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  box-shadow: none;
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]):hover:not(:disabled),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-white.border-slate-200:hover,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]):hover:not(:disabled),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-white.border-slate-300:hover {
+  background-color: var(--fem-surface-soft);
+  border-color: var(--fem-primary);
+  color: var(--fem-primary-deep);
+}
+
+/* Soft / Tertiary Rose Buttons */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-50,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-50 {
+  background-color: var(--fem-primary-soft);
+  border: 1px solid color-mix(in srgb, var(--fem-primary) 18%, transparent);
+  color: var(--fem-primary-deep);
+  border-radius: var(--radius-control);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-50.rounded-full,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-50.rounded-full {
+  border-radius: 9999px;
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.bg-brand-50:hover:not(:disabled),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] a.bg-brand-50:hover {
+  background-color: color-mix(in srgb, var(--fem-primary) 20%, var(--fem-surface-soft));
+  border-color: color-mix(in srgb, var(--fem-primary) 32%, transparent);
+}
+
+/* Form Builder Sticky Category Dock & Floating Component Pills */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="toolbar"].rounded-2xl {
+  background-color: rgba(255, 252, 253, 0.94);
+  border-color: var(--fem-border-strong);
+  border-radius: 20px;
+  box-shadow: var(--fem-shadow-popover);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="toolbar"].rounded-2xl,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="toolbar"].rounded-2xl {
+  background-color: rgba(34, 24, 32, 0.94);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-component-picker-menu [role="menuitem"] {
+  border-color: var(--fem-border-strong);
+  box-shadow: 0 8px 20px -6px rgba(56, 43, 51, 0.16);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-component-picker-menu [role="menuitem"]:hover:not(:disabled) {
+  background-color: var(--fem-primary-soft);
+  border-color: var(--fem-primary);
+  color: var(--fem-primary-deep);
+}
+
+/* Segmented Tabs, Duration Pickers & Filter Pills */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-full,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-xl,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].fb-finance-surface,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Filter status keuangan"].rounded-full,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Mode warna pratinjau"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="radiogroup"][aria-label="Pilih mode layar"] {
+  border-radius: 16px;
+  background-color: #f9eef4;
+  border-color: var(--fem-border);
+  box-shadow: inset 0 1px 2px rgba(173, 69, 111, 0.05);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-full,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-xl,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].fb-finance-surface,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Filter status keuangan"].rounded-full,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Mode warna pratinjau"],
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="radiogroup"][aria-label="Pilih mode layar"],
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-full,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-xl,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].fb-finance-surface,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Filter status keuangan"].rounded-full,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Mode warna pratinjau"],
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="radiogroup"][aria-label="Pilih mode layar"] {
+  background-color: #1c1319;
+  border-color: var(--fem-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-xl [role="tab"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].fb-finance-surface [role="tab"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full button,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [aria-label="Filter status keuangan"].rounded-full button {
+  border-radius: 12px;
+  transition:
+    background-color var(--motion-fast) var(--ease-fem),
+    color var(--motion-fast) var(--ease-fem),
+    box-shadow var(--motion-fast) var(--ease-fem);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-xl [role="tab"][aria-selected="true"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].fb-finance-surface [role="tab"][aria-selected="true"] {
+  background: linear-gradient(180deg, #ffffff 0%, #fff8fb 100%);
+  color: var(--fem-primary-deep);
+  border-color: transparent;
+  box-shadow:
+    0 3px 10px -2px rgba(173, 69, 111, 0.16),
+    inset 0 0 0 1px rgba(199, 93, 136, 0.14);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"],
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-xl [role="tab"][aria-selected="true"],
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].fb-finance-surface [role="tab"][aria-selected="true"],
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"],
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].rounded-xl [role="tab"][aria-selected="true"],
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"].fb-finance-surface [role="tab"][aria-selected="true"] {
+  background: linear-gradient(180deg, #352530 0%, #2c1f28 100%);
+  color: #f7c5d9;
+  box-shadow:
+    0 4px 12px -2px rgba(6, 2, 5, 0.45),
+    inset 0 0 0 1px rgba(229, 137, 174, 0.28);
+}
+
+/* Independent Scrollable Pill Tabs (e.g. LiveSheet Stage Tabs) */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"]:not(.rounded-full):not(.rounded-xl):not(.fb-finance-surface) [role="tab"] {
+  border-radius: var(--radius-control);
+  background-color: var(--fem-surface);
+  border-color: var(--fem-border);
+  color: var(--fem-text-secondary);
+  box-shadow: 0 2px 6px -2px rgba(56, 43, 51, 0.05);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"]:not(.rounded-full):not(.rounded-xl):not(.fb-finance-surface) [role="tab"]:hover:not([aria-selected="true"]) {
+  background-color: var(--fem-surface-soft);
+  border-color: var(--fem-border-strong);
+  color: var(--fem-text);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"]:not(.rounded-full):not(.rounded-xl):not(.fb-finance-surface) [role="tab"][aria-selected="true"] {
+  background: linear-gradient(135deg, #fce7f0 0%, #f4edf9 100%);
+  border-color: color-mix(in srgb, var(--fem-primary) 34%, var(--fem-border));
+  color: var(--fem-primary-deep);
+  box-shadow: 0 4px 12px -4px rgba(173, 69, 111, 0.2);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"]:not(.rounded-full):not(.rounded-xl):not(.fb-finance-surface) [role="tab"][aria-selected="true"],
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tablist"]:not(.rounded-full):not(.rounded-xl):not(.fb-finance-surface) [role="tab"][aria-selected="true"] {
+  background: linear-gradient(135deg, rgba(216, 112, 154, 0.22) 0%, rgba(181, 158, 209, 0.16) 100%);
+  border-color: rgba(229, 137, 174, 0.36);
+  color: #f7c5d9;
+}
+
+/* Selected Option Cards (Theme Catalog, Exclusive Picker, Mode & Font Presets) */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.border-brand-600.ring-2,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] article.border-brand-600.ring-2 {
+  background: linear-gradient(180deg, #fff5f9 0%, #ffffff 100%);
+  border-color: var(--fem-primary);
+  box-shadow:
+    0 0 0 3px rgba(199, 93, 136, 0.14),
+    var(--fem-shadow-card);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.border-brand-600.ring-2,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] article.border-brand-600.ring-2,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] button.border-brand-600.ring-2,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] article.border-brand-600.ring-2 {
+  background: linear-gradient(180deg, #2d1f29 0%, #221820 100%);
+  border-color: var(--fem-primary);
+  box-shadow:
+    0 0 0 3px rgba(216, 112, 154, 0.2),
+    var(--fem-shadow-card);
+}
+
+/* 8. Inputs, Selects, Textareas & Rose Focus Rings */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] input[type="checkbox"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] input[type="radio"] {
+  accent-color: var(--fem-primary);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] select.border,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] textarea.border {
+  background-color: var(--fem-ivory);
+  border-color: var(--fem-border-strong);
+  color: var(--fem-text);
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 1px 2px rgba(173, 69, 111, 0.035);
+  transition:
+    border-color var(--motion-fast) var(--ease-fem),
+    box-shadow var(--motion-fast) var(--ease-fem),
+    background-color var(--motion-fast) var(--ease-fem);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] select.border,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] textarea.border,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] select.border,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] textarea.border {
+  background-color: var(--fem-surface-soft);
+  border-color: var(--fem-border-strong);
+  color: var(--fem-text);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] input::placeholder,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] textarea::placeholder {
+  color: var(--fem-text-muted);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:hover:not(:disabled),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] select.border:hover:not(:disabled),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] textarea.border:hover:not(:disabled) {
+  border-color: var(--fem-primary);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:focus,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] select.border:focus,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] textarea.border:focus {
+  background-color: var(--fem-surface);
+  border-color: var(--fem-primary);
+  box-shadow: 0 0 0 3.5px rgba(199, 93, 136, 0.16);
+  outline: none;
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:focus,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] select.border:focus,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] textarea.border:focus,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:focus,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] select.border:focus,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] textarea.border:focus {
+  background-color: var(--fem-surface-elevated);
+  box-shadow: 0 0 0 3.5px rgba(229, 137, 174, 0.22);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):disabled,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] select:disabled,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] textarea:disabled {
+  background-color: var(--fem-surface-soft);
+  border-color: var(--fem-border);
+  color: var(--fem-text-muted);
+  opacity: 1;
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--fem-primary);
+  outline-offset: 2px;
+}
+
+/* 9. Modals, Dialogs, Dropdowns, Popovers & Toasts */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-modal-backdrop,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(56, 43, 51, 0.34);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: fbFadeIn var(--motion-normal) ease-out backwards;
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(14, 7, 12, 0.74);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-modal-panel:not(.z-30),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+  background-color: var(--fem-surface);
+  border-color: var(--fem-border);
+  box-shadow: var(--fem-shadow-modal);
+  animation: fbFemModalIn var(--motion-normal) var(--ease-fem) backwards;
+}
+
+@media (min-width: 640px) {
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-modal-panel:not(.z-30),
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+    border-radius: var(--radius-modal);
+  }
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="listbox"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]),
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tooltip"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .z-30.shadow-lg.border.rounded-xl,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .z-30.shadow-lg.border.rounded-2xl,
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-toast {
+  background-color: rgba(255, 253, 254, 0.96);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border-color: var(--fem-border-strong);
+  border-radius: 18px;
+  color: var(--fem-text);
+  box-shadow: var(--fem-shadow-popover);
+  animation: fbFemPopoverIn var(--motion-fast) var(--ease-fem) backwards;
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="listbox"],
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]),
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tooltip"],
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .z-30.shadow-lg.border.rounded-xl,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .z-30.shadow-lg.border.rounded-2xl,
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-toast,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="listbox"],
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]),
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="tooltip"],
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .z-30.shadow-lg.border.rounded-xl,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .z-30.shadow-lg.border.rounded-2xl,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-toast {
+  background-color: rgba(42, 30, 38, 0.96);
+}
+
+/* 10. Tables & Live Sheet High-Contrast Editorial Readability */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] table thead th {
+  background: linear-gradient(180deg, #fff6fa 0%, #fff0f5 100%);
+  border-bottom: 1px solid var(--fem-border-strong);
+  color: var(--fem-text-secondary);
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] table thead th,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] table thead th {
+  background: linear-gradient(180deg, #2d2029 0%, #261b23 100%);
+  border-bottom: 1px solid var(--fem-border-strong);
+  color: var(--fem-text-secondary);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] table tbody tr {
+  border-color: var(--fem-border-soft);
+  transition: background-color var(--motion-fast) var(--ease-fem);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] table tbody tr:hover {
+  background-color: #fff7fa;
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] table tbody tr:hover,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] table tbody tr:hover {
+  background-color: var(--fem-surface-hover);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] table tbody tr[aria-selected="true"],
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] table tbody td[aria-selected="true"] {
+  background-color: var(--fem-primary-soft);
+  color: var(--fem-text);
+}
+
+/* 11. Progressbars, Skeletons & Reduced Motion */
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-panel-enter {
+  animation: fbPanelIn var(--motion-normal) var(--ease-fem) backwards;
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] :is(button, a, input, select, textarea) {
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-fem);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="progressbar"] {
+  background-color: var(--fem-lavender-soft);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] [role="progressbar"] > div {
+  background: linear-gradient(90deg, var(--fem-primary) 0%, var(--fem-peach) 100%);
+  transition-duration: var(--motion-slow);
+  transition-timing-function: var(--ease-fem);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .animate-pulse {
+  background-image: linear-gradient(90deg, #fce7f0 25%, #fff8fb 50%, #fce7f0 75%);
+  background-size: 200% 100%;
+  animation: fbFemShimmer 1.8s linear infinite;
+}
+
+html.dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .animate-pulse,
+html.theme-dark[data-forbuz-theme="feminine"][data-tier-scope="internal"] .animate-pulse {
+  background-image: linear-gradient(90deg, #2b1f27 25%, #3a2a35 50%, #2b1f27 75%);
+}
+
+html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .fb-finance-highlight .animate-pulse {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 240, 245, 0.14) 25%,
+    rgba(255, 240, 245, 0.28) 50%,
+    rgba(255, 240, 245, 0.14) 75%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] *,
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] *::before,
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+
+  html[data-forbuz-theme="feminine"][data-tier-scope="internal"] .animate-pulse {
+    animation: none !important;
+    background-image: none;
+    background-color: var(--fem-surface-soft);
+  }
+}
+
+/* =================================
+   FORBUZ EXCLUSIVE THEME: PAPER — EDITORIAL WORKSPACE
+   Warm archival cotton paper, tactile layered sheets, ink-olive-terracotta
+   hierarchy, and editorial serif-sans typography.
+   Scoped strictly to internal workspace (isolated from public routes)
+================================= */
+
+@keyframes fbPaperModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fbPaperPopoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fbPaperShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] {
+  /* Core Paper Editorial Palette (Light) */
+  --paper-bg: #f5f0e6;
+  --paper-bg-top: #f7f3ea;
+  --paper-bg-bottom: #efe8da;
+  --paper-surface: #fffcf5;
+  --paper-surface-soft: #ede6d8;
+  --paper-surface-recessed: #e8e0d0;
+  --paper-surface-hover: #f2ece0;
+  --paper-nav-bg: #efe8d9;
+  --paper-primary: #292923;
+  --paper-primary-hover: #45453c;
+  --paper-primary-fg: #fffcf5;
+  --paper-olive: #78816a;
+  --paper-olive-strong: #555d49;
+  --paper-olive-soft: #e7e9df;
+  --paper-terracotta: #b87558;
+  --paper-terracotta-strong: #94553a;
+  --paper-terracotta-soft: #f4e6de;
+  --paper-text: #292923;
+  --paper-text-secondary: #4e4a40;
+  --paper-text-muted: #817b6e;
+  --paper-border: #ded6c7;
+  --paper-border-soft: #eae3d5;
+  --paper-border-strong: #c9bfa9;
+
+  /* Semantic Status Colors (Distinct from Terracotta & Olive) */
+  --paper-success: #2f6f4e;
+  --paper-success-bg: #e7f2eb;
+  --paper-warning: #b45309;
+  --paper-warning-bg: #fdf1e1;
+  --paper-danger: #b9382f;
+  --paper-danger-bg: #fae9e7;
+  --paper-info: #3e6478;
+  --paper-info-bg: #e8eff3;
+
+  /* Unified Surface & Semantic Variables */
+  --app-canvas: var(--paper-bg);
+  --surface-1: var(--paper-surface);
+  --surface-2: var(--paper-surface-soft);
+  --surface-3: var(--paper-olive-soft);
+  --border-default: var(--paper-border);
+  --border-strong: var(--paper-border-strong);
+  --text-primary: var(--paper-text);
+  --text-secondary: var(--paper-text-secondary);
+  --text-muted: var(--paper-text-muted);
+
+  --fb-bg-canvas: #f5f0e6;
+  --fb-bg-surface: #fffcf5;
+  --fb-bg-subtle: #ede6d8;
+  --fb-bg-muted: #e8e0d0;
+  --fb-bg-elevated: #fffcf5;
+  --fb-border-subtle: #eae3d5;
+  --fb-border-default: #ded6c7;
+  --fb-border-strong: #c9bfa9;
+  --fb-text-primary: #292923;
+  --fb-text-secondary: #4e4a40;
+  --fb-text-muted: #817b6e;
+  --fb-text-faint: #968f82;
+
+  /* Tactile Cotton-Paper Shadows & Document Elevation */
+  --paper-shadow-card:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 2px rgba(41, 41, 35, 0.045),
+    0 8px 20px -10px rgba(41, 41, 35, 0.08);
+  --paper-shadow-stack:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(41, 41, 35, 0.05),
+    0 4px 0 -1px #ede6d8,
+    0 4px 0 0 #ded6c7,
+    0 10px 24px -10px rgba(41, 41, 35, 0.1);
+  --paper-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 2px 4px rgba(41, 41, 35, 0.06),
+    0 12px 24px -10px rgba(41, 41, 35, 0.11);
+  --paper-shadow-popover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 4px 12px rgba(41, 41, 35, 0.08),
+    0 16px 32px -10px rgba(41, 41, 35, 0.14);
+  --paper-shadow-modal:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 8px 20px rgba(41, 41, 35, 0.1),
+    0 24px 48px -12px rgba(41, 41, 35, 0.2);
+
+  /* Architectural Document Radii & Motion (150-220ms) */
+  --paper-radius-badge: 4px;
+  --paper-radius-control: 7px;
+  --paper-radius-card: 10px;
+  --paper-radius-modal: 12px;
+
+  --paper-motion-fast: 150ms;
+  --paper-motion-normal: 185ms;
+  --paper-motion-slow: 220ms;
+  --paper-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Brand Utility Scale Mapped to Ink & Olive */
+  --color-brand-50: #e7e9df;
+  --color-brand-100: #dce0d2;
+  --color-brand-200: #c5cbb6;
+  --color-brand-300: #a6b097;
+  --color-brand-400: #8c967d;
+  --color-brand-500: #78816a;
+  --color-brand-600: #292923;
+  --color-brand-700: #45453c;
+  --color-brand-800: #292923;
+  --color-brand-900: #1e1e19;
+  --color-brand-950: #141410;
+
+  --fb-brand-soft-bg: rgba(120, 129, 106, 0.14);
+  --fb-brand-soft-bg-strong: rgba(120, 129, 106, 0.22);
+  --fb-brand-soft-hover: rgba(120, 129, 106, 0.2);
+  --fb-brand-soft-hover-strong: rgba(120, 129, 106, 0.28);
+  --fb-brand-border: rgba(120, 129, 106, 0.34);
+  --fb-brand-border-strong: rgba(85, 93, 73, 0.48);
+
+  /* Lightweight Cotton-Fiber Paper Grain SVG Pattern (Cached Repeating Tile) */
+  --paper-grain-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%23292923' stroke-opacity='0.032' stroke-width='0.7'%3E%3Cpath d='M14 22c3-1 6 1 8 0'/%3E%3Cpath d='M78 15c2 2 5 1 7 3'/%3E%3Cpath d='M138 38c4-1 5 2 8 1'/%3E%3Cpath d='M42 74c3 1 6-1 9 1'/%3E%3Cpath d='M112 88c2-2 6 0 7-2'/%3E%3Cpath d='M162 112c-3 2-5 0-8 2'/%3E%3Cpath d='M26 138c4 1 6-2 9 0'/%3E%3Cpath d='M92 152c3-1 5 2 8 0'/%3E%3Cpath d='M146 164c2 1 5-1 7 1'/%3E%3C/g%3E%3Cg fill='%23817B6E' fill-opacity='0.042'%3E%3Ccircle cx='34' cy='44' r='0.65'/%3E%3Ccircle cx='96' cy='31' r='0.55'/%3E%3Ccircle cx='154' cy='62' r='0.6'/%3E%3Ccircle cx='18' cy='104' r='0.6'/%3E%3Ccircle cx='68' cy='118' r='0.7'/%3E%3Ccircle cx='126' cy='128' r='0.55'/%3E%3Ccircle cx='58' cy='166' r='0.6'/%3E%3Ccircle cx='170' cy='18' r='0.55'/%3E%3C/g%3E%3Cg fill='%23B87558' fill-opacity='0.028'%3E%3Ccircle cx='52' cy='19' r='0.6'/%3E%3Ccircle cx='132' cy='72' r='0.55'/%3E%3Ccircle cx='84' cy='134' r='0.6'/%3E%3C/g%3E%3C/svg%3E");
+
+  --fb-canvas-bg:
+    var(--paper-grain-tile),
+    radial-gradient(62% 44% at 92% 4%, rgba(184, 117, 88, 0.055) 0%, rgba(245, 240, 230, 0) 70%),
+    radial-gradient(52% 40% at 6% 14%, rgba(120, 129, 106, 0.06) 0%, rgba(245, 240, 230, 0) 72%),
+    linear-gradient(180deg, #f7f3ea 0%, #f5f0e6 52%, #efe8da 100%);
+  --fb-highlight-bg:
+    linear-gradient(145deg, #292923 0%, #34342c 62%, #3a382f 100%);
+  --fb-highlight-shadow:
+    inset 0 2px 0 rgba(184, 117, 88, 0.72),
+    0 12px 26px -12px rgba(41, 41, 35, 0.34);
+  --fb-highlight-cta-text: #292923;
+  --fb-highlight-cta-hover: #ede6d8;
+}
+
+/* Harmonized Paper Dark Mode (Warm Archival Charcoal & Ivory Ink) */
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"],
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] {
+  --paper-bg: #171512;
+  --paper-bg-top: #1b1814;
+  --paper-bg-bottom: #13110e;
+  --paper-surface: #211e19;
+  --paper-surface-soft: #29251f;
+  --paper-surface-recessed: #1e1b17;
+  --paper-surface-hover: #2e2a23;
+  --paper-nav-bg: #1b1814;
+  --paper-primary: #ede6d8;
+  --paper-primary-hover: #f7f2e7;
+  --paper-primary-fg: #201e19;
+  --paper-olive: #9aa48a;
+  --paper-olive-strong: #b7c0a8;
+  --paper-olive-soft: rgba(154, 164, 138, 0.16);
+  --paper-terracotta: #cf8a6d;
+  --paper-terracotta-strong: #e0a389;
+  --paper-terracotta-soft: rgba(207, 138, 109, 0.15);
+  --paper-text: #f2ece1;
+  --paper-text-secondary: #cfc7b8;
+  --paper-text-muted: #9e9686;
+  --paper-border: #38332b;
+  --paper-border-soft: #2f2b24;
+  --paper-border-strong: #4d463b;
+
+  --paper-success: #4caf7a;
+  --paper-success-bg: rgba(76, 175, 122, 0.15);
+  --paper-warning: #e5a93b;
+  --paper-warning-bg: rgba(229, 169, 59, 0.14);
+  --paper-danger: #e06c65;
+  --paper-danger-bg: rgba(224, 108, 101, 0.15);
+  --paper-info: #6ba3be;
+  --paper-info-bg: rgba(107, 163, 190, 0.15);
+
+  --fb-bg-canvas: #171512;
+  --fb-bg-surface: #211e19;
+  --fb-bg-subtle: #29251f;
+  --fb-bg-muted: #2c3027;
+  --fb-bg-elevated: #2e2a23;
+  --fb-border-subtle: #2f2b24;
+  --fb-border-default: #38332b;
+  --fb-border-strong: #4d463b;
+  --fb-text-primary: #f2ece1;
+  --fb-text-secondary: #cfc7b8;
+  --fb-text-muted: #9e9686;
+  --fb-text-faint: #7e7769;
+
+  --paper-shadow-card:
+    inset 0 1px 0 rgba(242, 236, 225, 0.045),
+    0 2px 6px rgba(8, 7, 5, 0.35),
+    0 10px 24px -10px rgba(8, 7, 5, 0.48);
+  --paper-shadow-stack:
+    inset 0 1px 0 rgba(242, 236, 225, 0.055),
+    0 2px 6px rgba(8, 7, 5, 0.38),
+    0 4px 0 -1px #29251f,
+    0 4px 0 0 #38332b,
+    0 12px 26px -10px rgba(8, 7, 5, 0.56);
+  --paper-shadow-hover:
+    inset 0 1px 0 rgba(242, 236, 225, 0.065),
+    0 4px 10px rgba(8, 7, 5, 0.42),
+    0 14px 28px -10px rgba(8, 7, 5, 0.56);
+  --paper-shadow-popover:
+    inset 0 1px 0 rgba(242, 236, 225, 0.06),
+    0 6px 16px rgba(8, 7, 5, 0.5),
+    0 18px 36px -10px rgba(8, 7, 5, 0.65);
+  --paper-shadow-modal:
+    inset 0 1px 0 rgba(242, 236, 225, 0.07),
+    0 12px 28px rgba(8, 7, 5, 0.58),
+    0 26px 54px -12px rgba(4, 3, 2, 0.78);
+
+  --color-brand-50: rgba(154, 164, 138, 0.14);
+  --color-brand-100: rgba(154, 164, 138, 0.22);
+  --color-brand-200: rgba(154, 164, 138, 0.34);
+  --color-brand-300: #b7c0a8;
+  --color-brand-400: #a6b097;
+  --color-brand-500: #9aa48a;
+  --color-brand-600: #ede6d8;
+  --color-brand-700: #f7f2e7;
+  --color-brand-800: #ede6d8;
+  --color-brand-900: #f7f2e7;
+  --color-brand-950: #fffcf5;
+
+  --fb-brand-soft-bg: rgba(154, 164, 138, 0.16);
+  --fb-brand-soft-bg-strong: rgba(154, 164, 138, 0.24);
+  --fb-brand-soft-hover: rgba(154, 164, 138, 0.22);
+  --fb-brand-soft-hover-strong: rgba(154, 164, 138, 0.32);
+  --fb-brand-border: rgba(154, 164, 138, 0.34);
+  --fb-brand-border-strong: rgba(183, 192, 168, 0.45);
+  --fb-brand-text-dark: #d7ded0;
+  --fb-brand-text-light-dark: #ede6d8;
+  --fb-brand-text-heading-dark: #fffcf5;
+
+  --paper-grain-tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%23EDE6D8' stroke-opacity='0.025' stroke-width='0.7'%3E%3Cpath d='M14 22c3-1 6 1 8 0'/%3E%3Cpath d='M78 15c2 2 5 1 7 3'/%3E%3Cpath d='M138 38c4-1 5 2 8 1'/%3E%3Cpath d='M42 74c3 1 6-1 9 1'/%3E%3Cpath d='M112 88c2-2 6 0 7-2'/%3E%3Cpath d='M162 112c-3 2-5 0-8 2'/%3E%3Cpath d='M26 138c4 1 6-2 9 0'/%3E%3Cpath d='M92 152c3-1 5 2 8 0'/%3E%3Cpath d='M146 164c2 1 5-1 7 1'/%3E%3C/g%3E%3Cg fill='%23EDE6D8' fill-opacity='0.028'%3E%3Ccircle cx='34' cy='44' r='0.65'/%3E%3Ccircle cx='96' cy='31' r='0.55'/%3E%3Ccircle cx='154' cy='62' r='0.6'/%3E%3Ccircle cx='18' cy='104' r='0.6'/%3E%3Ccircle cx='68' cy='118' r='0.7'/%3E%3Ccircle cx='126' cy='128' r='0.55'/%3E%3Ccircle cx='58' cy='166' r='0.6'/%3E%3Ccircle cx='170' cy='18' r='0.55'/%3E%3C/g%3E%3C/svg%3E");
+
+  --fb-canvas-dark-bg:
+    var(--paper-grain-tile),
+    radial-gradient(56% 42% at 92% 4%, rgba(207, 138, 109, 0.055) 0%, rgba(23, 21, 18, 0) 72%),
+    radial-gradient(50% 38% at 10% 14%, rgba(154, 164, 138, 0.06) 0%, rgba(23, 21, 18, 0) 72%),
+    linear-gradient(180deg, #1b1814 0%, #171512 52%, #13110e 100%);
+  --fb-highlight-dark-bg:
+    linear-gradient(145deg, #27231d 0%, #201d18 65%, #1c1a15 100%);
+  --fb-highlight-cta-text: #201e19;
+  --fb-highlight-cta-hover: #f7f2e7;
+}
+
+/* 1. Editorial Typography System (Fraunces Headings + Sans Body/Data + Tabular Mono) */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"]:not([data-font-theme="editorial"]):not([data-font-theme="humanist"]):not([data-font-theme="geometric"]):not([data-font-theme="classic"]) {
+  --font-sans: "Plus Jakarta Sans", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] ::selection {
+  background-color: var(--paper-olive-soft);
+  color: var(--paper-text);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main h1,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-modal-panel h2,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="dialog"] h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  line-height: 1.22;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main h2:not(.font-sans) {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.28;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main h3,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main h4,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] table,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] form,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] label,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] input,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] select,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] textarea,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tab"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Navigasi utama"] {
+  font-family: var(--font-sans);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-highlight,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] section[aria-label="Ringkasan Kinerja"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] table td,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] table th,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .tabular-nums,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .rich-text-editor-links a {
+  color: var(--paper-terracotta-strong);
+  text-decoration-color: color-mix(in srgb, var(--paper-terracotta) 45%, transparent);
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .rich-text-editor-links a,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .rich-text-editor-links a {
+  color: var(--paper-terracotta-strong);
+}
+
+/* 2. Warm Ivory Canvas, Subtle Cotton Paper Texture & Tonal Hierarchy */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] body,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .min-h-screen.bg-slate-50 {
+  background-color: var(--paper-bg);
+  background-image: var(--fb-canvas-bg);
+  background-size: 180px 180px, 100% 100%, 100% 100%, 100% 100%;
+  background-position: 0 0, center, center, center;
+  color: var(--paper-text);
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] body,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] body,
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .min-h-screen.bg-slate-50,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .min-h-screen.bg-slate-50 {
+  background-color: var(--paper-bg);
+  background-image: var(--fb-canvas-dark-bg);
+  background-size: 180px 180px, 100% 100%, 100% 100%, 100% 100%;
+  background-position: 0 0, center, center, center;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-canvas {
+  background-color: var(--paper-bg);
+  background-image: var(--fb-canvas-bg);
+  background-size: 180px 180px, 100% 100%, 100% 100%, 100% 100%;
+  background-position: 0 0, center, center, center;
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-canvas,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-canvas {
+  background-color: var(--paper-bg);
+  background-image: var(--fb-canvas-dark-bg);
+  background-size: 180px 180px, 100% 100%, 100% 100%, 100% 100%;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-ambient-wave {
+  color: rgba(201, 191, 169, 0.35);
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-ambient-wave,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-ambient-wave {
+  color: rgba(154, 164, 138, 0.08);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-hero-orb-accent > div:first-child {
+  background-color: var(--paper-olive-soft);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-hero-orb-accent > div:last-child {
+  background: linear-gradient(145deg, #292923 0%, #45453c 100%);
+  border: 1px solid var(--paper-terracotta);
+  box-shadow: var(--paper-shadow-card);
+}
+
+/* 3. Archival Ink Editorial Highlight Banner */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-bg);
+  border: 1px solid #45453c;
+  border-radius: var(--paper-radius-card);
+  box-shadow: var(--fb-highlight-shadow);
+  color: #fffcf5;
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-highlight,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-dark-bg);
+  border-color: var(--paper-border-strong);
+  box-shadow:
+    inset 0 2px 0 rgba(207, 138, 109, 0.58),
+    0 14px 32px -12px rgba(4, 3, 2, 0.72);
+  color: #f2ece1;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50\/90 {
+  color: #ddd5c5;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-highlight-pill-cta {
+  background-color: #fffcf5;
+  color: var(--fb-highlight-cta-text);
+  border: 1px solid rgba(255, 252, 245, 0.85);
+  border-radius: var(--paper-radius-control);
+  box-shadow: 0 2px 6px rgba(20, 20, 16, 0.18);
+  transition:
+    background-color var(--paper-motion-fast) var(--paper-ease),
+    transform var(--paper-motion-fast) var(--paper-ease),
+    box-shadow var(--paper-motion-fast) var(--paper-ease);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover {
+  background-color: var(--fb-highlight-cta-hover);
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-highlight-pill-cta,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-highlight-pill-cta {
+  background-color: #ede6d8;
+  border-color: #ede6d8;
+  color: #201e19;
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover {
+  background-color: #f7f2e7;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-highlight-pill-ghost {
+  background-color: rgba(255, 252, 245, 0.1);
+  border: 1px solid rgba(255, 252, 245, 0.28);
+  border-radius: var(--paper-radius-control);
+  color: #fffcf5;
+  transition: background-color var(--paper-motion-fast) var(--paper-ease);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-highlight-pill-ghost:hover {
+  background-color: rgba(255, 252, 245, 0.18);
+}
+
+/* 4. Layered Document Sheets, Cards & Recessed Surfaces */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-surface:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business):not([role="tablist"]):not([role="group"]) {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-border);
+  box-shadow: var(--paper-shadow-card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Layered Stacked-Sheet Depth on Priority Workspace Summaries */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] section[aria-label="Ringkasan Kinerja"].fb-finance-surface,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] section[aria-label="Status Kelengkapan Akun"].fb-finance-surface,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-surface.ring-2 {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-border-strong);
+  box-shadow: var(--paper-shadow-stack);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-white:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-starter *):not(.fb-tier-plus):not(.fb-tier-plus *):not(.fb-tier-pro):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *):not(.fb-highlight-pill-cta):not(.fb-toast) {
+  background-color: var(--paper-surface);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-white\/95:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-white\/90:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-white\/85:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-white\/80:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: color-mix(in srgb, var(--paper-surface) 95%, transparent);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-white\/70:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-white\/60:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: color-mix(in srgb, var(--paper-surface) 86%, transparent);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .bg-white.border.rounded-xl:not(.theme-light):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *):not([role="dialog"] *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .bg-white.border.rounded-2xl:not(.theme-light):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *):not([role="dialog"] *) {
+  border-color: var(--paper-border);
+  box-shadow: var(--paper-shadow-card);
+}
+
+/* Soft Recessed Paper Areas */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-slate-50:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *):not(.min-h-screen),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-slate-50\/50:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-slate-50\/60:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-slate-50\/70:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-slate-50\/80:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-slate-50\/90:not(.theme-light *) {
+  background-color: var(--paper-surface-soft);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-slate-100:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-slate-100\/60:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-slate-100\/80:not(.theme-light *) {
+  background-color: var(--paper-surface-recessed);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .hover\:bg-slate-50:hover:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .hover\:bg-slate-50\/60:hover:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .hover\:bg-slate-50\/80:hover:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .hover\:bg-slate-100:hover:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .hover\:bg-slate-100\/80:hover:not(.theme-light *) {
+  background-color: var(--paper-surface-hover);
+}
+
+/* Crisp Warm Hairline Borders & Document Dividers */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-slate-100:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-slate-200:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-slate-200\/60:not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-slate-200\/70:not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-slate-200\/80:not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-slate-200\/85:not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-slate-200\/90:not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business) {
+  border-color: var(--paper-border);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-slate-300:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business) {
+  border-color: var(--paper-border-strong);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .divide-slate-100 > :not(:last-child),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .divide-slate-200\/60 > :not(:last-child),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .divide-slate-200\/70 > :not(:last-child) {
+  border-color: var(--paper-border-soft);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-slate-200:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: var(--paper-border);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .stroke-slate-100 {
+  stroke: var(--paper-surface-soft);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .stroke-brand-600 {
+  stroke: var(--paper-olive);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .stroke-emerald-500 {
+  stroke: var(--paper-success);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .shadow-xs:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .shadow-sm:not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  --tw-shadow-color: rgba(41, 41, 35, 0.08);
+}
+
+/* Ink & Muted Typography Scale */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-slate-900:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-slate-800:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *) {
+  color: var(--paper-text);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-slate-700:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-slate-600:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *) {
+  color: var(--paper-text-secondary);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-slate-500:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-slate-400:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *) {
+  color: var(--paper-text-muted);
+}
+
+/* Architectural Document Sheet Radii (Distinct from Default & Feminine) */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] section.rounded-3xl,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] section.rounded-\[28px\],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] section.rounded-\[26px\],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] div.fb-finance-surface.rounded-3xl,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] div.fb-finance-surface.rounded-\[28px\],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] div.fb-finance-surface.rounded-2xl,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] article.fb-finance-surface.rounded-2xl,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] article.rounded-3xl {
+  border-radius: var(--paper-radius-card);
+}
+
+/* Restrained Editorial Hover Lift */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-plus-interactive-card,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main a > .fb-finance-surface,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .grid > a.rounded-2xl,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .grid > div.rounded-2xl.cursor-pointer,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .grid > div.fb-finance-surface,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .grid > article.fb-finance-surface,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .grid > button.rounded-2xl {
+  transition:
+    transform var(--paper-motion-normal) var(--paper-ease),
+    box-shadow var(--paper-motion-normal) var(--paper-ease),
+    border-color var(--paper-motion-normal) var(--paper-ease),
+    background-color var(--paper-motion-normal) var(--paper-ease);
+}
+
+@media (hover: hover) {
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-plus-interactive-card:hover,
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] main a:hover > .fb-finance-surface,
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .grid > a.rounded-2xl:hover,
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .grid > div.rounded-2xl.cursor-pointer:hover,
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .grid > div.fb-finance-surface:hover,
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .grid > article.fb-finance-surface:hover,
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] main .grid > button.rounded-2xl:hover {
+    transform: translateY(-1px);
+    border-color: var(--paper-border-strong);
+    box-shadow: var(--paper-shadow-hover);
+  }
+}
+
+/* 5. Editorial Line Iconography & Olive/Terracotta Accents */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] svg.lucide {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.55;
+}
+
+/* Olive-Tinted Paper Icon Squares */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] :is(div, span).bg-brand-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: var(--paper-olive-soft);
+  border: 1px solid color-mix(in srgb, var(--paper-olive) 32%, var(--paper-border));
+  border-radius: var(--paper-radius-control);
+  color: var(--paper-olive-strong);
+  box-shadow: none;
+}
+
+/* Terracotta-Tinted Paper Icon Squares (Secondary Metrics & Highlights) */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] :is(div, span).bg-purple-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a) {
+  background-color: var(--paper-terracotta-soft);
+  border: 1px solid color-mix(in srgb, var(--paper-terracotta) 32%, var(--paper-border));
+  border-radius: var(--paper-radius-control);
+  color: var(--paper-terracotta-strong);
+  box-shadow: none;
+}
+
+/* Empty State Badge */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-empty-hero-badge {
+  background: var(--paper-primary);
+  color: var(--paper-primary-fg);
+  border: 1px solid var(--paper-terracotta);
+  border-radius: var(--paper-radius-card);
+  box-shadow:
+    0 0 0 5px var(--paper-surface-soft),
+    var(--paper-shadow-card);
+}
+
+/* Harmonize Decorative Non-Semantic Colors to Paper Olive / Terracotta / Slate */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-purple-50:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-indigo-50:not(.theme-light *) {
+  background-color: var(--paper-terracotta-soft);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-purple-200:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-indigo-200:not(.theme-light *) {
+  border-color: color-mix(in srgb, var(--paper-terracotta) 36%, var(--paper-border));
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-purple-600:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-purple-700:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-purple-900:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-indigo-600:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-indigo-700:not(.theme-light *) {
+  color: var(--paper-terracotta-strong);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-blue-50:not(.theme-light *):not(.fb-tier-pro *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-blue-50\/60:not(.theme-light *):not(.fb-tier-pro *) {
+  background-color: var(--paper-olive-soft);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-blue-100:not(.theme-light *):not(.fb-tier-pro *) {
+  background-color: color-mix(in srgb, var(--paper-olive) 22%, var(--paper-surface));
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-blue-600:not(.theme-light *):not(.fb-tier-pro *) {
+  background-color: var(--paper-olive-strong);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-blue-200:not(.theme-light *):not(.fb-tier-pro *) {
+  border-color: color-mix(in srgb, var(--paper-olive) 34%, var(--paper-border));
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-l-blue-500:not(.theme-light *):not(.fb-tier-pro *) {
+  border-left-color: var(--paper-olive);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-blue-600:not(.theme-light *):not(.fb-tier-pro *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-blue-700:not(.theme-light *):not(.fb-tier-pro *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-blue-900:not(.theme-light *):not(.fb-tier-pro *) {
+  color: var(--paper-olive-strong);
+}
+
+/* Semantic Status Readability on Warm Paper */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-emerald-600:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-emerald-700:not(.theme-light *) {
+  color: var(--paper-success);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-emerald-50:not(.theme-light *):not(.fb-tier-plus *) {
+  background-color: var(--paper-success-bg);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-red-600:not(.theme-light *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .text-red-700:not(.theme-light *) {
+  color: var(--paper-danger);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-red-50:not(.theme-light *) {
+  background-color: var(--paper-danger-bg);
+}
+
+/* ReadOnlyText & ContentBlock Cards (Terracotta Editorial Margin Rule) */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .border-l-brand-600:not(.theme-light *) {
+  border-left-color: var(--paper-terracotta);
+  border-radius: var(--paper-radius-card);
+  box-shadow: var(--paper-shadow-card);
+}
+
+/* Sidebar Upgrade Card & Dashboard Prompt Banners */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-sidebar-upgrade-card {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-border-strong);
+  border-radius: var(--paper-radius-card);
+  box-shadow:
+    inset 0 2px 0 var(--paper-terracotta),
+    var(--paper-shadow-card);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-starter-neutral-banner {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-border-strong);
+  border-left: 3px solid var(--paper-terracotta);
+  border-radius: var(--paper-radius-card);
+  box-shadow: var(--paper-shadow-card);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner) {
+  background-color: var(--paper-olive-soft);
+  border-color: color-mix(in srgb, var(--paper-olive) 32%, var(--paper-border));
+  border-left: 3px solid var(--paper-olive);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-icon {
+  background-color: var(--paper-terracotta-soft);
+  border-color: color-mix(in srgb, var(--paper-terracotta) 35%, var(--paper-border));
+  color: var(--paper-terracotta-strong);
+  border-radius: var(--paper-radius-control);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner) .fb-starter-neutral-icon {
+  background-color: var(--paper-surface);
+  border-color: color-mix(in srgb, var(--paper-olive) 35%, var(--paper-border));
+  color: var(--paper-olive-strong);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-title {
+  color: var(--paper-text);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-desc {
+  color: var(--paper-text-secondary);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-cta {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-border-strong);
+  color: var(--paper-text);
+  border-radius: var(--paper-radius-control);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-cta:hover {
+  background-color: var(--paper-surface-soft);
+  border-color: var(--paper-primary);
+}
+
+/* Preserve Product Tier Showcase Cards inside Billing & Upgrade Modals */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-tier-pro {
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #2563eb;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+}
+
+/* 6. Minimal Editorial Sidebar, Mobile Top Bar & Ink/Olive Navigation */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] aside:not([role="dialog"] *) {
+  background-color: var(--paper-nav-bg);
+  background-image: var(--paper-grain-tile);
+  background-size: 180px 180px;
+  border-right-color: var(--paper-border);
+  box-shadow: inset -1px 0 0 rgba(255, 252, 245, 0.45);
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] aside:not([role="dialog"] *),
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] aside:not([role="dialog"] *) {
+  box-shadow: inset -1px 0 0 rgba(242, 236, 225, 0.04);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] header.md\:hidden {
+  background-color: var(--paper-nav-bg);
+  border-bottom-color: var(--paper-border);
+  box-shadow: 0 1px 3px rgba(41, 41, 35, 0.05);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .md\:hidden.fixed.inset-0 > div.bg-white {
+  background-color: var(--paper-nav-bg);
+  border-right-color: var(--paper-border);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .md\:hidden.fixed.inset-0 > div.bg-slate-900\/30 {
+  background-color: rgba(41, 41, 35, 0.34);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a {
+  position: relative;
+  border-radius: var(--paper-radius-control);
+  color: var(--paper-text-secondary);
+  padding-top: 0.475rem;
+  padding-bottom: 0.475rem;
+  transition:
+    background-color var(--paper-motion-fast) var(--paper-ease),
+    color var(--paper-motion-fast) var(--paper-ease),
+    border-color var(--paper-motion-fast) var(--paper-ease);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a .fb-nav-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  background-color: transparent;
+  color: var(--paper-text-muted);
+  transition:
+    background-color var(--paper-motion-fast) var(--paper-ease),
+    color var(--paper-motion-fast) var(--paper-ease);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]) {
+  background-color: rgba(255, 252, 245, 0.62);
+  color: var(--paper-text);
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]),
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]) {
+  background-color: rgba(242, 236, 225, 0.06);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]) .fb-nav-icon {
+  color: var(--paper-olive-strong);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background-color: var(--paper-surface);
+  color: var(--paper-text);
+  font-weight: 600;
+  box-shadow:
+    inset 0 0 0 1px var(--paper-border),
+    0 1px 2px rgba(41, 41, 35, 0.05);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background-color: var(--paper-olive);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] .fb-nav-icon {
+  background-color: var(--paper-olive-soft);
+  color: var(--paper-olive-strong);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] aside.md\:w-\[72px\] [aria-label="Navigasi utama"] a[aria-current="page"]::before {
+  display: none;
+}
+
+/* 7. Ink Buttons, Olive/Terracotta Accents, Form Dock & Editorial Tabs */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-brand-600 {
+  background-color: var(--paper-primary);
+  background-image: none;
+  color: var(--paper-primary-fg);
+  border: 1px solid var(--paper-primary);
+  border-radius: var(--paper-radius-control);
+  box-shadow: 0 1px 2px rgba(41, 41, 35, 0.14);
+  transition:
+    background-color var(--paper-motion-fast) var(--paper-ease),
+    border-color var(--paper-motion-fast) var(--paper-ease),
+    transform var(--paper-motion-fast) var(--paper-ease),
+    box-shadow var(--paper-motion-fast) var(--paper-ease);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .bg-brand-600.text-white:not(.fb-tier-business-cta):not(.fb-tier-pro *) {
+  background-color: var(--paper-primary);
+  color: var(--paper-primary-fg);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-brand-600.rounded-full:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-brand-600.rounded-full {
+  border-radius: var(--paper-radius-control);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-brand-600.rounded-md:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-brand-600.rounded-md {
+  border-radius: var(--paper-radius-badge);
+}
+
+@media (hover: hover) {
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):hover:not(:disabled),
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-brand-600:hover {
+    background-color: var(--paper-primary-hover);
+    border-color: var(--paper-primary-hover);
+    box-shadow: 0 3px 8px -2px rgba(41, 41, 35, 0.2);
+  }
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):active:not(:disabled),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-brand-600:active {
+  transform: scale(0.99);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):disabled {
+  background-color: var(--paper-surface-soft);
+  color: var(--paper-text-muted);
+  border-color: var(--paper-border);
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* Secondary Paper Buttons */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-border-strong);
+  color: var(--paper-text);
+  border-radius: var(--paper-radius-control);
+  box-shadow: 0 1px 2px rgba(41, 41, 35, 0.04);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]):hover:not(:disabled),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-white.border-slate-200:hover,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]):hover:not(:disabled),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-white.border-slate-300:hover {
+  background-color: var(--paper-surface-soft);
+  border-color: var(--paper-primary);
+}
+
+/* Olive Soft Tertiary Buttons */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-brand-50,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-brand-50 {
+  background-color: var(--paper-olive-soft);
+  border: 1px solid color-mix(in srgb, var(--paper-olive) 30%, var(--paper-border));
+  color: var(--paper-olive-strong);
+  border-radius: var(--paper-radius-control);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.bg-brand-50:hover:not(:disabled),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] a.bg-brand-50:hover {
+  background-color: color-mix(in srgb, var(--paper-olive) 18%, var(--paper-olive-soft));
+  border-color: var(--paper-olive);
+  color: var(--paper-text);
+}
+
+/* Form Builder Sticky Dock & Floating Picker Menu */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="toolbar"].rounded-2xl {
+  background-color: var(--paper-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--paper-border-strong);
+  border-radius: var(--paper-radius-card);
+  box-shadow: var(--paper-shadow-popover);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-component-picker-menu [role="menuitem"] {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-border-strong);
+  border-radius: var(--paper-radius-control);
+  box-shadow: var(--paper-shadow-card);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-component-picker-menu [role="menuitem"]:hover:not(:disabled) {
+  background-color: var(--paper-olive-soft);
+  border-color: var(--paper-olive);
+  color: var(--paper-text);
+}
+
+/* Editorial Segmented Tabs & Folder Tray Controls */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"].rounded-full,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"].rounded-xl,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"].fb-finance-surface,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Filter status keuangan"].rounded-full,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Mode warna pratinjau"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="radiogroup"][aria-label="Pilih mode layar"] {
+  border-radius: var(--paper-radius-control);
+  background-color: var(--paper-surface-soft);
+  border-color: var(--paper-border);
+  box-shadow: none;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"].rounded-xl [role="tab"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"].fb-finance-surface [role="tab"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full button,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [aria-label="Filter status keuangan"].rounded-full button {
+  border-radius: 5px;
+  transition:
+    background-color var(--paper-motion-fast) var(--paper-ease),
+    color var(--paper-motion-fast) var(--paper-ease),
+    box-shadow var(--paper-motion-fast) var(--paper-ease);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"].rounded-xl [role="tab"][aria-selected="true"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"].fb-finance-surface [role="tab"][aria-selected="true"] {
+  background-color: var(--paper-surface);
+  color: var(--paper-text);
+  border-color: transparent;
+  box-shadow:
+    inset 0 -2px 0 var(--paper-olive),
+    0 1px 2px rgba(41, 41, 35, 0.08);
+}
+
+/* Scrollable Document Index Tabs (LiveSheet Stage Tabs) */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"]:not(.rounded-full):not(.rounded-xl):not(.fb-finance-surface) [role="tab"] {
+  border-radius: var(--paper-radius-control);
+  background-color: var(--paper-surface);
+  border-color: var(--paper-border);
+  color: var(--paper-text-secondary);
+  box-shadow: none;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"]:not(.rounded-full):not(.rounded-xl):not(.fb-finance-surface) [role="tab"]:hover:not([aria-selected="true"]) {
+  background-color: var(--paper-surface-soft);
+  border-color: var(--paper-border-strong);
+  color: var(--paper-text);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tablist"]:not(.rounded-full):not(.rounded-xl):not(.fb-finance-surface) [role="tab"][aria-selected="true"] {
+  background-color: var(--paper-olive-soft);
+  border-color: var(--paper-olive);
+  color: var(--paper-text);
+  box-shadow: inset 0 -2px 0 var(--paper-primary);
+}
+
+/* Selected Option Cards (Theme Catalog, Customizer & Font Presets) */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] button.border-brand-600.ring-2,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] article.border-brand-600.ring-2 {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-primary);
+  box-shadow:
+    inset 0 2px 0 var(--paper-olive),
+    0 0 0 2px rgba(120, 129, 106, 0.24),
+    var(--paper-shadow-card);
+}
+
+/* 8. Document-Style Inputs, Forms & Focus Rings */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] input[type="checkbox"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] input[type="radio"] {
+  accent-color: var(--paper-primary);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] select.border,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] textarea.border {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-border-strong);
+  color: var(--paper-text);
+  border-radius: var(--paper-radius-control);
+  box-shadow: inset 0 1px 1px rgba(41, 41, 35, 0.03);
+  transition:
+    border-color var(--paper-motion-fast) var(--paper-ease),
+    box-shadow var(--paper-motion-fast) var(--paper-ease),
+    background-color var(--paper-motion-fast) var(--paper-ease);
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] select.border,
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] textarea.border,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] select.border,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] textarea.border {
+  background-color: var(--paper-surface-soft);
+  box-shadow: inset 0 1px 2px rgba(8, 7, 5, 0.22);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] input::placeholder,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] textarea::placeholder {
+  color: var(--paper-text-muted);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:hover:not(:disabled),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] select.border:hover:not(:disabled),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] textarea.border:hover:not(:disabled) {
+  border-color: var(--paper-olive);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:focus,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] select.border:focus,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] textarea.border:focus {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-primary);
+  box-shadow: 0 0 0 2.5px rgba(120, 129, 106, 0.25);
+  outline: none;
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:focus,
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] select.border:focus,
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] textarea.border:focus,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:focus,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] select.border:focus,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] textarea.border:focus {
+  background-color: var(--paper-surface-elevated);
+  box-shadow: 0 0 0 2.5px rgba(154, 164, 138, 0.28);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):disabled,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] select:disabled,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] textarea:disabled {
+  background-color: var(--paper-surface-soft);
+  border-color: var(--paper-border);
+  color: var(--paper-text-muted);
+  opacity: 1;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--paper-olive);
+  outline-offset: 2px;
+}
+
+/* 9. Paper Modals, Dialogs, Dropdowns, Popovers, Toasts & React Portals */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-modal-backdrop,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(41, 41, 35, 0.38);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: fbFadeIn var(--paper-motion-normal) ease-out backwards;
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]),
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(12, 11, 9, 0.72);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-modal-panel:not(.z-30),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+  background-color: var(--paper-surface);
+  border-color: var(--paper-border-strong);
+  box-shadow: var(--paper-shadow-modal);
+  animation: fbPaperModalIn var(--paper-motion-normal) var(--paper-ease) backwards;
+}
+
+@media (min-width: 640px) {
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-modal-panel:not(.z-30),
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+    border-radius: var(--paper-radius-modal);
+  }
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="listbox"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]),
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="tooltip"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .z-30.shadow-lg.border.rounded-xl,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .z-30.shadow-lg.border.rounded-2xl,
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-toast {
+  background-color: var(--paper-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--paper-border-strong);
+  border-radius: var(--paper-radius-card);
+  color: var(--paper-text);
+  box-shadow: var(--paper-shadow-popover);
+  animation: fbPaperPopoverIn var(--paper-motion-fast) var(--paper-ease) backwards;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-toast-icon {
+  background-color: var(--paper-success-bg);
+  color: var(--paper-success);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-toast-progress {
+  background-color: var(--paper-olive);
+}
+
+/* 10. Structured Ledger Tables & Operational Data */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] table thead th {
+  background-color: var(--paper-surface-soft);
+  border-bottom: 1px solid var(--paper-border-strong);
+  color: var(--paper-text-secondary);
+  font-weight: 600;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] table tbody tr {
+  border-color: var(--paper-border-soft);
+  transition: background-color var(--paper-motion-fast) var(--paper-ease);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] table tbody tr:hover {
+  background-color: var(--paper-surface-hover);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] table tbody tr[aria-selected="true"],
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] table tbody td[aria-selected="true"] {
+  background-color: var(--paper-olive-soft);
+  color: var(--paper-text);
+}
+
+/* 11. Motion, Progressbars, Skeletons & Reduced Motion */
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-panel-enter {
+  animation: fbPanelIn var(--paper-motion-normal) var(--paper-ease) backwards;
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] :is(button, a, input, select, textarea) {
+  transition-duration: var(--paper-motion-fast);
+  transition-timing-function: var(--paper-ease);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="progressbar"] {
+  background-color: var(--paper-surface-soft);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] [role="progressbar"] > div {
+  background-color: var(--paper-olive);
+  transition-duration: var(--paper-motion-slow);
+  transition-timing-function: var(--paper-ease);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .animate-pulse {
+  background-image: linear-gradient(90deg, #ede6d8 25%, #fffcf5 50%, #ede6d8 75%);
+  background-size: 200% 100%;
+  animation: fbPaperShimmer 1.8s linear infinite;
+}
+
+html.dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .animate-pulse,
+html.theme-dark[data-forbuz-theme="paper"][data-tier-scope="internal"] .animate-pulse {
+  background-image: linear-gradient(90deg, #29251f 25%, #342f28 50%, #29251f 75%);
+}
+
+html[data-forbuz-theme="paper"][data-tier-scope="internal"] .fb-finance-highlight .animate-pulse {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 252, 245, 0.12) 25%,
+    rgba(255, 252, 245, 0.24) 50%,
+    rgba(255, 252, 245, 0.12) 75%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] *,
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] *::before,
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+
+  html[data-forbuz-theme="paper"][data-tier-scope="internal"] .animate-pulse {
+    animation: none !important;
+    background-image: none;
+    background-color: var(--paper-surface-soft);
+  }
+}

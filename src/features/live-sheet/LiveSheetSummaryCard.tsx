@@ -1452,8 +1452,8 @@ function AreaLineChart({
                 x2="0"
                 y2="1"
               >
-                <stop offset="0%" stopColor="#2563EB" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="#2563EB" stopOpacity="0.02" />
+                <stop offset="0%" style={{ stopColor: 'var(--theme-color-primary, #2563EB)', stopOpacity: 0.22 }} />
+                <stop offset="100%" style={{ stopColor: 'var(--theme-color-primary, #2563EB)', stopOpacity: 0.02 }} />
               </linearGradient>
             </defs>
 
@@ -1483,7 +1483,7 @@ function AreaLineChart({
             {points.length > 1 && (
               <polyline
                 fill="none"
-                stroke="#2563EB"
+                stroke="var(--theme-color-primary, #2563EB)"
                 strokeWidth={2.25}
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -1527,10 +1527,10 @@ function AreaLineChart({
                     r={isSelected || isHovered ? 5.5 : 4}
                     fill={
                       isSelected || isHovered
-                        ? '#2563EB'
+                        ? 'var(--theme-color-primary, #2563EB)'
                         : 'var(--fb-bg-surface, #ffffff)'
                     }
-                    stroke="#2563EB"
+                    stroke="var(--theme-color-primary, #2563EB)"
                     strokeWidth={2.2}
                     className="transition-all duration-150 pointer-events-none"
                   />

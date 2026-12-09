@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import {
   buildThemeTokenStyleText,
   canAccessTheme,
+  FEMININE_THEME,
   getAccessibleThemes,
   getDefaultThemeIdForTier,
   getThemeCatalogStatus,
   isSafeCssValue,
   isThemeActivatable,
+  PAPER_THEME,
   PLUS_THEME,
   PRO_THEME,
   resolveActiveTheme,
@@ -351,8 +353,68 @@ test('all Phase 3 catalog themes pass schema validation and coming-soon themes b
     }
   }
 
-  const upcomingExclusive = THEME_CATALOG.filter((t) => t.accessType === 'exclusive');
-  assert.equal(upcomingExclusive.length, 5);
+  const readyExclusive = THEME_CATALOG.filter(
+    (t) => t.accessType === 'exclusive' && t.isInteractiveReady,
+  );
+  assert.deepEqual(
+    readyExclusive.map((t) => t.id),
+    ['feminine', 'paper'],
+  );
+  assert.equal(isThemeActivatable(FEMININE_THEME), true);
+  assert.equal(isThemeActivatable(PAPER_THEME), true);
+  assert.equal(
+    getThemeCatalogStatus(FEMININE_THEME, { effectiveTier: 'starter' }, 'starter'),
+    'unowned',
+  );
+  assert.equal(
+    getThemeCatalogStatus(PAPER_THEME, { effectiveTier: 'starter' }, 'starter'),
+    'unowned',
+  );
+  assert.equal(
+    getThemeCatalogStatus(
+      FEMININE_THEME,
+      { effectiveTier: 'starter', ownedThemeIds: ['feminine'] },
+      'starter',
+    ),
+    'owned',
+  );
+  assert.equal(
+    getThemeCatalogStatus(
+      PAPER_THEME,
+      { effectiveTier: 'starter', ownedThemeIds: ['paper'] },
+      'starter',
+    ),
+    'owned',
+  );
+  const feminineResolved = resolveActiveTheme(
+    'feminine',
+    { effectiveTier: 'starter', ownedThemeIds: ['feminine'] },
+    'dark',
+    THEME_CATALOG,
+  );
+  assert.equal(feminineResolved.usedFallback, false);
+  assert.equal(feminineResolved.theme.id, 'feminine');
+  assert.equal(feminineResolved.resolvedMode, 'dark');
+  assert.equal(feminineResolved.reason, 'active_valid');
+
+  const paperResolved = resolveActiveTheme(
+    'paper',
+    { effectiveTier: 'starter', ownedThemeIds: ['paper'] },
+    'light',
+    THEME_CATALOG,
+  );
+  assert.equal(paperResolved.usedFallback, false);
+  assert.equal(paperResolved.theme.id, 'paper');
+  assert.equal(paperResolved.resolvedMode, 'light');
+  assert.equal(paperResolved.reason, 'active_valid');
+  assert.equal(paperResolved.theme.tokens.light.colorBackground, '#F5F0E6');
+  assert.equal(paperResolved.theme.tokens.light.colorSurface, '#FFFCF5');
+  assert.equal(paperResolved.theme.tokens.light.colorPrimary, '#292923');
+
+  const upcomingExclusive = THEME_CATALOG.filter(
+    (t) => t.accessType === 'exclusive' && !t.isInteractiveReady,
+  );
+  assert.equal(upcomingExclusive.length, 3);
   for (const theme of upcomingExclusive) {
     assert.equal(isThemeActivatable(theme), false);
     const resolved = resolveActiveTheme(

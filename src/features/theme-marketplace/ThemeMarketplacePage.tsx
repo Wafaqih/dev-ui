@@ -40,9 +40,12 @@ export function ThemeMarketplacePage() {
     accessibleThemes,
     ownedThemeIds,
     grantedThemeIds,
+    previewTheme,
     activatingTheme,
     loadingCatalog,
     setActiveTheme,
+    setPreviewTheme,
+    clearPreviewTier,
   } = useTheme();
 
   const [tab, setTab] = useState<MarketplaceTab>('catalog');
@@ -255,8 +258,14 @@ export function ThemeMarketplacePage() {
               item.isInteractiveReady !== false &&
               typeof item.priceIdr === 'number' &&
               item.priceIdr >= 1000;
+            const canLivePreview =
+              (status === 'unowned' || status === 'tier_locked') &&
+              item.status === 'published' &&
+              item.isInteractiveReady !== false;
+            const isLivePreviewing = previewTheme?.id === item.id;
 
             const statusText = (() => {
+              if (isLivePreviewing) return 'Sedang Dicoba';
               if (status === 'active') return 'Aktif';
               if (status === 'owned') return 'Milik Anda';
               if (status === 'usable') {
@@ -270,7 +279,7 @@ export function ThemeMarketplacePage() {
               if (status === 'coming_soon') return 'Segera Hadir';
               return isPurchasable && item.priceIdr
                 ? formatIdrCurrency(item.priceIdr)
-                : 'Eksklusif';
+                : 'Belum Dimiliki';
             })();
 
             const isUsable = status === 'usable' || status === 'owned';
@@ -279,7 +288,7 @@ export function ThemeMarketplacePage() {
               <article
                 key={item.id}
                 className={`fb-finance-surface rounded-2xl border p-4 flex flex-col justify-between gap-4 transition-all ${
-                  status === 'active'
+                  (status === 'active' && !previewTheme) || isLivePreviewing
                     ? 'border-brand-600 ring-2 ring-brand-500/20'
                     : 'border-slate-200/85 hover:border-slate-300'
                 }`}
@@ -405,7 +414,19 @@ export function ThemeMarketplacePage() {
                     </p>
                   </div>
 
-                  {status === 'active' ? (
+                  {isLivePreviewing ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearPreviewTier();
+                        showToast('Pratinjau dihentikan, kembali ke tema aktif.');
+                      }}
+                      className="w-full min-h-10 px-4 rounded-xl border border-brand-200 bg-brand-50/70 text-brand-700 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer hover:bg-brand-50 transition-colors"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>Hentikan Pratinjau</span>
+                    </button>
+                  ) : status === 'active' ? (
                     <button
                       type="button"
                       onClick={() => setPreviewTarget(item)}
@@ -436,6 +457,18 @@ export function ThemeMarketplacePage() {
                       <span className="tabular-nums">
                         Beli Tema · {formatIdrCurrency(item.priceIdr!)}
                       </span>
+                    </button>
+                  ) : canLivePreview ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewTheme(item.id);
+                        showToast(`Pratinjau ${item.name} aktif di seluruh workspace.`);
+                      }}
+                      className="w-full min-h-10 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span>Coba Langsung</span>
                     </button>
                   ) : (
                     <button

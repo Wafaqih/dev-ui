@@ -30,7 +30,9 @@ import {
   getCatalogThemeById,
   getDefaultTheme,
   getDefaultThemeIdForTier,
+  isThemeActivatable,
   resolveActiveTheme,
+  resolveModeForTheme,
   syncThemeTokensStyleElement,
   THEME_CATALOG,
   type ThemeDefinition,
@@ -51,6 +53,7 @@ const GLOBAL_STYLE_STORAGE_KEY = 'forbiz:theme-style';
 const GLOBAL_FONT_STORAGE_KEY = 'forbiz:theme-font';
 const GLOBAL_ACTIVE_THEME_STORAGE_KEY = 'forbiz:active-theme';
 const PREVIEW_TIER_SESSION_KEY = 'forbiz:theme-preview';
+const PREVIEW_THEME_SESSION_KEY = 'forbiz:theme-preview-id';
 const userThemeStorageKey = (uid: string) => `forbiz:theme:user:${uid}`;
 const userThemeSettingsStorageKey = (uid: string) =>
   `forbiz:theme-settings:user:${uid}`;
@@ -77,6 +80,30 @@ function writeStoredPreviewTier(tier: PlanTier | null): void {
       window.sessionStorage.setItem(PREVIEW_TIER_SESSION_KEY, tier);
     } else {
       window.sessionStorage.removeItem(PREVIEW_TIER_SESSION_KEY);
+    }
+  } catch {
+    // Ignore sessionStorage restrictions
+  }
+}
+
+function readStoredPreviewThemeId(): string | null {
+  try {
+    const raw = window.sessionStorage.getItem(PREVIEW_THEME_SESSION_KEY);
+    if (raw && /^[a-z0-9-]+$/i.test(raw.trim())) {
+      return raw.trim().toLowerCase();
+    }
+  } catch {
+    // Ignore sessionStorage restrictions
+  }
+  return null;
+}
+
+function writeStoredPreviewThemeId(themeId: string | null): void {
+  try {
+    if (themeId) {
+      window.sessionStorage.setItem(PREVIEW_THEME_SESSION_KEY, themeId);
+    } else {
+      window.sessionStorage.removeItem(PREVIEW_THEME_SESSION_KEY);
     }
   } catch {
     // Ignore sessionStorage restrictions
@@ -238,6 +265,7 @@ interface ThemeContextValue {
   grantedThemeIds: readonly string[];
   themeResolution: ThemeResolutionResult;
   previewTier: PlanTier | null;
+  previewTheme: ThemeDefinition | null;
   isPreviewMode: boolean;
   tierResolved: boolean;
   savingTheme: boolean;
@@ -250,6 +278,7 @@ interface ThemeContextValue {
   applyThemeEntitlementsSnapshot: (snapshot: ThemeEntitlementsState) => void;
   refreshThemeEntitlements: () => Promise<void>;
   setPreviewTier: (tier: PlanTier | null) => void;
+  setPreviewTheme: (themeId: string | null) => void;
   clearPreviewTier: () => void;
   updateAppearance: (patch: Partial<UserThemeSettings>) => Promise<void>;
   resetTheme: () => Promise<void>;
@@ -279,6 +308,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [previewTierState, setPreviewTierState] = useState<PlanTier | null>(() => {
     if (typeof window === 'undefined') return null;
     return readStoredPreviewTier();
+  });
+  const [previewThemeIdState, setPreviewThemeIdState] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return readStoredPreviewThemeId();
   });
   const [savingTheme, setSavingTheme] = useState(false);
 
@@ -315,18 +348,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     previewTierState && previewTierState !== effectiveTier
       ? previewTierState
       : null;
-  const isPreviewMode = Boolean(previewTier);
+
+  const previewTheme = useMemo(() => {
+    if (previewTier || !previewThemeIdState) return null;
+    const candidate = getCatalogThemeById(previewThemeIdState, catalogThemes);
+    if (!candidate || !isThemeActivatable(candidate)) return null;
+    if (candidate.id === themeResolution.theme.id) return null;
+    return candidate;
+  }, [catalogThemes, previewThemeIdState, previewTier, themeResolution.theme.id]);
+
+  const isPreviewMode = Boolean(previewTier || previewTheme);
 
   const previewThemeDefinition = useMemo(() => {
-    if (!isPreviewMode || !previewTier) return null;
-    const previewVisual = resolvePreviewVisualTier(previewTier);
-    return getCatalogThemeById(previewVisual, catalogThemes) ?? getDefaultTheme();
-  }, [catalogThemes, isPreviewMode, previewTier]);
+    if (previewTheme) return previewTheme;
+    if (previewTier) {
+      const previewVisual = resolvePreviewVisualTier(previewTier);
+      return getCatalogThemeById(previewVisual, catalogThemes) ?? getDefaultTheme();
+    }
+    return null;
+  }, [catalogThemes, previewTheme, previewTier]);
 
   const displayedTheme = previewThemeDefinition ?? themeResolution.theme;
   const visualTier: VisualTier | null = displayedTheme.visualTier;
-  const effectiveMode = isPreviewMode
-    ? settings.mode
+  const domVisualTier: VisualTier | null =
+    displayedTheme.accessType === 'exclusive' ? null : visualTier;
+  const effectiveMode = previewThemeDefinition
+    ? resolveModeForTheme(previewThemeDefinition, settings.mode).mode
     : themeResolution.resolvedMode;
 
   const settingsRef = useRef<UserThemeSettings>(settings);
@@ -340,18 +387,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       effectiveMode,
       settings.font,
       settings.style,
-      tierResolved ? visualTier : null,
+      tierResolved ? domVisualTier : null,
       tierResolved && isPreviewMode,
       tierResolved ? displayedTheme : null,
     );
   }, [
     displayedTheme,
+    domVisualTier,
     effectiveMode,
     isPreviewMode,
     settings.font,
     settings.style,
     tierResolved,
-    visualTier,
   ]);
 
   // Load public published catalog on boot
@@ -516,7 +563,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         next.mode,
         next.font,
         next.style,
-        tierResolved ? visualTier : undefined,
+        tierResolved ? domVisualTier : undefined,
         tierResolved ? isPreviewMode : undefined,
         tierResolved ? displayedTheme : undefined,
       );
@@ -542,11 +589,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     },
     [
       displayedTheme,
+      domVisualTier,
       isPreviewMode,
       profile?.uid,
       tierResolved,
       updateThemePreference,
-      visualTier,
     ],
   );
 
@@ -574,15 +621,44 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setPreviewTier = useCallback(
     (nextTier: PlanTier | null) => {
       const resolved = nextTier && nextTier !== effectiveTier ? nextTier : null;
+      setPreviewThemeIdState(null);
+      writeStoredPreviewThemeId(null);
       setPreviewTierState(resolved);
       writeStoredPreviewTier(resolved);
     },
     [effectiveTier],
   );
 
+  const setPreviewTheme = useCallback(
+    (themeId: string | null) => {
+      if (!themeId) {
+        setPreviewThemeIdState(null);
+        writeStoredPreviewThemeId(null);
+        return;
+      }
+      const candidate = getCatalogThemeById(themeId, catalogThemes);
+      if (
+        !candidate ||
+        !isThemeActivatable(candidate) ||
+        candidate.id === themeResolution.theme.id
+      ) {
+        setPreviewThemeIdState(null);
+        writeStoredPreviewThemeId(null);
+        return;
+      }
+      setPreviewTierState(null);
+      writeStoredPreviewTier(null);
+      setPreviewThemeIdState(candidate.id);
+      writeStoredPreviewThemeId(candidate.id);
+    },
+    [catalogThemes, themeResolution.theme.id],
+  );
+
   const clearPreviewTier = useCallback(() => {
     setPreviewTierState(null);
     writeStoredPreviewTier(null);
+    setPreviewThemeIdState(null);
+    writeStoredPreviewThemeId(null);
   }, []);
 
   const setActiveTheme = useCallback(
@@ -654,14 +730,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    if (!profile && previewTierState !== null) {
-      setPreviewTierState(null);
-      writeStoredPreviewTier(null);
-    } else if (previewTierState && previewTierState === effectiveTier) {
+    if (authStatus === 'unauthenticated') {
+      if (previewTierState !== null) {
+        setPreviewTierState(null);
+        writeStoredPreviewTier(null);
+      }
+      if (previewThemeIdState !== null) {
+        setPreviewThemeIdState(null);
+        writeStoredPreviewThemeId(null);
+      }
+      return;
+    }
+    if (previewTierState && previewTierState === effectiveTier) {
       setPreviewTierState(null);
       writeStoredPreviewTier(null);
     }
-  }, [effectiveTier, previewTierState, profile]);
+    if (previewThemeIdState && previewThemeIdState === themeResolution.theme.id) {
+      setPreviewThemeIdState(null);
+      writeStoredPreviewThemeId(null);
+    }
+  }, [
+    authStatus,
+    effectiveTier,
+    previewThemeIdState,
+    previewTierState,
+    themeResolution.theme.id,
+  ]);
 
   const resetTheme = useCallback(async () => {
     await setActiveTheme(null);
@@ -690,6 +784,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         grantedThemeIds,
         themeResolution,
         previewTier,
+        previewTheme,
         isPreviewMode,
         tierResolved,
         savingTheme,
@@ -702,6 +797,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         applyThemeEntitlementsSnapshot,
         refreshThemeEntitlements,
         setPreviewTier,
+        setPreviewTheme,
         clearPreviewTier,
         updateAppearance,
         resetTheme,

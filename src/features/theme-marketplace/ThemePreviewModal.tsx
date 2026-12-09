@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Check,
   CheckCircle2,
+  Eye,
   Loader2,
   Lock,
   Moon,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { formatIdrCurrency, PLAN_DEFINITIONS, type PaidPlanTier } from '@/src/config/plans';
 import type { ThemeMode } from '@/src/config/themes';
+import { useTheme } from '@/src/contexts/ThemeContext';
 import {
   getThemeCatalogStatus,
   toSemanticCssVariables,
@@ -55,6 +57,7 @@ export function ThemePreviewModal({
   onActivate,
   onPurchase,
 }: ThemePreviewModalProps) {
+  const { previewTheme, setPreviewTheme, clearPreviewTier } = useTheme();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [previewMode, setPreviewMode] = useState<ThemeMode>(initialMode);
 
@@ -81,12 +84,20 @@ export function ThemePreviewModal({
     theme.isInteractiveReady !== false &&
     typeof theme.priceIdr === 'number' &&
     theme.priceIdr >= 1000;
+  const canLivePreview =
+    (status === 'unowned' || status === 'tier_locked') &&
+    theme.status === 'published' &&
+    theme.isInteractiveReady !== false;
+  const isLivePreviewing = previewTheme?.id === theme.id;
 
   const requiredPlanName = theme.requiredTier
     ? PLAN_DEFINITIONS[theme.requiredTier as PaidPlanTier]?.name ?? theme.requiredTier
     : null;
 
   const accessSummary = (() => {
+    if (isLivePreviewing) {
+      return 'Pratinjau langsung sedang aktif di seluruh workspace Anda.';
+    }
     switch (status) {
       case 'active':
         return 'Tema ini sedang aktif di workspace Anda.';
@@ -97,14 +108,14 @@ export function ThemePreviewModal({
           ? `Termasuk dalam paket ${requiredPlanName} Anda.`
           : 'Tersedia gratis untuk seluruh akun Forbuz.';
       case 'tier_locked':
-        return `Tersedia mulai paket ${requiredPlanName ?? 'berbayar'}.`;
+        return `Tersedia mulai paket ${requiredPlanName ?? 'berbayar'}. Anda dapat mencobanya langsung sementara.`;
       case 'coming_soon':
         return 'Edisi eksklusif ini sedang dipersiapkan dan akan tersedia pada pembaruan mendatang.';
       case 'unowned':
       default:
         return isPurchasable && theme.priceIdr
           ? `Pembelian satu kali ${formatIdrCurrency(theme.priceIdr)} · Tidak menambah fitur atau kuota.`
-          : 'Tema eksklusif ini belum dimiliki akun Anda.';
+          : 'Tema eksklusif ini siap dicoba langsung di seluruh workspace (belum dimiliki akun Anda).';
     }
   })();
 
@@ -510,50 +521,83 @@ export function ThemePreviewModal({
             Tutup
           </button>
 
-          {status === 'active' ? (
-            <span className="inline-flex items-center gap-1.5 px-4 min-h-10 sm:min-h-9 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl">
-              <Check className="w-4 h-4" />
-              <span>Sedang Digunakan</span>
-            </span>
-          ) : status === 'usable' || status === 'owned' ? (
-            <button
-              type="button"
-              disabled={activating}
-              onClick={() => void onActivate(theme)}
-              className="inline-flex items-center justify-center gap-2 px-5 min-h-10 sm:min-h-9 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {activating && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{activating ? 'Mengaktifkan...' : 'Gunakan Tema Ini'}</span>
-            </button>
-          ) : status === 'tier_locked' ? (
-            <Link
-              to="/account#langganan"
-              onClick={onClose}
-              className="inline-flex items-center justify-center gap-2 px-5 min-h-10 sm:min-h-9 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors"
-            >
-              <Lock className="w-4 h-4" />
-              <span>Upgrade ke {requiredPlanName}</span>
-            </Link>
-          ) : isPurchasable && onPurchase ? (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onPurchase(theme);
-              }}
-              className="inline-flex items-center justify-center gap-2 px-5 min-h-10 sm:min-h-9 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors cursor-pointer"
-            >
-              <QrCode className="w-4 h-4" />
-              <span className="tabular-nums">
-                Beli Tema · {formatIdrCurrency(theme.priceIdr!)}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {canLivePreview && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isLivePreviewing) {
+                    clearPreviewTier();
+                  } else {
+                    setPreviewTheme(theme.id);
+                    onClose();
+                  }
+                }}
+                className={`inline-flex items-center justify-center gap-2 px-4 min-h-10 sm:min-h-9 text-sm font-semibold rounded-xl transition-colors cursor-pointer ${
+                  isLivePreviewing
+                    ? 'text-slate-700 bg-white hover:bg-slate-100 border border-slate-200'
+                    : isPurchasable || status === 'tier_locked'
+                      ? 'text-brand-700 bg-brand-50 hover:bg-brand-100/80 border border-brand-200'
+                      : 'text-white bg-brand-600 hover:bg-brand-700 shadow-xs'
+                }`}
+              >
+                <Eye className="w-4 h-4" />
+                <span>
+                  {isLivePreviewing ? 'Hentikan Pratinjau' : 'Coba Langsung'}
+                </span>
+              </button>
+            )}
+
+            {status === 'active' ? (
+              <span className="inline-flex items-center gap-1.5 px-4 min-h-10 sm:min-h-9 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl">
+                <Check className="w-4 h-4" />
+                <span>Sedang Digunakan</span>
               </span>
-            </button>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-4 min-h-10 sm:min-h-9 text-sm font-semibold text-slate-600 bg-slate-100 border border-slate-200 rounded-xl">
-              <Sparkles className="w-4 h-4 text-slate-500" />
-              <span>Segera Hadir</span>
-            </span>
-          )}
+            ) : status === 'usable' || status === 'owned' ? (
+              <button
+                type="button"
+                disabled={activating}
+                onClick={() => void onActivate(theme)}
+                className="inline-flex items-center justify-center gap-2 px-5 min-h-10 sm:min-h-9 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {activating && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{activating ? 'Mengaktifkan...' : 'Gunakan Tema Ini'}</span>
+              </button>
+            ) : status === 'tier_locked' ? (
+              <Link
+                to="/account#langganan"
+                onClick={onClose}
+                className="inline-flex items-center justify-center gap-2 px-5 min-h-10 sm:min-h-9 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors"
+              >
+                <Lock className="w-4 h-4" />
+                <span>Upgrade ke {requiredPlanName}</span>
+              </Link>
+            ) : isPurchasable && onPurchase ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onPurchase(theme);
+                }}
+                className="inline-flex items-center justify-center gap-2 px-5 min-h-10 sm:min-h-9 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors cursor-pointer"
+              >
+                <QrCode className="w-4 h-4" />
+                <span className="tabular-nums">
+                  Beli Tema · {formatIdrCurrency(theme.priceIdr!)}
+                </span>
+              </button>
+            ) : status === 'coming_soon' ? (
+              <span className="inline-flex items-center gap-1.5 px-4 min-h-10 sm:min-h-9 text-sm font-semibold text-slate-600 bg-slate-100 border border-slate-200 rounded-xl">
+                <Sparkles className="w-4 h-4 text-slate-500" />
+                <span>Segera Hadir</span>
+              </span>
+            ) : !canLivePreview ? (
+              <span className="inline-flex items-center gap-1.5 px-4 min-h-10 sm:min-h-9 text-sm font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-xl">
+                <Lock className="w-4 h-4 text-slate-500" />
+                <span>Belum Dimiliki</span>
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

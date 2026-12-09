@@ -68,10 +68,52 @@ test('Phase 3 DB catalog, tier entitlements, exclusive ownership grant, and serv
   );
 
   await assert.rejects(
-    () => activateUserThemeDb(testUid, testEmail, 'feminine'),
+    () => activateUserThemeDb(testUid, testEmail, 'clean-futuristic'),
     (err: { status?: number; code?: string }) =>
       err.status === 400 && err.code === 'THEME_COMING_SOON',
   );
+
+  await assert.rejects(
+    () => activateUserThemeDb(testUid, testEmail, 'feminine'),
+    (err: { status?: number; code?: string }) =>
+      err.status === 403 && err.code === 'THEME_OWNERSHIP_REQUIRED',
+  );
+
+  await assert.rejects(
+    () => activateUserThemeDb(testUid, testEmail, 'paper'),
+    (err: { status?: number; code?: string }) =>
+      err.status === 403 && err.code === 'THEME_OWNERSHIP_REQUIRED',
+  );
+
+  // Grant Feminine ownership to Starter user -> activates without upgrading tier
+  await grantUserThemeOwnershipDb({
+    uid: testUid,
+    themeId: 'feminine',
+    ownershipSource: 'admin_grant',
+    actorUid: 'system-test',
+    reason: 'feminine_launch_test',
+  });
+
+  const activatedFeminine = await activateUserThemeDb(testUid, testEmail, 'feminine');
+  assert.equal(activatedFeminine.profile.activeThemeId, 'feminine');
+  assert.equal(activatedFeminine.entitlements.activeThemeId, 'feminine');
+  assert.equal(activatedFeminine.entitlements.effectiveTier, 'starter');
+  assert.ok(activatedFeminine.entitlements.ownedThemeIds.includes('feminine'));
+
+  // Grant Paper ownership to Starter user -> activates without upgrading tier
+  await grantUserThemeOwnershipDb({
+    uid: testUid,
+    themeId: 'paper',
+    ownershipSource: 'admin_grant',
+    actorUid: 'system-test',
+    reason: 'paper_launch_test',
+  });
+
+  const activatedPaper = await activateUserThemeDb(testUid, testEmail, 'paper');
+  assert.equal(activatedPaper.profile.activeThemeId, 'paper');
+  assert.equal(activatedPaper.entitlements.activeThemeId, 'paper');
+  assert.equal(activatedPaper.entitlements.effectiveTier, 'starter');
+  assert.ok(activatedPaper.entitlements.ownedThemeIds.includes('paper'));
 
   // Simulate an interactive-ready exclusive theme owned by a Starter user
   await db.insert(themes).values({
@@ -155,9 +197,21 @@ test('Phase 4 one-time theme purchase checkout, idempotent unlock, tier isolatio
   );
 
   await assert.rejects(
-    () => prepareThemePurchaseCheckoutDb(buyerUid, 'feminine'),
+    () => prepareThemePurchaseCheckoutDb(buyerUid, 'clean-futuristic'),
     (err: { status?: number; code?: string }) =>
       err.status === 400 && err.code === 'THEME_COMING_SOON',
+  );
+
+  await assert.rejects(
+    () => prepareThemePurchaseCheckoutDb(buyerUid, 'paper'),
+    (err: { status?: number; code?: string }) =>
+      err.status === 400 && err.code === 'THEME_PRICE_UNAVAILABLE',
+  );
+
+  await assert.rejects(
+    () => prepareThemePurchaseCheckoutDb(buyerUid, 'feminine'),
+    (err: { status?: number; code?: string }) =>
+      err.status === 400 && err.code === 'THEME_PRICE_UNAVAILABLE',
   );
 
   await assert.rejects(

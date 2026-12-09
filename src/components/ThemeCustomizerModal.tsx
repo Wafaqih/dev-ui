@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Check,
+  Eye,
   Moon,
   Palette,
   RotateCcw,
@@ -32,15 +33,30 @@ export function ThemeCustomizerModal({
     styleTheme,
     fontTheme,
     activeTheme,
+    activeThemeId,
+    catalogThemes,
+    accessibleThemes,
+    previewTheme,
     isPreviewMode,
     savingTheme,
+    activatingTheme,
     setTheme,
     setFontTheme,
+    setActiveTheme,
+    setPreviewTheme,
+    clearPreviewTier,
     resetTheme,
   } = useTheme();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const supportsLightMode = activeTheme.supportedModes.includes('light');
   const supportsDarkMode = activeTheme.supportedModes.includes('dark');
+  const accessibleThemeIds = new Set(accessibleThemes.map((item) => item.id));
+  const readyExclusiveThemes = catalogThemes.filter(
+    (item) =>
+      item.accessType === 'exclusive' &&
+      item.status === 'published' &&
+      item.isInteractiveReady !== false,
+  );
 
   useModalFocusTrap(open, panelRef, onClose);
 
@@ -111,6 +127,97 @@ export function ThemeCustomizerModal({
             </div>
             <TierThemePreviewGrid compact />
           </section>
+
+          {readyExclusiveThemes.length > 0 && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Tema Eksklusif
+                </h3>
+                <span className="text-xs text-slate-500">
+                  {readyExclusiveThemes.length} tema siap dicoba
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {readyExclusiveThemes.map((item) => {
+                  const previewTokens =
+                    theme === 'dark' ? item.tokens.dark : item.tokens.light;
+                  const isAccessible = accessibleThemeIds.has(item.id);
+                  const isPreviewSelected = previewTheme?.id === item.id;
+                  const isSelected = isPreviewMode
+                    ? isPreviewSelected
+                    : activeThemeId === item.id;
+                  const subtitle = isSelected
+                    ? isPreviewSelected
+                      ? 'Sedang dicoba langsung'
+                      : 'Sedang aktif'
+                    : isAccessible
+                      ? item.headline
+                      : 'Klik untuk pratinjau langsung';
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={activatingTheme}
+                      onClick={() => {
+                        if (isAccessible) {
+                          void setActiveTheme(item.id);
+                        } else if (isPreviewSelected) {
+                          clearPreviewTier();
+                        } else {
+                          setPreviewTheme(item.id);
+                        }
+                      }}
+                      className={`group text-left p-3 rounded-2xl border transition-all cursor-pointer disabled:opacity-60 flex items-center justify-between gap-3 ${
+                        isSelected
+                          ? 'border-brand-600 bg-brand-50/40 ring-2 ring-brand-500/20'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          aria-hidden="true"
+                          className="w-9 h-9 rounded-xl border shrink-0 flex items-center justify-center"
+                          style={{
+                            backgroundColor: previewTokens.colorBackground,
+                            borderColor: previewTokens.colorBorder,
+                          }}
+                        >
+                          <span
+                            className="w-4 h-4 rounded-full"
+                            style={{ backgroundColor: previewTokens.colorPrimary }}
+                          />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 truncate">
+                            {item.name}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {subtitle}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`w-6 h-6 rounded-full border inline-flex items-center justify-center shrink-0 transition-colors ${
+                          isSelected
+                            ? 'bg-brand-600 border-brand-600 text-white'
+                            : 'border-slate-300 bg-white text-slate-500 group-hover:border-slate-400'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {isSelected ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Mode Layar */}
           <section className="space-y-2.5">

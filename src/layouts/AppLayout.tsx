@@ -75,6 +75,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     fontTheme,
     activeTheme,
     previewTier,
+    previewTheme,
     isPreviewMode,
     clearPreviewTier,
     setTheme,
@@ -86,7 +87,9 @@ export function AppLayout({ children }: AppLayoutProps) {
     : null;
   const activeThemeLabel = isPreviewMode && previewPreset
     ? `Pratinjau ${previewPreset.name} · ${activeFontPreset.name}`
-    : `${activeTheme.name} · ${activeFontPreset.name}`;
+    : isPreviewMode && previewTheme
+      ? `Pratinjau ${previewTheme.name} · ${activeFontPreset.name}`
+      : `${activeTheme.name} · ${activeFontPreset.name}`;
   const location = useLocation();
   const remainingPassDays =
     entitlement.isActivePass &&
@@ -277,7 +280,9 @@ export function AppLayout({ children }: AppLayoutProps) {
               }`
             }
           >
-            <Icon className="w-4 h-4 shrink-0" />
+            <span className="fb-nav-icon inline-flex items-center justify-center shrink-0">
+              <Icon className="w-4 h-4 shrink-0" />
+            </span>
             {!collapsed && <span>{label}</span>}
             {collapsed && item.to === '/recap' && pendingRecapCount > 0 && (
               <span
@@ -650,6 +655,43 @@ export function AppLayout({ children }: AppLayoutProps) {
                   className="inline-flex items-center justify-center px-3.5 min-h-9 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Kembali ke {PLAN_DEFINITIONS[entitlement.effectiveTier].name}
+                </button>
+              </div>
+            </div>
+          )}
+          {isPreviewMode && previewTheme && (
+            <div
+              role="region"
+              aria-label="Bar mode pratinjau tema eksklusif"
+              className="mb-5 fb-finance-surface border border-slate-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Eye className="w-4 h-4 text-brand-600 shrink-0" />
+                <p className="text-xs sm:text-sm text-slate-700 leading-snug">
+                  <strong className="font-semibold text-slate-900">
+                    Pratinjau {previewTheme.name}
+                  </strong>{' '}
+                  <span className="text-slate-500">
+                    · Tema eksklusif dicoba langsung di seluruh workspace
+                  </span>
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                {location.pathname !== '/themes' && (
+                  <Link
+                    to="/themes"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    <span>Katalog Tema</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={clearPreviewTier}
+                  className="inline-flex items-center justify-center px-3.5 min-h-9 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Kembali ke {activeTheme.name}
                 </button>
               </div>
             </div>
