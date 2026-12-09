@@ -421,6 +421,7 @@ async function main() {
             photoUrl: seed.photoUrl,
             accountType: seed.accountType,
             themePreference: 'light',
+            activeThemeId: null,
             whatsapp: '',
             telegram: '',
             contactVisibility: 'team',

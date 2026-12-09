@@ -1,12 +1,12 @@
 import type { CompatTimestamp as Timestamp } from '@/src/types/timestamp';
 import type {
-  ThemeColorId,
   ThemeFontId,
   ThemeMode,
+  ThemeStyleId,
 } from '@/src/config/themes';
 
 export type AccountType = 'standard' | 'pic' | 'creator' | 'team';
-export type { ThemeColorId, ThemeFontId, ThemeMode };
+export type { ThemeFontId, ThemeMode, ThemeStyleId };
 export type VisibilityScope = 'private' | 'team' | 'public';
 
 export interface UserProfile {
@@ -17,8 +17,9 @@ export interface UserProfile {
   photoURL: string;
   accountType?: AccountType;
   themePreference?: ThemeMode;
-  themeColor?: ThemeColorId;
+  themeStyle?: ThemeStyleId;
   themeFont?: ThemeFontId;
+  activeThemeId?: string | null;
   whatsapp: string;
   telegram: string;
   contactVisibility: VisibilityScope;

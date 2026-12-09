@@ -730,7 +730,7 @@ export function AccountSecurityTab({
                       <span className="font-medium text-slate-800">
                         Database SQL
                       </span>
-                      <span className="font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold text-slate-900 tabular-nums">
+                      <span className="font-sans font-bold text-slate-900 tabular-nums">
                         {sqlPct}%
                       </span>
                     </div>
@@ -740,7 +740,7 @@ export function AccountSecurityTab({
                         style={{ width: `${Math.min(100, Math.max(2, sqlPct))}%` }}
                       />
                     </div>
-                    <p className="text-xs font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-500 tabular-nums">
+                    <p className="text-xs font-sans text-slate-500 tabular-nums">
                       {storageStatus.sql.error
                         ? storageStatus.sql.error
                         : `${formatSize(storageStatus.sql.usedBytes)} / ${formatSize(storageStatus.sql.limitBytes)}`}
@@ -755,7 +755,7 @@ export function AccountSecurityTab({
                           ? ` (${storageStatus.cloudinary.plan})`
                           : ''}
                       </span>
-                      <span className="font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold text-slate-900 tabular-nums">
+                      <span className="font-sans font-bold text-slate-900 tabular-nums">
                         {cldCredits?.usedPercent !== null &&
                         cldCredits?.usedPercent !== undefined
                           ? `${cldCredits.usedPercent}%`
@@ -783,7 +783,7 @@ export function AccountSecurityTab({
                         }}
                       />
                     </div>
-                    <p className="text-xs font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-500 tabular-nums">
+                    <p className="text-xs font-sans text-slate-500 tabular-nums">
                       {storageStatus.cloudinary.error
                         ? storageStatus.cloudinary.error
                         : !storageStatus.cloudinary.configured

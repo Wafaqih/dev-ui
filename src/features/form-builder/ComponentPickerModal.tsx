@@ -383,7 +383,7 @@ function CategoryOptionsMenu({
         role="menu"
         aria-label={`Pilihan komponen ${categoryConfig.label}`}
         onScroll={updateScrollEdges}
-        className={`pointer-events-auto max-h-[min(38vh,232px)] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain fb-no-scrollbar px-1.5 pt-1 pb-2.5 flex flex-col gap-2 ${alignStyles.stack} ${scrollMaskClass}`}
+        className={`fb-component-picker-menu bg-transparent border-0 shadow-none pointer-events-auto max-h-[min(38vh,232px)] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain fb-no-scrollbar px-1.5 pt-1 pb-2.5 flex flex-col gap-2 ${alignStyles.stack} ${scrollMaskClass}`}
       >
         {categoryConfig.items.map((item, index) => {
           const Icon = item.icon;

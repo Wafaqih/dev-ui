@@ -727,7 +727,7 @@ export function AccountPage() {
           aria-hidden="true"
           viewBox="0 0 1200 220"
           preserveAspectRatio="none"
-          className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+          className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
         >
           <path
             fill="currentColor"
@@ -1832,7 +1832,7 @@ export function AccountPage() {
         aria-hidden="true"
         viewBox="0 0 1200 220"
         preserveAspectRatio="none"
-        className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+        className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
       >
         <path
           fill="currentColor"

@@ -188,7 +188,7 @@ export function FinancePendapatanTab({
               </span>
             </div>
 
-            <p className="text-3xl sm:text-[42px] leading-tight font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold tabular-nums tracking-tight text-white">
+            <p className="text-3xl sm:text-[42px] leading-tight font-sans font-bold tabular-nums tracking-tight text-white">
               {formatRupiah(totalEarnings)}
             </p>
 

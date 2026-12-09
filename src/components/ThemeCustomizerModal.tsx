@@ -6,14 +6,13 @@ import {
   Palette,
   RotateCcw,
   Settings2,
+  Sparkles,
   Sun,
   Type,
   X,
 } from 'lucide-react';
-import {
-  THEME_COLOR_PRESETS,
-  THEME_FONT_PRESETS,
-} from '@/src/config/themes';
+import { TierThemePreviewGrid } from '@/src/components/TierThemePreviewGrid';
+import { THEME_FONT_PRESETS } from '@/src/config/themes';
 import { useTheme } from '@/src/contexts/ThemeContext';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { useModalFocusTrap } from '@/src/utils/useModalFocusTrap';
@@ -30,22 +29,27 @@ export function ThemeCustomizerModal({
   const { profile } = useAuth();
   const {
     theme,
-    colorTheme,
+    styleTheme,
     fontTheme,
+    activeTheme,
+    isPreviewMode,
     savingTheme,
     setTheme,
-    setColorTheme,
     setFontTheme,
     resetTheme,
   } = useTheme();
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const supportsLightMode = activeTheme.supportedModes.includes('light');
+  const supportsDarkMode = activeTheme.supportedModes.includes('dark');
 
   useModalFocusTrap(open, panelRef, onClose);
 
   if (!open) return null;
 
   const isDefault =
-    theme === 'light' && colorTheme === 'default' && fontTheme === 'default';
+    theme === 'light' &&
+    styleTheme === 'default' &&
+    fontTheme === 'default';
 
   return (
     <div
@@ -60,7 +64,7 @@ export function ThemeCustomizerModal({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="w-full sm:max-w-2xl max-h-[90vh] sm:max-h-[86vh] bg-white border border-slate-200 rounded-t-[24px] sm:rounded-[20px] shadow-2xl flex flex-col overflow-hidden fb-modal-panel focus:outline-none"
+        className="w-full sm:max-w-3xl max-h-[90vh] sm:max-h-[86vh] bg-white border border-slate-200 rounded-t-[24px] sm:rounded-[20px] shadow-2xl flex flex-col overflow-hidden fb-modal-panel focus:outline-none"
       >
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-4 shrink-0">
@@ -76,7 +80,7 @@ export function ThemeCustomizerModal({
                 Tampilan &amp; Tema
               </h2>
               <p className="mt-0.5 text-xs sm:text-sm text-slate-500">
-                Sesuaikan mode layar, palet warna, dan gaya huruf Forbuz Anda.
+                Coba tema paket, atur mode layar, dan pilih jenis huruf.
               </p>
             </div>
           </div>
@@ -92,6 +96,22 @@ export function ThemeCustomizerModal({
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6">
+          {/* Tampilan Paket (Pratinjau) */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-brand-600 shrink-0" />
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Tampilan Paket
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Pilih salah satu untuk mencoba pratinjau langsung di seluruh aplikasi.
+                </p>
+              </div>
+            </div>
+            <TierThemePreviewGrid compact />
+          </section>
+
           {/* Mode Layar */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -115,8 +135,9 @@ export function ThemeCustomizerModal({
                 type="button"
                 role="radio"
                 aria-checked={theme === 'light'}
+                disabled={!supportsLightMode}
                 onClick={() => void setTheme('light')}
-                className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${
                   theme === 'light'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -129,8 +150,9 @@ export function ThemeCustomizerModal({
                 type="button"
                 role="radio"
                 aria-checked={theme === 'dark'}
+                disabled={!supportsDarkMode}
                 onClick={() => void setTheme('dark')}
-                className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-11 px-3 py-2 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${
                   theme === 'dark'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -139,90 +161,6 @@ export function ThemeCustomizerModal({
                 <Moon className="w-4 h-4 text-brand-600 shrink-0" />
                 <span>Gelap</span>
               </button>
-            </div>
-          </section>
-
-          {/* Tema Warna */}
-          <section className="space-y-3">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">
-                Tema Warna
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Mengubah warna aksen tombol, sorotan aktif, dan nuansa latar halaman.
-              </p>
-            </div>
-
-            <div
-              role="radiogroup"
-              aria-label="Pilih tema warna"
-              className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
-            >
-              {THEME_COLOR_PRESETS.map((preset) => {
-                const isSelected = colorTheme === preset.id;
-                const canvasColor =
-                  theme === 'dark'
-                    ? preset.swatches.canvasDark
-                    : preset.swatches.canvasLight;
-
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    onClick={() => void setColorTheme(preset.id)}
-                    className={`group text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex items-start gap-3 ${
-                      isSelected
-                        ? 'border-brand-600 bg-brand-50/40 ring-2 ring-brand-500/20'
-                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
-                    }`}
-                  >
-                    {/* Visual Palette Preview */}
-                    <div
-                      aria-hidden="true"
-                      className="w-11 h-11 rounded-xl border border-black/10 overflow-hidden shrink-0 flex flex-col shadow-xs"
-                      style={{ backgroundColor: canvasColor }}
-                    >
-                      <div
-                        className="h-5 w-full"
-                        style={{ backgroundColor: preset.swatches.primary }}
-                      />
-                      <div className="flex-1 flex items-center gap-1 px-1.5">
-                        <span
-                          className="w-3.5 h-2 rounded-sm"
-                          style={{ backgroundColor: preset.swatches.accent }}
-                        />
-                        <span
-                          className="w-3.5 h-2 rounded-sm border border-black/10"
-                          style={{ backgroundColor: preset.swatches.soft }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-sm font-semibold text-slate-900 truncate">
-                            {preset.name}
-                          </span>
-                          <span className="text-[11px] text-slate-500 shrink-0">
-                            · {preset.tag}
-                          </span>
-                        </div>
-                        {isSelected && (
-                          <span className="w-5 h-5 rounded-full bg-brand-600 text-white inline-flex items-center justify-center shrink-0">
-                            <Check className="w-3 h-3" />
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 text-xs text-slate-500 leading-relaxed line-clamp-2">
-                        {preset.description}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
             </div>
           </section>
 
@@ -300,21 +238,29 @@ export function ThemeCustomizerModal({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={isDefault}
+              disabled={isDefault && !isPreviewMode}
               onClick={() => void resetTheme()}
               className="inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-9 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-white border border-transparent hover:border-slate-200 rounded-xl transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset Default</span>
             </button>
+            <Link
+              to="/themes"
+              onClick={onClose}
+              className="inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-9 text-xs font-semibold text-brand-700 hover:bg-brand-50 rounded-xl transition-colors whitespace-nowrap"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Katalog Tema</span>
+            </Link>
             {profile && (
               <Link
                 to="/account#tampilan"
                 onClick={onClose}
-                className="inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-9 text-xs font-semibold text-brand-700 hover:bg-brand-50 rounded-xl transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-3 min-h-10 sm:min-h-9 text-xs font-semibold text-slate-700 hover:bg-white border border-transparent hover:border-slate-200 rounded-xl transition-colors whitespace-nowrap"
               >
                 <Settings2 className="w-3.5 h-3.5" />
-                <span>Pengaturan Tampilan</span>
+                <span>Pengaturan Lanjut</span>
               </Link>
             )}
           </div>

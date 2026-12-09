@@ -268,12 +268,12 @@ export function AccountTeamTab({
                           : 'Undang Anggota Baru'}
                       </span>
                       {activeTab === 'member' && maxMembers !== null && (
-                        <span className="text-[11px] font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-500 tabular-nums">
+                        <span className="text-[11px] font-sans text-slate-500 tabular-nums">
                           · {memberOnlyConnections.length}/{maxMembers} kuota anggota
                         </span>
                       )}
                       {activeTab === 'partner' && maxPartners !== null && (
-                        <span className="text-[11px] font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-500 tabular-nums">
+                        <span className="text-[11px] font-sans text-slate-500 tabular-nums">
                           · {partnerConnections.length}/{maxPartners} kuota partner
                         </span>
                       )}
@@ -515,7 +515,7 @@ export function AccountTeamTab({
                       className="w-full px-4 py-3.5 min-h-12 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-xs font-['Inter',ui-sans-serif,system-ui,sans-serif] font-semibold text-slate-400 tabular-nums shrink-0 min-w-[1.5rem]">
+                        <span className="text-xs font-sans font-semibold text-slate-400 tabular-nums shrink-0 min-w-[1.5rem]">
                           {index + 1}.
                         </span>
                         <span className="text-sm font-medium text-slate-900 truncate">

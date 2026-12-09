@@ -3,9 +3,9 @@ import { hydrateTimestamps, type Unsubscribe } from '@/src/types/timestamp';
 import type {
   AccountType,
   PublicUserProfile,
-  ThemeColorId,
   ThemeFontId,
   ThemeMode,
+  ThemeStyleId,
   UserProfile,
   VisibilityScope,
 } from '@/src/types/user';
@@ -231,7 +231,7 @@ export async function updateUserAccountType(
 
 export interface UpdateThemePreferenceInput {
   themePreference?: ThemeMode;
-  themeColor?: ThemeColorId;
+  themeStyle?: ThemeStyleId;
   themeFont?: ThemeFontId;
 }
 

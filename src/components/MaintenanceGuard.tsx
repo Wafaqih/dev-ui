@@ -177,9 +177,9 @@ export function MaintenanceProvider({ children }: { children: ReactNode }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="maintenance-lock-title"
-          className="fixed inset-0 z-[100] bg-slate-50/95 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[100] bg-slate-50/95 backdrop-blur-sm flex items-center justify-center p-4 fb-modal-backdrop"
         >
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-lg p-6 sm:p-8 text-center space-y-5">
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-lg p-6 sm:p-8 text-center space-y-5 fb-modal-panel">
             <img
               src="/assets/logo/Forbuz-logo-new.png"
               alt="Forbuz"

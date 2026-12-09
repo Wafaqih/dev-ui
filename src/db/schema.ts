@@ -11,6 +11,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type { PdfWatermarkConfig } from '../config/plans.ts';
+import type { ThemeDefinition } from '../theme/types.ts';
 
 // ============================================================================
 // Billing & Subscriptions (Existing - Preserved Verbatim)
@@ -146,6 +147,7 @@ export const users = pgTable(
     photoUrl: text('photo_url').notNull().default(''),
     accountType: text('account_type').notNull().default('standard'),
     themePreference: text('theme_preference').notNull().default('light'),
+    activeThemeId: text('active_theme_id'),
     whatsapp: text('whatsapp').notNull().default(''),
     telegram: text('telegram').notNull().default(''),
     contactVisibility: text('contact_visibility').notNull().default('team'),
@@ -901,5 +903,117 @@ export const passwordResetOtps = pgTable(
     ),
   ],
 );
+
+// ============================================================================
+// Theme Catalog, Ownership & Audit Logs (Phase 3)
+// ============================================================================
+
+export const themes = pgTable(
+  'themes',
+  {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    headline: text('headline').notNull().default(''),
+    description: text('description').notNull().default(''),
+    category: text('category').notNull(),
+    accessType: text('access_type').notNull(),
+    requiredTier: text('required_tier'),
+    priceIdr: integer('price_idr'),
+    status: text('status').notNull().default('published'),
+    version: integer('version').notNull().default(1),
+    previewOrder: integer('preview_order').notNull().default(99),
+    isInteractiveReady: boolean('is_interactive_ready').notNull().default(false),
+    supportedModes: jsonb('supported_modes').$type<string[]>().notNull(),
+    compatibility: jsonb('compatibility').$type<string[]>().notNull(),
+    visualTier: text('visual_tier').notNull().default('starter'),
+    tokens: jsonb('tokens').$type<ThemeDefinition['tokens']>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('themes_status_order_idx').on(table.status, table.previewOrder)],
+);
+
+export const userOwnedThemes = pgTable(
+  'user_owned_themes',
+  {
+    id: text('id').primaryKey(),
+    uid: text('uid')
+      .notNull()
+      .references(() => users.uid, { onDelete: 'cascade' }),
+    themeId: text('theme_id')
+      .notNull()
+      .references(() => themes.id, { onDelete: 'cascade' }),
+    ownershipSource: text('ownership_source').notNull().default('purchase'),
+    transactionId: text('transaction_id'),
+    grantedByUid: text('granted_by_uid'),
+    acquiredAt: timestamp('acquired_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('user_owned_themes_uid_theme_unique').on(table.uid, table.themeId),
+    index('user_owned_themes_uid_idx').on(table.uid),
+  ],
+);
+
+export const themeAuditLogs = pgTable(
+  'theme_audit_logs',
+  {
+    id: text('id').primaryKey(),
+    uid: text('uid').notNull(),
+    action: text('action').notNull(),
+    themeId: text('theme_id'),
+    previousThemeId: text('previous_theme_id'),
+    actorUid: text('actor_uid').notNull(),
+    reason: text('reason').notNull().default(''),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('theme_audit_logs_uid_idx').on(table.uid, table.createdAt)],
+);
+
+// ============================================================================
+// Theme Purchase Transactions (Phase 4 — Isolated from Subscription Tiers)
+// ============================================================================
+
+export const themePurchaseTransactions = pgTable(
+  'theme_purchase_transactions',
+  {
+    id: text('id').primaryKey(),
+    referenceId: text('reference_id').notNull().unique(),
+    uid: text('uid')
+      .notNull()
+      .references(() => users.uid, { onDelete: 'cascade' }),
+    themeId: text('theme_id')
+      .notNull()
+      .references(() => themes.id, { onDelete: 'cascade' }),
+    themeName: text('theme_name').notNull(),
+    themeSlug: text('theme_slug').notNull(),
+    themeVersion: integer('theme_version').notNull().default(1),
+    baseAmount: integer('base_amount').notNull(),
+    amount: integer('amount').notNull(),
+    currency: text('currency').notNull().default('IDR'),
+    channelCode: text('channel_code').notNull().default('qris'),
+    trxId: text('trx_id'),
+    status: text('status').notNull().default('pending'),
+    qrString: text('qr_string'),
+    payUrl: text('pay_url'),
+    failureReason: text('failure_reason'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    entitlementGrantedAt: timestamp('entitlement_granted_at', { withTimezone: true }),
+    refundedAt: timestamp('refunded_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('theme_purchase_tx_uid_idx').on(table.uid, table.createdAt),
+    index('theme_purchase_tx_uid_theme_idx').on(table.uid, table.themeId),
+    index('theme_purchase_tx_trx_idx').on(table.trxId),
+  ],
+);
+
+
 
 

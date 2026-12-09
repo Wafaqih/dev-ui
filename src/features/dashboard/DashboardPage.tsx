@@ -220,7 +220,7 @@ function CircularProgressRing({
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
         <span
-          className={`font-['Inter',ui-sans-serif,system-ui,sans-serif] tabular-nums font-bold text-slate-900 leading-none ${
+          className={`font-sans tabular-nums font-bold text-slate-900 leading-none ${
             size >= 100 ? 'text-xl' : 'text-sm'
           }`}
         >
@@ -694,7 +694,7 @@ export function DashboardPage() {
           aria-hidden="true"
           viewBox="0 0 1200 220"
           preserveAspectRatio="none"
-          className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+          className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
         >
           <path
             fill="currentColor"
@@ -766,7 +766,7 @@ export function DashboardPage() {
         aria-hidden="true"
         viewBox="0 0 1200 220"
         preserveAspectRatio="none"
-        className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+        className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
       >
         <path
           fill="currentColor"
@@ -844,7 +844,7 @@ export function DashboardPage() {
                   <span aria-hidden="true" className="text-slate-300">
                     ·
                   </span>
-                  <span className="text-sm font-['Inter',ui-sans-serif,system-ui,sans-serif] tabular-nums font-bold text-emerald-700">
+                  <span className="text-sm font-sans tabular-nums font-bold text-emerald-700">
                     {completedStepsCount}/{totalStepsCount} ({accountCompletionPercent}%)
                   </span>
                 </div>
@@ -876,7 +876,7 @@ export function DashboardPage() {
                     <span aria-hidden="true" className="text-slate-300">
                       ·
                     </span>
-                    <span className="text-sm font-['Inter',ui-sans-serif,system-ui,sans-serif] tabular-nums font-bold text-brand-700">
+                    <span className="text-sm font-sans tabular-nums font-bold text-brand-700">
                       {completedStepsCount}/{totalStepsCount} ({accountCompletionPercent}%)
                     </span>
                   </div>
@@ -958,16 +958,16 @@ export function DashboardPage() {
           >
             {/* Notification Prompt */}
             {isNotifPromptNeeded && (
-              <div className="bg-blue-50 border border-blue-200 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="fb-starter-neutral-banner fb-plus-notif-banner bg-blue-50 border border-blue-200 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-2xl bg-white border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
+                  <div className="fb-starter-neutral-icon w-10 h-10 rounded-2xl bg-white border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
                     <Bell className="w-4.5 h-4.5" />
                   </div>
                   <div className="space-y-0.5 min-w-0">
-                    <p className="text-blue-900 font-semibold text-sm">
+                    <p className="fb-starter-neutral-title text-blue-900 font-semibold text-sm">
                       Aktifkan Notifikasi
                     </p>
-                    <p className="text-xs sm:text-sm text-blue-700 leading-relaxed">
+                    <p className="fb-starter-neutral-desc text-xs sm:text-sm text-blue-700 leading-relaxed">
                       Jangan lewatkan tugas atau pembaruan rekap penting dari tim.
                     </p>
                   </div>
@@ -975,7 +975,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => void handleRequestNotification()}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-10 px-4 py-2 text-xs font-semibold text-blue-900 bg-white hover:bg-slate-50 border border-blue-200 rounded-full shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+                  className="fb-starter-neutral-cta inline-flex items-center justify-center gap-1.5 min-h-10 px-4 py-2 text-xs font-semibold text-blue-900 bg-white hover:bg-slate-50 border border-blue-200 rounded-full shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
                 >
                   <span>Izinkan Notifikasi</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -985,16 +985,16 @@ export function DashboardPage() {
 
             {/* Upgrade Tier Prompt */}
             {isUpgradeNeeded && (
-              <div className="bg-purple-50 border border-purple-200 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="fb-starter-neutral-banner bg-purple-50 border border-purple-200 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-2xl bg-white border border-purple-200 text-purple-600 flex items-center justify-center shrink-0">
+                  <div className="fb-starter-neutral-icon w-10 h-10 rounded-2xl bg-white border border-purple-200 text-purple-600 flex items-center justify-center shrink-0">
                     <Sparkles className="w-4.5 h-4.5" />
                   </div>
                   <div className="space-y-0.5 min-w-0">
-                    <p className="text-purple-900 font-semibold text-sm">
+                    <p className="fb-starter-neutral-title text-purple-900 font-semibold text-sm">
                       Upgrade Tier Akun
                     </p>
-                    <p className="text-xs sm:text-sm text-purple-700 leading-relaxed">
+                    <p className="fb-starter-neutral-desc text-xs sm:text-sm text-purple-700 leading-relaxed">
                       Nikmati kuota tak terbatas dan fitur premium dengan Upgrade Paket.
                     </p>
                   </div>
@@ -1005,7 +1005,7 @@ export function DashboardPage() {
                     setUpgradeReason('Tingkatkan produktivitas dengan fitur premium lengkap.');
                     setUpgradeModalOpen(true);
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-10 px-4 py-2 text-xs font-semibold text-purple-900 bg-white hover:bg-slate-50 border border-purple-200 rounded-full shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+                  className="fb-starter-neutral-cta inline-flex items-center justify-center gap-1.5 min-h-10 px-4 py-2 text-xs font-semibold text-purple-900 bg-white hover:bg-slate-50 border border-purple-200 rounded-full shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
                 >
                   <span>Lihat Pilihan Paket</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1045,7 +1045,7 @@ export function DashboardPage() {
                 {!earningsLoaded ? (
                   <div className="h-10 w-44 bg-white/20 rounded-2xl animate-pulse" />
                 ) : (
-                  <p className="text-3xl sm:text-[38px] leading-tight font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold tabular-nums tracking-tight text-white truncate">
+                  <p className="text-3xl sm:text-[38px] leading-tight font-sans font-bold tabular-nums tracking-tight text-white truncate">
                     {formatRupiah(totalEarnings)}
                   </p>
                 )}
@@ -1257,7 +1257,7 @@ export function DashboardPage() {
                                   />
 
                                   <div className="flex-1 min-w-0">
-                                    <div className="text-sm font-bold text-slate-900 font-['Inter',ui-sans-serif,system-ui,sans-serif] tabular-nums">
+                                    <div className="text-sm font-bold text-slate-900 font-sans tabular-nums">
                                       {formProgress.responseLabel}
                                     </div>
 
@@ -1335,7 +1335,7 @@ export function DashboardPage() {
                                     strokeWidth={9}
                                     subtitle="Progres Keseluruhan"
                                   />
-                                  <span className="mt-2 text-xs font-semibold font-['Inter',ui-sans-serif,system-ui,sans-serif] tabular-nums text-slate-600">
+                                  <span className="mt-2 text-xs font-semibold font-sans tabular-nums text-slate-600">
                                     {groupProgress.responseLabel}
                                   </span>
                                 </div>
@@ -1378,7 +1378,7 @@ export function DashboardPage() {
                                             >
                                               {sheetName}
                                             </Link>
-                                            <div className="flex items-center gap-2 shrink-0 font-['Inter',ui-sans-serif,system-ui,sans-serif] tabular-nums">
+                                            <div className="flex items-center gap-2 shrink-0 font-sans tabular-nums">
                                               <span className="text-slate-500">
                                                 {sheetProgress.compactLabel}
                                               </span>
@@ -1518,7 +1518,7 @@ export function DashboardPage() {
                     </Link>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex flex-wrap items-center gap-2 font-['Inter',ui-sans-serif,system-ui,sans-serif] tabular-nums text-slate-600">
+                      <div className="flex flex-wrap items-center gap-2 font-sans tabular-nums text-slate-600">
                         <span className="font-bold text-slate-900">
                           {target.completedQuantity}/{target.targetQuantity}
                         </span>
@@ -1597,7 +1597,7 @@ export function DashboardPage() {
               {takeItemLists.slice(0, 3).map((list) => (
                 <div
                   key={list.id}
-                  className="border border-slate-200/80 rounded-2xl p-4 bg-slate-50/70 hover:border-brand-300 transition-colors flex flex-col justify-between"
+                  className="fb-plus-interactive-card border border-slate-200/80 rounded-2xl p-4 bg-slate-50/70 hover:border-brand-300 transition-colors flex flex-col justify-between"
                 >
                   <div>
                     <h3 className="font-semibold text-sm text-slate-900 truncate">

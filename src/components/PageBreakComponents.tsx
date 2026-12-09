@@ -734,7 +734,12 @@ export function PageBreakEditor({
             onClick={() => setActiveModal(null)}
             aria-hidden="true"
           />
-          <div className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pengaturan Take Item Halaman"
+            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
+          >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Take Item Halaman</h2>
               <button
@@ -809,7 +814,7 @@ export function PageBreakEditor({
               <button
                 type="button"
                 onClick={() => setActiveModal(null)}
-                className="min-h-10 px-5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-full hover:bg-slate-800 transition-colors cursor-pointer"
+                className="min-h-10 px-5 py-2 text-xs font-semibold bg-brand-600 text-white rounded-full hover:bg-brand-700 transition-colors cursor-pointer"
               >
                 Tutup
               </button>
@@ -827,6 +832,9 @@ export function PageBreakEditor({
             aria-hidden="true"
           />
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Jadwal Pengisian"
             onSubmit={handleSaveSchedule}
             className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
@@ -926,6 +934,9 @@ export function PageBreakEditor({
             aria-hidden="true"
           />
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Review & Approval"
             onSubmit={handleSaveApprovement}
             className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >

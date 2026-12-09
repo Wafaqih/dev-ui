@@ -29,13 +29,13 @@ import {
 import { resolveEffectiveTier, PLAN_DEFINITIONS, type PlanTier } from '../config/plans.ts';
 import {
   encodeThemePreference,
-  isValidThemeColorId,
   isValidThemeFontId,
   isValidThemeMode,
+  isValidThemeStyleId,
   parseThemePreference,
-  type ThemeColorId,
   type ThemeFontId,
   type ThemeMode,
+  type ThemeStyleId,
 } from '../config/themes.ts';
 import {
   maskAccountHolder,
@@ -195,6 +195,7 @@ export async function generateUniqueUsernameDb(displayName: string): Promise<str
 
 let bootBackfillDone = false;
 let otherInfoVisibilityColumnEnsured = false;
+let activeThemeIdColumnEnsured = false;
 
 export async function ensureOtherInfoVisibilityColumnDb(): Promise<void> {
   if (otherInfoVisibilityColumnEnsured) return;
@@ -210,10 +211,25 @@ export async function ensureOtherInfoVisibilityColumnDb(): Promise<void> {
   }
 }
 
+export async function ensureActiveThemeIdColumnDb(): Promise<void> {
+  if (activeThemeIdColumnEnsured) return;
+  try {
+    await db.execute(
+      sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS active_theme_id text`,
+    );
+    activeThemeIdColumnEnsured = true;
+  } catch (err) {
+    if (isTransientDbError(err)) return;
+    // Ignore permission errors if managed externally via migrations
+    activeThemeIdColumnEnsured = true;
+  }
+}
+
 export async function backfillLegacyUsersOnBootDb(): Promise<number> {
   if (bootBackfillDone) return 0;
 
   await ensureOtherInfoVisibilityColumnDb();
+  await ensureActiveThemeIdColumnDb();
 
   const candidates = await withDbRetry(() =>
     db
@@ -303,8 +319,9 @@ export function serializeUser(row: typeof users.$inferSelect) {
       ? row.accountType
       : 'standard') as AccountType,
     themePreference: parsedTheme.mode,
-    themeColor: parsedTheme.color,
+    themeStyle: parsedTheme.style,
     themeFont: parsedTheme.font,
+    activeThemeId: row.activeThemeId ?? null,
     whatsapp: row.whatsapp ?? '',
     telegram: row.telegram ?? '',
     contactVisibility: normalizeVisibilityScope(row.contactVisibility),
@@ -321,6 +338,7 @@ export function serializeUser(row: typeof users.$inferSelect) {
 
 export async function getUserAuthRecordByUid(uid: string) {
   try {
+    await ensureActiveThemeIdColumnDb();
     const rows = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
     return rows[0] ?? null;
   } catch (error) {
@@ -337,6 +355,7 @@ export async function getUserAuthRecordByUid(uid: string) {
         photoUrl: '',
         accountType: 'creator',
         themePreference: 'light',
+        activeThemeId: null,
         whatsapp: '',
         telegram: '',
         contactVisibility: 'team',
@@ -354,6 +373,7 @@ export async function getUserAuthRecordByUid(uid: string) {
 
 export async function getUserByUid(uid: string) {
   try {
+    await ensureActiveThemeIdColumnDb();
     const rows = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
     return rows[0] ? serializeUser(rows[0]) : null;
   } catch (error) {
@@ -367,8 +387,9 @@ export async function getUserByUid(uid: string) {
         hasGoogleLinked: true,
         accountType: 'creator' as const,
         themePreference: 'light' as const,
-        themeColor: 'default' as const,
+        themeStyle: 'default' as const,
         themeFont: 'default' as const,
+        activeThemeId: null,
         whatsapp: '',
         telegram: '',
         contactVisibility: 'team' as const,
@@ -929,6 +950,7 @@ export async function createUserProfileDb(input: {
   const isPermAgency = cleanEmail ? isPermanentAgencyEmail(cleanEmail) : false;
 
   try {
+    await ensureActiveThemeIdColumnDb();
     const existingRows = await db
       .select()
       .from(users)
@@ -1063,7 +1085,7 @@ export async function updateUserThemePreferenceDb(
   rawTheme: unknown,
 ) {
   let nextMode: ThemeMode | undefined;
-  let nextColor: ThemeColorId | undefined;
+  let nextStyle: ThemeStyleId | undefined;
   let nextFont: ThemeFontId | undefined;
 
   if (typeof rawTheme === 'string') {
@@ -1073,13 +1095,13 @@ export async function updateUserThemePreferenceDb(
       if (
         parts.length !== 3 ||
         !isValidThemeMode(parts[0]) ||
-        !isValidThemeColorId(parts[1]) ||
+        !isValidThemeStyleId(parts[1]) ||
         !isValidThemeFontId(parts[2])
       ) {
         throw new AppHttpError(400, 'Pilihan tema tampilan tidak valid.');
       }
       nextMode = parts[0];
-      nextColor = parts[1];
+      nextStyle = parts[1];
       nextFont = parts[2];
     } else {
       if (!isValidThemeMode(trimmed)) {
@@ -1095,11 +1117,11 @@ export async function updateUserThemePreferenceDb(
       }
       nextMode = record.themePreference;
     }
-    if (record.themeColor !== undefined) {
-      if (!isValidThemeColorId(record.themeColor)) {
-        throw new AppHttpError(400, 'Pilihan tema warna tidak valid.');
+    if (record.themeStyle !== undefined) {
+      if (!isValidThemeStyleId(record.themeStyle)) {
+        throw new AppHttpError(400, 'Pilihan gaya tema tidak valid.');
       }
-      nextColor = record.themeColor;
+      nextStyle = record.themeStyle;
     }
     if (record.themeFont !== undefined) {
       if (!isValidThemeFontId(record.themeFont)) {
@@ -1109,7 +1131,7 @@ export async function updateUserThemePreferenceDb(
     }
     if (
       nextMode === undefined &&
-      nextColor === undefined &&
+      nextStyle === undefined &&
       nextFont === undefined
     ) {
       throw new AppHttpError(400, 'Pilihan tema tampilan tidak valid.');
@@ -1132,7 +1154,7 @@ export async function updateUserThemePreferenceDb(
     const current = parseThemePreference(existingRows[0].themePreference);
     const encoded = encodeThemePreference({
       mode: nextMode ?? current.mode,
-      color: nextColor ?? current.color,
+      style: nextStyle ?? current.style,
       font: nextFont ?? current.font,
     });
 

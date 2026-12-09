@@ -59,6 +59,34 @@ import {
   backfillLegacyUsersOnBootDb,
 } from './src/db/usersAndTeams.ts';
 import {
+  applyPaidThemePurchaseIdempotentDb,
+  applyRefundedOrCancelledThemePurchaseDb,
+  createPendingThemePurchaseTxDb,
+  ensureThemeSchemaAndCatalogDb,
+  getThemePurchaseTxByRefOrTrxIdDb,
+  getUserThemeEntitlementsDb,
+  listUserThemePurchaseTransactionsDb,
+  prepareThemePurchaseCheckoutDb,
+  updateThemePurchaseGatewayDataDb,
+  updateThemePurchaseStatusDb,
+} from './src/db/themes.ts';
+import {
+  cleanPaymenkuEnv,
+  createPaymenkuQrisTransaction,
+  discoverPaymenkuQrisChannels,
+  extractPaymenkuCreateFields,
+  extractPaymenkuErrorMessage,
+  fetchPaymenkuTransactionStatus,
+  getPaymenkuApiKey,
+  getPaymenkuBaseUrl,
+  getPaymenkuQrisChannels,
+  parseOptionalDate,
+  readPaymenkuJson,
+  unwrapPaymenkuData,
+  verifyWebhookSecretIfConfigured,
+} from './src/lib/paymenku.ts';
+import { broadcastTopics } from './src/realtime/sseHub.ts';
+import {
   ensureFormQuotaColumnsDb,
   getUploadQuestionForFormUploadDb,
 } from './src/db/formsAndSubmissions.ts';
@@ -84,251 +112,26 @@ import {
   type SharePreviewType,
 } from './src/lib/ogMetadata.ts';
 
-function cleanEnv(value: string | undefined): string {
-  if (!value) return '';
-  return value.trim().replace(/^['"]|['"]$/g, '').trim();
+const cleanEnv = cleanPaymenkuEnv;
+
+const THEME_CHECKOUT_RATE_WINDOW_MS = 60_000;
+const THEME_CHECKOUT_RATE_MAX = 8;
+const themeCheckoutRateLog = new Map<string, number[]>();
+
+function checkThemeCheckoutRateLimit(uid: string): boolean {
+  const now = Date.now();
+  const prev = themeCheckoutRateLog.get(uid) ?? [];
+  const recent = prev.filter((ts) => now - ts < THEME_CHECKOUT_RATE_WINDOW_MS);
+  if (recent.length >= THEME_CHECKOUT_RATE_MAX) {
+    themeCheckoutRateLog.set(uid, recent);
+    return false;
+  }
+  recent.push(now);
+  themeCheckoutRateLog.set(uid, recent);
+  return true;
 }
 
-function getPaymenkuApiKey(): string {
-  return cleanEnv(process.env.PAYMENKU_API_KEY);
-}
 
-function getPaymenkuBaseUrl(): string {
-  return (cleanEnv(process.env.PAYMENKU_API_BASE) || 'https://paymenku.com/api/v1').replace(/\/+$/, '');
-}
-
-function getPaymenkuQrisChannels(): string[] {
-  const configured = cleanEnv(process.env.PAYMENKU_QRIS_CHANNEL);
-  if (configured) return [configured];
-  return ['qris3', 'qris'];
-}
-
-function unwrapPaymenkuData(payload: unknown): Record<string, unknown> {
-  if (!payload || typeof payload !== 'object') return {};
-  const record = payload as Record<string, unknown>;
-  if (record.data && typeof record.data === 'object' && !Array.isArray(record.data)) {
-    return record.data as Record<string, unknown>;
-  }
-  return record;
-}
-
-async function readPaymenkuJson(response: globalThis.Response): Promise<{
-  okJson: boolean;
-  data: Record<string, unknown>;
-  rawText: string;
-}> {
-  const rawText = await response.text().catch(() => '');
-  if (!rawText.trim()) {
-    return { okJson: false, data: {}, rawText: '' };
-  }
-  try {
-    const parsed = JSON.parse(rawText) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return { okJson: true, data: parsed as Record<string, unknown>, rawText };
-    }
-    return { okJson: true, data: { data: parsed }, rawText };
-  } catch {
-    return { okJson: false, data: {}, rawText };
-  }
-}
-
-function extractPaymenkuErrorMessage(
-  payload: Record<string, unknown>,
-  fallback: string,
-): string {
-  if (typeof payload.message === 'string' && payload.message.trim()) {
-    return payload.message.trim();
-  }
-  if (typeof payload.error === 'string' && payload.error.trim()) {
-    return payload.error.trim();
-  }
-  if (payload.errors && typeof payload.errors === 'object') {
-    const firstVal = Object.values(payload.errors as Record<string, unknown>)[0];
-    if (Array.isArray(firstVal) && typeof firstVal[0] === 'string' && firstVal[0].trim()) {
-      return firstVal[0].trim();
-    }
-    if (typeof firstVal === 'string' && firstVal.trim()) {
-      return firstVal.trim();
-    }
-  }
-  return fallback;
-}
-
-function normalizePaymenkuStatus(
-  rawStatus: unknown,
-): 'pending' | 'paid' | 'expired' | 'failed' {
-  const s = typeof rawStatus === 'string' ? rawStatus.trim().toLowerCase() : '';
-  if (s === 'paid' || s === 'success' || s === 'settled' || s === 'completed') {
-    return 'paid';
-  }
-  if (s === 'expired') {
-    return 'expired';
-  }
-  if (s === 'failed' || s === 'cancelled' || s === 'canceled') {
-    return 'failed';
-  }
-  return 'pending';
-}
-
-function parseOptionalDate(raw: unknown): Date | null {
-  if (typeof raw !== 'string' && typeof raw !== 'number') return null;
-  const parsed = new Date(raw);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-function sanitizeHttpUrl(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return parsed.toString();
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function extractPaymenkuCreateFields(candidate: Record<string, unknown>): {
-  trxId: string;
-  qrString: string | null;
-  payUrl: string | null;
-} {
-  const trxId = String(
-    candidate.trx_id ??
-      candidate.id ??
-      candidate.transaction_id ??
-      candidate.reference ??
-      '',
-  ).trim();
-
-  const qrStringCandidates = [
-    candidate.qr_string,
-    candidate.qr_code,
-    candidate.qr_content,
-    candidate.qris_string,
-    candidate.qr,
-  ];
-  let qrString: string | null = null;
-  for (const val of qrStringCandidates) {
-    if (typeof val === 'string' && val.trim()) {
-      qrString = val.trim();
-      break;
-    }
-  }
-  if (!qrString) {
-    qrString = sanitizeHttpUrl(
-      candidate.qr_url ?? candidate.qr_image ?? candidate.qris_url,
-    );
-  }
-
-  const payUrl = sanitizeHttpUrl(
-    candidate.pay_url ??
-      candidate.checkout_url ??
-      candidate.payment_url ??
-      candidate.redirect_url ??
-      candidate.url,
-  );
-
-  return { trxId, qrString, payUrl };
-}
-
-async function discoverPaymenkuQrisChannels(
-  baseUrl: string,
-  apiKey: string,
-): Promise<string[]> {
-  try {
-    const response = await fetch(`${baseUrl}/payment-channels`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        Accept: 'application/json',
-      },
-    });
-    if (!response.ok) return [];
-    const { okJson, data } = await readPaymenkuJson(response);
-    if (!okJson) return [];
-
-    const rawList = Array.isArray(data.data)
-      ? data.data
-      : Array.isArray(data.channels)
-        ? data.channels
-        : [];
-    const discovered: string[] = [];
-
-    for (const item of rawList) {
-      if (!item || typeof item !== 'object') continue;
-      const row = item as Record<string, unknown>;
-      const code = String(row.code ?? row.channel_code ?? '').trim();
-      const name = String(row.name ?? row.channel_name ?? '').toLowerCase();
-      const group = String(row.group ?? row.type ?? row.category ?? '').toLowerCase();
-      const active =
-        row.active === undefined && row.is_active === undefined && row.status === undefined
-          ? true
-          : row.active === true ||
-            row.is_active === true ||
-            String(row.status ?? '').toLowerCase() === 'active';
-
-      if (
-        code &&
-        active &&
-        (code.toLowerCase().includes('qris') ||
-          name.includes('qris') ||
-          group.includes('qris'))
-      ) {
-        discovered.push(code);
-      }
-    }
-
-    return discovered;
-  } catch {
-    return [];
-  }
-}
-
-async function fetchPaymenkuTransactionStatus(
-  trxId: string,
-  apiKey: string,
-): Promise<{
-  status: 'pending' | 'paid' | 'expired' | 'failed';
-  amount: number | null;
-  paidAt: Date | null;
-} | null> {
-  const baseUrl = getPaymenkuBaseUrl();
-  const statusUrls = [
-    `${baseUrl}/check-status/${encodeURIComponent(trxId)}`,
-    `${baseUrl}/transaction/${encodeURIComponent(trxId)}`,
-  ];
-
-  for (const url of statusUrls) {
-    try {
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          Accept: 'application/json',
-        },
-      });
-      if (!response.ok) continue;
-      const { okJson, data: raw } = await readPaymenkuJson(response);
-      if (!okJson || raw.success === false || raw.status === 'error') continue;
-      const data = unwrapPaymenkuData(raw);
-      const amountRaw = Number(data.amount ?? data.total_amount);
-      return {
-        status: normalizePaymenkuStatus(
-          data.status ?? data.transaction_status ?? data.trx_status ?? data.payment_status,
-        ),
-        amount: Number.isFinite(amountRaw) && amountRaw > 0 ? Math.round(amountRaw) : null,
-        paidAt: parseOptionalDate(data.paid_at ?? data.settled_at ?? data.updated_at),
-      };
-    } catch (error) {
-      console.error('Failed querying Paymenku transaction status:', error);
-    }
-  }
-  return null;
-}
 
 function serializeTransaction(tx: BillingTransactionRecord) {
   return {
@@ -412,66 +215,7 @@ function serializeEntitlement(
   };
 }
 
-function timingSafeHexEqual(receivedHex: string, expectedHex: string): boolean {
-  const a = Buffer.from(receivedHex.toLowerCase(), 'utf8');
-  const b = Buffer.from(expectedHex.toLowerCase(), 'utf8');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
 
-function verifyWebhookSecretIfConfigured(req: Request & { rawBody?: Buffer }): boolean {
-  const secret = cleanEnv(process.env.PAYMENKU_WEBHOOK_SECRET);
-  if (!secret) return true;
-
-  const tokenHeader =
-    req.header('x-callback-token') ||
-    req.header('x-webhook-secret') ||
-    req.header('x-paymenku-token') ||
-    '';
-
-  if (tokenHeader) {
-    const a = Buffer.from(tokenHeader.trim());
-    const b = Buffer.from(secret);
-    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
-      return true;
-    }
-  }
-
-  const sigHeader =
-    req.header('x-paymenku-signature') ||
-    req.header('x-webhook-signature') ||
-    req.header('x-signature') ||
-    '';
-  const timestampHeader =
-    req.header('x-paymenku-timestamp') ||
-    req.header('x-webhook-timestamp') ||
-    req.header('x-timestamp') ||
-    '';
-
-  if (sigHeader && req.rawBody) {
-    const cleanSig = sigHeader.replace(/^sha256=/i, '').trim().toLowerCase();
-    const rawText = req.rawBody.toString('utf8');
-
-    if (timestampHeader) {
-      const expectedWithTimestamp = crypto
-        .createHmac('sha256', secret)
-        .update(`${timestampHeader.trim()}.${rawText}`)
-        .digest('hex');
-      if (timingSafeHexEqual(cleanSig, expectedWithTimestamp)) {
-        return true;
-      }
-    }
-
-    const expectedRaw = crypto
-      .createHmac('sha256', secret)
-      .update(req.rawBody)
-      .digest('hex');
-    if (timingSafeHexEqual(cleanSig, expectedRaw)) {
-      return true;
-    }
-  }
-
-  return false;
-}
 
 function sanitizeFileSegment(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100) || 'file';
@@ -528,6 +272,12 @@ async function startServer(): Promise<void> {
     }
   } catch (error) {
     console.warn('Deferred legacy user backfill on startup:', error instanceof Error ? error.message : error);
+  }
+
+  try {
+    await ensureThemeSchemaAndCatalogDb();
+  } catch (error) {
+    console.warn('Deferred theme catalog initialization on startup:', error instanceof Error ? error.message : error);
   }
 
   const app = express();
@@ -1531,11 +1281,64 @@ async function startServer(): Promise<void> {
       }
 
       const tx =
-        (referenceId ? await getTransactionByReferenceId(referenceId) : null) ??
-        (trxId ? await getTransactionByTrxId(trxId) : null);
+        !referenceId.startsWith('FBZ-THM-')
+          ? (referenceId ? await getTransactionByReferenceId(referenceId) : null) ??
+            (trxId ? await getTransactionByTrxId(trxId) : null)
+          : null;
 
       if (!tx) {
-        res.status(200).json({ ok: true, ignored: true });
+        const themeTx =
+          (referenceId ? await getThemePurchaseTxByRefOrTrxIdDb(referenceId) : null) ??
+          (trxId ? await getThemePurchaseTxByRefOrTrxIdDb(trxId) : null);
+
+        if (!themeTx) {
+          res.status(200).json({ ok: true, ignored: true });
+          return;
+        }
+
+        const apiKey = getPaymenkuApiKey();
+        const verifyTrxId = themeTx.trxId || trxId;
+        if (!apiKey || !verifyTrxId) {
+          res.status(200).json({ ok: true, skipped: true });
+          return;
+        }
+
+        const remote = await fetchPaymenkuTransactionStatus(verifyTrxId, apiKey);
+        if (!remote) {
+          res.status(502).json({ error: 'Failed to verify with Paymenku' });
+          return;
+        }
+
+        if (
+          remote.detailedStatus === 'paid' &&
+          (remote.amount === null || remote.amount === themeTx.amount)
+        ) {
+          const applied = await applyPaidThemePurchaseIdempotentDb(
+            themeTx.referenceId,
+            remote.paidAt ?? new Date(),
+          );
+          if (applied && !applied.alreadyApplied) {
+            broadcastTopics(`user:${themeTx.uid}`);
+          }
+        } else if (
+          remote.detailedStatus === 'refunded' ||
+          remote.detailedStatus === 'cancelled'
+        ) {
+          const updated = await applyRefundedOrCancelledThemePurchaseDb(
+            themeTx.referenceId,
+            remote.detailedStatus,
+          );
+          if (updated?.changed) {
+            broadcastTopics(`user:${themeTx.uid}`);
+          }
+        } else if (
+          themeTx.status === 'pending' &&
+          (remote.status === 'expired' || remote.status === 'failed')
+        ) {
+          await updateThemePurchaseStatusDb(themeTx.referenceId, remote.status);
+        }
+
+        res.status(200).json({ ok: true });
         return;
       }
 
@@ -1576,6 +1379,295 @@ async function startServer(): Promise<void> {
 
   app.post('/api/billing/webhook', handlePaymenkuWebhook);
   app.post('/webhook/paymenku', handlePaymenkuWebhook);
+
+  // ==========================================================================
+  // One-Time Theme Purchase Checkout, Status Verification & History (Phase 4)
+  // ==========================================================================
+  app.post(
+    '/api/themes/purchase/checkout',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const uid = req.user!.uid;
+        const email = req.user!.email ?? `${uid}@forbuz.local`;
+
+        if (!checkThemeCheckoutRateLimit(uid)) {
+          res.status(429).json({
+            error:
+              'Terlalu banyak permintaan checkout tema. Tunggu sebentar sebelum mencoba lagi.',
+            code: 'RATE_LIMITED',
+          });
+          return;
+        }
+
+        await assertAccountSecuredDb(uid);
+
+        const prepared = await prepareThemePurchaseCheckoutDb(uid, req.body?.themeId);
+        const apiKey = getPaymenkuApiKey();
+        if (!apiKey) {
+          res.status(503).json({
+            error:
+              'Pembayaran QRIS Paymenku belum dikonfigurasi. Atur PAYMENKU_API_KEY pada Secrets environment.',
+          });
+          return;
+        }
+
+        if (prepared.reusableTx) {
+          const reusable = prepared.reusableTx;
+          if (reusable.trxId) {
+            const remote = await fetchPaymenkuTransactionStatus(reusable.trxId, apiKey);
+            if (
+              remote?.detailedStatus === 'paid' &&
+              (remote.amount === null || remote.amount === reusable.amount)
+            ) {
+              const applied = await applyPaidThemePurchaseIdempotentDb(
+                reusable.referenceId,
+                remote.paidAt ?? new Date(),
+              );
+              if (applied && !applied.alreadyApplied) {
+                broadcastTopics(`user:${uid}`);
+              }
+              res.json({
+                transaction: applied?.tx ?? reusable,
+                reusable: true,
+              });
+              return;
+            }
+            if (
+              remote?.detailedStatus === 'refunded' ||
+              remote?.detailedStatus === 'cancelled'
+            ) {
+              await applyRefundedOrCancelledThemePurchaseDb(
+                reusable.referenceId,
+                remote.detailedStatus,
+              );
+            } else if (remote?.status === 'expired' || remote?.status === 'failed') {
+              await updateThemePurchaseStatusDb(reusable.referenceId, remote.status);
+            } else {
+              res.json({
+                transaction: reusable,
+                reusable: true,
+              });
+              return;
+            }
+          } else {
+            res.json({
+              transaction: reusable,
+              reusable: true,
+            });
+            return;
+          }
+        }
+
+        const slugTag = prepared.theme.slug
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, '')
+          .slice(0, 12);
+        const referenceId = `FBZ-THM-${slugTag}-${Date.now()}-${crypto
+          .randomBytes(3)
+          .toString('hex')
+          .toUpperCase()}`;
+
+        const appUrl =
+          cleanEnv(process.env.APP_URL) ||
+          `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+        const cleanReturnUrl = `${appUrl.replace(/\/+$/, '')}/themes`;
+        const customerName =
+          (typeof req.body?.customerName === 'string' && req.body.customerName.trim()) ||
+          (typeof req.user?.name === 'string' && req.user.name.trim()) ||
+          email.split('@')[0] ||
+          'Pengguna Forbuz';
+
+        const created = await createPaymenkuQrisTransaction({
+          apiKey,
+          amount: prepared.amount,
+          referenceId,
+          customerName,
+          customerEmail: email,
+          returnUrl: cleanReturnUrl,
+        });
+
+        await createPendingThemePurchaseTxDb({
+          referenceId,
+          uid,
+          theme: prepared.theme,
+          baseAmount: prepared.baseAmount,
+          amount: prepared.amount,
+          channelCode: created.usedChannel,
+        });
+
+        if (!created.ok || !created.trxId) {
+          await updateThemePurchaseStatusDb(
+            referenceId,
+            'failed',
+            created.errorMessage || 'gateway_create_failed',
+          );
+          res.status(502).json({
+            error: created.errorMessage || 'Gagal membuat transaksi QRIS tema.',
+          });
+          return;
+        }
+
+        const updated = await updateThemePurchaseGatewayDataDb(referenceId, {
+          trxId: created.trxId,
+          qrString: created.qrString ?? null,
+          payUrl: created.payUrl ?? null,
+          expiresAt: created.expiresAt ?? new Date(Date.now() + 24 * 60 * 60 * 1000),
+        });
+
+        if (!updated) {
+          res.status(500).json({ error: 'Gagal menyimpan detail transaksi QRIS tema.' });
+          return;
+        }
+
+        res.json({
+          transaction: updated,
+          reusable: false,
+        });
+      } catch (error) {
+        if (isAppHttpError(error)) {
+          res.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        if (isTransientDbError(error)) {
+          res.status(503).json({
+            error: 'Koneksi database sedang disiapkan. Silakan coba sesaat lagi.',
+            code: 'DB_UNAVAILABLE',
+          });
+          return;
+        }
+        console.error('Error in POST /api/themes/purchase/checkout:', error);
+        res.status(500).json({
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Gagal memproses checkout pembelian tema.',
+        });
+      }
+    },
+  );
+
+  app.get(
+    '/api/themes/purchase/mine',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const transactions = await listUserThemePurchaseTransactionsDb(req.user!.uid, 20);
+        res.json({ transactions });
+      } catch (error) {
+        if (isAppHttpError(error)) {
+          res.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        if (isTransientDbError(error)) {
+          res.status(503).json({
+            error: 'Koneksi database sedang disiapkan. Silakan coba sesaat lagi.',
+            code: 'DB_UNAVAILABLE',
+          });
+          return;
+        }
+        console.error('Error in GET /api/themes/purchase/mine:', error);
+        res.status(500).json({ error: 'Gagal memuat riwayat pembelian tema.' });
+      }
+    },
+  );
+
+  app.get(
+    '/api/themes/purchase/:id/status',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const uid = req.user!.uid;
+        const email = req.user!.email ?? `${uid}@forbuz.local`;
+        const id = String(req.params.id || '').trim();
+        if (!id) {
+          res.status(400).json({ error: 'ID transaksi tidak valid.' });
+          return;
+        }
+
+        let tx = await getThemePurchaseTxByRefOrTrxIdDb(id);
+        if (!tx) {
+          res.status(404).json({ error: 'Transaksi pembelian tema tidak ditemukan.' });
+          return;
+        }
+        if (tx.uid !== uid) {
+          res.status(403).json({ error: 'Akses transaksi ditolak.' });
+          return;
+        }
+
+        const apiKey = getPaymenkuApiKey();
+        if (tx.status === 'pending' && tx.trxId && apiKey) {
+          const remote = await fetchPaymenkuTransactionStatus(tx.trxId, apiKey);
+          if (remote) {
+            if (
+              remote.detailedStatus === 'paid' &&
+              (remote.amount === null || remote.amount === tx.amount)
+            ) {
+              const applied = await applyPaidThemePurchaseIdempotentDb(
+                tx.referenceId,
+                remote.paidAt ?? new Date(),
+              );
+              if (applied && !applied.alreadyApplied) {
+                broadcastTopics(`user:${uid}`);
+              }
+            } else if (
+              remote.detailedStatus === 'refunded' ||
+              remote.detailedStatus === 'cancelled'
+            ) {
+              const updated = await applyRefundedOrCancelledThemePurchaseDb(
+                tx.referenceId,
+                remote.detailedStatus,
+              );
+              if (updated?.changed) {
+                broadcastTopics(`user:${uid}`);
+              }
+            } else if (remote.status === 'expired' || remote.status === 'failed') {
+              await updateThemePurchaseStatusDb(tx.referenceId, remote.status);
+            }
+            tx = (await getThemePurchaseTxByRefOrTrxIdDb(tx.referenceId)) ?? tx;
+          }
+        }
+
+        if (
+          tx.status === 'pending' &&
+          tx.expiresAtMs &&
+          tx.expiresAtMs <= Date.now()
+        ) {
+          tx =
+            (await updateThemePurchaseStatusDb(
+              tx.referenceId,
+              'expired',
+              'qris_expired',
+            )) ?? { ...tx, status: 'expired' };
+        }
+
+        const entitlements = await getUserThemeEntitlementsDb(uid, email);
+        res.json({
+          transaction: tx,
+          entitlements,
+        });
+      } catch (error) {
+        if (isAppHttpError(error)) {
+          res.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        if (isTransientDbError(error)) {
+          res.status(503).json({
+            error: 'Koneksi database sedang disiapkan. Silakan coba sesaat lagi.',
+            code: 'DB_UNAVAILABLE',
+          });
+          return;
+        }
+        console.error('Error in GET /api/themes/purchase/:id/status:', error);
+        res.status(500).json({
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Gagal memeriksa status pembayaran tema.',
+        });
+      }
+    },
+  );
 
 
   app.get('/api/cloudinary/status', async (_req: Request, res: Response) => {

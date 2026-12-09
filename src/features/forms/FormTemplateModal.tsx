@@ -95,7 +95,7 @@ export function FormTemplateModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[1px] fb-modal-backdrop"
       onClick={() => {
         if (!saving) onClose();
       }}
@@ -104,12 +104,12 @@ export function FormTemplateModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="form-template-modal-title"
-        className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
+        className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden fb-modal-panel"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-brand-600 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
               <LayoutTemplate className="w-4 h-4" />
             </div>
             <h2

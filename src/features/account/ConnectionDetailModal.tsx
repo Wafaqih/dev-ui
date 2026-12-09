@@ -257,7 +257,7 @@ export function ConnectionDetailModal({
                     <CreditCard className="w-4 h-4 text-brand-600 shrink-0" />
                     <span>{payment.providerName}</span>
                   </div>
-                  <p className="text-sm font-['Inter',ui-sans-serif,system-ui,sans-serif] font-semibold tabular-nums text-slate-800">
+                  <p className="text-sm font-sans font-semibold tabular-nums text-slate-800">
                     {payment.accountNumber}
                   </p>
                   <p className="text-xs text-slate-500 truncate">

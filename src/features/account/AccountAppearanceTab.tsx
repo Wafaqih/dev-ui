@@ -1,18 +1,21 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
+  ArrowRight,
   Check,
   CheckCircle2,
   Moon,
-  Palette,
   RotateCcw,
   Sparkles,
   Sun,
   Type,
 } from 'lucide-react';
+import { TierThemePreviewGrid } from '@/src/components/TierThemePreviewGrid';
 import {
-  getThemeColorPreset,
   getThemeFontPreset,
-  THEME_COLOR_PRESETS,
   THEME_FONT_PRESETS,
+  TIER_THEME_PREVIEWS,
 } from '@/src/config/themes';
 import { useTheme } from '@/src/contexts/ThemeContext';
 
@@ -25,19 +28,32 @@ export function AccountAppearanceTab({
 }: AccountAppearanceTabProps) {
   const {
     theme,
-    colorTheme,
+    styleTheme,
     fontTheme,
+    activeTheme,
+    previewTier,
+    isPreviewMode,
     savingTheme,
     setTheme,
-    setColorTheme,
     setFontTheme,
     resetTheme,
   } = useTheme();
+  const [themeError, setThemeError] = useState<string | null>(null);
 
-  const activeColor = getThemeColorPreset(colorTheme);
   const activeFont = getThemeFontPreset(fontTheme);
+  const supportsLightMode = activeTheme.supportedModes.includes('light');
+  const supportsDarkMode = activeTheme.supportedModes.includes('dark');
   const isDefault =
-    theme === 'light' && colorTheme === 'default' && fontTheme === 'default';
+    theme === 'light' &&
+    styleTheme === 'default' &&
+    fontTheme === 'default';
+
+  const previewPresetName = previewTier
+    ? TIER_THEME_PREVIEWS.find((item) => item.planTier === previewTier)?.name
+    : null;
+  const themeLabelPrefix = `${
+    isPreviewMode && previewPresetName ? `Pratinjau ${previewPresetName}` : activeTheme.name
+  } · `;
 
   const handleReset = async () => {
     await resetTheme();
@@ -59,14 +75,14 @@ export function AccountAppearanceTab({
               Pratinjau Tema Aktif
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              {activeColor.name} · {activeFont.name} · Mode{' '}
-              {theme === 'dark' ? 'Gelap' : 'Terang'}
+              {themeLabelPrefix}
+              {activeFont.name} · Mode {theme === 'dark' ? 'Gelap' : 'Terang'}
               {savingTheme ? ' · Menyimpan...' : ''}
             </p>
           </div>
           <button
             type="button"
-            disabled={isDefault || savingTheme}
+            disabled={(isDefault && !isPreviewMode) || savingTheme}
             onClick={() => void handleReset()}
             className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-9 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-full transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto disabled:opacity-45 disabled:cursor-not-allowed"
           >
@@ -91,17 +107,13 @@ export function AccountAppearanceTab({
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-200 rounded-xl">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Aktif
-                </span>
-                <span className="inline-flex items-center px-3.5 py-2 text-xs font-semibold text-white bg-brand-600 rounded-xl shadow-xs">
+                <span className="inline-flex items-center px-3.5 py-2 text-xs font-semibold text-white bg-brand-600 rounded-xl shadow-xs whitespace-nowrap">
                   Simpan Perubahan
                 </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200/70">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-200/70">
               <div className="p-3.5 bg-white border border-slate-200 rounded-xl">
                 <p className="text-xs text-slate-500">Respons Masuk</p>
                 <p className="mt-1 text-lg font-bold text-slate-900 font-mono tabular-nums">
@@ -126,6 +138,65 @@ export function AccountAppearanceTab({
         </div>
       </section>
 
+      {/* Tampilan Paket (Pratinjau) */}
+      <section className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-200 text-brand-600 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Tampilan Paket
+              </h2>
+              <p className="mt-0.5 text-xs sm:text-sm text-slate-500">
+                Coba langsung nuansa Starter, Plus, Pro, dan Business di seluruh workspace. Setiap tier memiliki pengalaman visual khas yang aktif otomatis sesuai paket Anda.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            to="/themes"
+            className="inline-flex items-center justify-center gap-1.5 px-4 min-h-10 sm:min-h-9 text-xs font-semibold text-brand-700 bg-brand-50/70 hover:bg-brand-100/70 border border-brand-200 rounded-full transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+          >
+            <span>Katalog Tema</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        {themeError && (
+          <div
+            role="alert"
+            className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs flex items-center gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{themeError}</span>
+          </div>
+        )}
+
+        <TierThemePreviewGrid
+          onError={(message) => setThemeError(message)}
+          onSelectTier={(selectedTier, isReturning, isDirectActivation) => {
+            setThemeError(null);
+            const preset = TIER_THEME_PREVIEWS.find(
+              (item) => item.planTier === selectedTier,
+            );
+            if (!preset) return;
+            if (isDirectActivation) {
+              onThemeSaved?.(`Tema ${preset.name} diaktifkan.`);
+            } else if (isReturning) {
+              onThemeSaved?.(`Kembali ke tampilan ${preset.name}.`);
+            } else if (!preset.themeAvailable) {
+              onThemeSaved?.(
+                `Pratinjau ${preset.name} aktif (tema penuh segera hadir).`,
+              );
+            } else {
+              onThemeSaved?.(`Pratinjau ${preset.name} aktif.`);
+            }
+          }}
+        />
+      </section>
+
       {/* Mode Layar */}
       <section className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4">
         <div>
@@ -144,8 +215,9 @@ export function AccountAppearanceTab({
             type="button"
             role="radio"
             aria-checked={theme === 'light'}
+            disabled={!supportsLightMode}
             onClick={() => void setTheme('light')}
-            className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+            className={`p-4 rounded-2xl border text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-between gap-3 ${
               theme === 'light'
                 ? 'border-brand-600 bg-brand-50/40 ring-2 ring-brand-500/20'
                 : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
@@ -173,8 +245,9 @@ export function AccountAppearanceTab({
             type="button"
             role="radio"
             aria-checked={theme === 'dark'}
+            disabled={!supportsDarkMode}
             onClick={() => void setTheme('dark')}
-            className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+            className={`p-4 rounded-2xl border text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-between gap-3 ${
               theme === 'dark'
                 ? 'border-brand-600 bg-brand-50/40 ring-2 ring-brand-500/20'
                 : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
@@ -197,92 +270,6 @@ export function AccountAppearanceTab({
               </span>
             )}
           </button>
-        </div>
-      </section>
-
-      {/* Tema Warna */}
-      <section className="fb-finance-surface border border-slate-200/80 rounded-3xl p-5 sm:p-6 space-y-4">
-        <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-brand-50 border border-brand-200 text-brand-600 flex items-center justify-center shrink-0">
-            <Palette className="w-4 h-4" />
-          </div>
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Tema Warna
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Pilih palet warna yang paling sesuai dengan karakter kerja atau suasana tim Anda.
-            </p>
-          </div>
-        </div>
-
-        <div
-          role="radiogroup"
-          aria-label="Pilih tema warna"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
-        >
-          {THEME_COLOR_PRESETS.map((preset) => {
-            const isSelected = colorTheme === preset.id;
-            const canvasColor =
-              theme === 'dark'
-                ? preset.swatches.canvasDark
-                : preset.swatches.canvasLight;
-
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                onClick={() => void setColorTheme(preset.id)}
-                className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
-                  isSelected
-                    ? 'border-brand-600 bg-brand-50/40 ring-2 ring-brand-500/20'
-                    : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div
-                    aria-hidden="true"
-                    className="w-12 h-12 rounded-xl border border-black/10 overflow-hidden shrink-0 flex flex-col shadow-xs"
-                    style={{ backgroundColor: canvasColor }}
-                  >
-                    <div
-                      className="h-5 w-full"
-                      style={{ backgroundColor: preset.swatches.primary }}
-                    />
-                    <div className="flex-1 flex items-center gap-1 px-1.5">
-                      <span
-                        className="w-4 h-2.5 rounded-sm"
-                        style={{ backgroundColor: preset.swatches.accent }}
-                      />
-                      <span
-                        className="w-4 h-2.5 rounded-sm border border-black/10"
-                        style={{ backgroundColor: preset.swatches.soft }}
-                      />
-                    </div>
-                  </div>
-                  {isSelected && (
-                    <span className="w-5 h-5 rounded-full bg-brand-600 text-white inline-flex items-center justify-center shrink-0">
-                      <Check className="w-3 h-3" />
-                    </span>
-                  )}
-                </div>
-
-                <div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-sm font-semibold text-slate-900">
-                      {preset.name}
-                    </span>
-                    <span className="text-xs text-slate-500">· {preset.tag}</span>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                    {preset.description}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
         </div>
       </section>
 

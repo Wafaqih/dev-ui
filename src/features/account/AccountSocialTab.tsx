@@ -164,7 +164,7 @@ export function AccountSocialTab({
                         {platform}
                       </h3>
                       {platformAccounts.length > 0 && (
-                        <span className="text-xs font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-500 tabular-nums">
+                        <span className="text-xs font-sans text-slate-500 tabular-nums">
                           ({platformAccounts.length})
                         </span>
                       )}
@@ -196,7 +196,7 @@ export function AccountSocialTab({
                               </span>
                               {acc.followersCount !== null &&
                                 acc.followersCount !== undefined && (
-                                  <span className="text-xs font-['Inter',ui-sans-serif,system-ui,sans-serif] text-slate-500 tabular-nums">
+                                  <span className="text-xs font-sans text-slate-500 tabular-nums">
                                     · {formatFollowersCount(acc.followersCount)}{' '}
                                     followers
                                   </span>

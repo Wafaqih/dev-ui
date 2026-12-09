@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ClipboardCheck,
   ClipboardList,
+  Eye,
   FileText,
   Info,
   Layers,
@@ -24,7 +25,10 @@ import { ThemeCustomizerModal } from '@/src/components/ThemeCustomizerModal';
 import { TierBadgeIcon } from '@/src/components/TierBadgeIcon';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import { APP_VERSION } from '@/src/config/appInfo';
-import { getThemeColorPreset } from '@/src/config/themes';
+import {
+  getThemeFontPreset,
+  TIER_THEME_PREVIEWS,
+} from '@/src/config/themes';
 import {
   formatIdrCurrency,
   getNextUpgradeTier,
@@ -66,8 +70,23 @@ const NAV_ITEMS = [
 
 export function AppLayout({ children }: AppLayoutProps) {
   const { profile, entitlement } = useAuth();
-  const { theme, colorTheme, setTheme, savingTheme } = useTheme();
-  const activeColorPreset = getThemeColorPreset(colorTheme);
+  const {
+    theme,
+    fontTheme,
+    activeTheme,
+    previewTier,
+    isPreviewMode,
+    clearPreviewTier,
+    setTheme,
+    savingTheme,
+  } = useTheme();
+  const activeFontPreset = getThemeFontPreset(fontTheme);
+  const previewPreset = previewTier
+    ? TIER_THEME_PREVIEWS.find((item) => item.planTier === previewTier) ?? null
+    : null;
+  const activeThemeLabel = isPreviewMode && previewPreset
+    ? `Pratinjau ${previewPreset.name} · ${activeFontPreset.name}`
+    : `${activeTheme.name} · ${activeFontPreset.name}`;
   const location = useLocation();
   const remainingPassDays =
     entitlement.isActivePass &&
@@ -105,6 +124,8 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [upgradeModalInitialTier, setUpgradeModalInitialTier] =
+    useState<PaidPlanTier | null>(null);
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     isNotificationSoundEnabled(),
@@ -352,7 +373,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                   onClick={() => setUpgradeModalOpen(true)}
                   title={isExpiringSoon ? 'Perpanjang Paket' : `Aktifkan ${recommendedPlan.name}`}
                   aria-label={isExpiringSoon ? 'Perpanjang Paket' : `Aktifkan ${recommendedPlan.name}`}
-                  className="min-w-10 min-h-10 inline-flex items-center justify-center rounded-xl bg-blue-50/80 border border-blue-100 hover:bg-blue-100/70 transition-colors cursor-pointer"
+                  className="min-w-10 min-h-10 inline-flex items-center justify-center rounded-xl bg-brand-50 border border-brand-200 hover:bg-brand-100 transition-colors cursor-pointer"
                 >
                   <TierBadgeIcon tier={recommendedTier} className="w-5 h-5" />
                 </button>
@@ -374,8 +395,8 @@ export function AppLayout({ children }: AppLayoutProps) {
               <button
                 type="button"
                 onClick={() => setThemeModalOpen(true)}
-                title={`Atur tema & font (${activeColorPreset.name})`}
-                aria-label="Atur tema warna dan font"
+                title={`Atur tema & font (${activeThemeLabel})`}
+                aria-label="Atur tema dan font"
                 className="min-w-10 min-h-10 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               >
                 <Palette className="w-4 h-4 text-brand-600" />
@@ -401,7 +422,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           ) : (
             <>
               {showSidebarUpgradeCard && (
-                <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-100 flex flex-col gap-2.5">
+                <div className="fb-sidebar-upgrade-card p-4 rounded-2xl bg-brand-50/70 border border-brand-200/70 flex flex-col gap-2.5">
                 <div className="flex items-center gap-2">
                   <TierBadgeIcon tier={recommendedTier} className="w-5 h-5 shrink-0" />
                   <span className="text-xs font-bold text-slate-900">
@@ -424,7 +445,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                       : `Mulai ${formatIdrCurrency(getPlanDurationPrice(recommendedTier, 30, Boolean(entitlement.isFirstTimeBuyer)))} untuk 30 hari.`}
                 </p>
                 {!entitlement.isPermanent && (
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-blue-200/70 text-xs">
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-brand-200/70 text-xs">
                     <span className="text-slate-600">Kredit Saldo</span>
                     <span className="text-right font-mono tabular-nums">
                       <span
@@ -457,15 +478,8 @@ export function AppLayout({ children }: AppLayoutProps) {
                 onClick={() => setThemeModalOpen(true)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-100/80 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
               >
-                <span className="flex items-center gap-2 min-w-0">
-                  <span
-                    aria-hidden="true"
-                    className="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0"
-                    style={{ backgroundColor: activeColorPreset.swatches.primary }}
-                  />
-                  <span className="text-xs font-medium text-slate-700 truncate">
-                    Tema · {activeColorPreset.name}
-                  </span>
+                <span className="text-xs font-medium text-slate-700 truncate">
+                  Tampilan · {activeThemeLabel}
                 </span>
                 <Palette className="w-3.5 h-3.5 text-brand-600 shrink-0" />
               </button>
@@ -490,8 +504,8 @@ export function AppLayout({ children }: AppLayoutProps) {
           <button
             type="button"
             onClick={() => setThemeModalOpen(true)}
-            title={`Atur tema & font (${activeColorPreset.name})`}
-            aria-label="Atur tema warna dan font"
+            title={`Atur tema & font (${activeThemeLabel})`}
+            aria-label="Atur tema dan font"
             className="min-w-11 min-h-11 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
           >
             <Palette className="w-4 h-4 text-brand-600" />
@@ -590,14 +604,67 @@ export function AppLayout({ children }: AppLayoutProps) {
               : 'px-4 sm:px-8'
           }`}
         >
+          {isPreviewMode && previewPreset && (
+            <div
+              role="region"
+              aria-label="Bar mode pratinjau tampilan"
+              className="mb-5 fb-finance-surface border border-slate-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Eye className="w-4 h-4 text-brand-600 shrink-0" />
+                <p className="text-xs sm:text-sm text-slate-700 leading-snug">
+                  <strong className="font-semibold text-slate-900">
+                    Pratinjau {previewPreset.name}
+                  </strong>{' '}
+                  <span className="text-slate-500">
+                    ·{' '}
+                    {previewPreset.themeAvailable
+                      ? `Aktif otomatis saat upgrade ke ${previewPreset.name}`
+                      : 'Tema penuh segera hadir'}
+                  </span>
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                {profile && previewPreset.planTier !== 'starter' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUpgradeModalInitialTier(
+                        previewPreset.planTier as PaidPlanTier,
+                      );
+                      setUpgradeModalOpen(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-9 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>
+                      {previewPreset.themeAvailable
+                        ? `Upgrade ke ${previewPreset.name}`
+                        : `Lihat Paket ${previewPreset.name}`}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={clearPreviewTier}
+                  className="inline-flex items-center justify-center px-3.5 min-h-9 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Kembali ke {PLAN_DEFINITIONS[entitlement.effectiveTier].name}
+                </button>
+              </div>
+            </div>
+          )}
           {children}
         </div>
       </main>
 
       <UpgradePassModal
         open={upgradeModalOpen}
-        initialTier={recommendedTier}
-        onClose={() => setUpgradeModalOpen(false)}
+        initialTier={upgradeModalInitialTier ?? recommendedTier}
+        onClose={() => {
+          setUpgradeModalOpen(false);
+          setUpgradeModalInitialTier(null);
+        }}
       />
 
       <ThemeCustomizerModal

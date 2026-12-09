@@ -836,7 +836,7 @@ export function MyFormsPage() {
       form.status === 'Published'
         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
         : form.status === 'Draft'
-          ? 'bg-blue-50 text-brand-700 border border-blue-200/60'
+          ? 'bg-brand-50 text-brand-700 border border-brand-200/60'
           : 'bg-amber-50 text-amber-700 border border-amber-200/60';
 
     return (
@@ -958,7 +958,7 @@ export function MyFormsPage() {
                 to={`/forms/${form.id}/sheet`}
                 title="Live Sheet"
                 aria-label={`Live Sheet ${form.title}`}
-                className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-blue-50/60 rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-brand-50/60 rounded-lg transition-colors cursor-pointer"
               >
                 <Table2 className="w-4 h-4" />
               </Link>
@@ -971,7 +971,7 @@ export function MyFormsPage() {
                   onClick={() => void handleCreateBatch(form)}
                   title="Duplikat"
                   aria-label={`Duplikat ${form.title}`}
-                  className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-blue-50/60 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                  className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-brand-50/60 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                 >
                   {busyFormId === form.id ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -987,7 +987,7 @@ export function MyFormsPage() {
                 onClick={() => void handleCopyLink(form.id)}
                 title={copiedId === form.id ? 'Tautan tersalin!' : 'Salin Link'}
                 aria-label={`Salin tautan ${form.title}`}
-                className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-blue-50/60 rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-brand-50/60 rounded-lg transition-colors cursor-pointer"
               >
                 {copiedId === form.id ? (
                   <Check className="w-4 h-4 text-emerald-600" />
@@ -1004,7 +1004,7 @@ export function MyFormsPage() {
                   onClick={() => void handleToggleArchiveForm(form.id, false)}
                   title="Pulihkan dari arsip"
                   aria-label={`Pulihkan ${form.title}`}
-                  className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-blue-50/60 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                  className="p-1.5 text-slate-400 hover:text-brand-600 hover:bg-brand-50/60 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                 >
                   <ArchiveRestore className="w-4 h-4" />
                 </button>
@@ -1234,7 +1234,7 @@ export function MyFormsPage() {
         aria-hidden="true"
         viewBox="0 0 1200 220"
         preserveAspectRatio="none"
-        className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+        className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
       >
         <path
           fill="currentColor"
@@ -1288,7 +1288,7 @@ export function MyFormsPage() {
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         {/* Total Formulir */}
         <div className="bg-white border border-slate-200/80 rounded-xl md:rounded-2xl px-3 py-2.5 md:p-5 shadow-xs flex items-center gap-4 min-w-0">
-          <div className="hidden md:flex w-12 h-12 rounded-2xl bg-blue-50 text-brand-600 items-center justify-center shrink-0">
+          <div className="hidden md:flex w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 items-center justify-center shrink-0">
             <FileText className="w-6 h-6" />
           </div>
           <div className="min-w-0">
@@ -1558,10 +1558,10 @@ export function MyFormsPage() {
                   className="bg-white border border-slate-200 rounded-2xl shadow-xs"
                 >
                   {/* Groupsheet Header Bar */}
-                  <div className="bg-blue-50/40 px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                  <div className="bg-brand-50/40 px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
                     {/* Left: Icon, Title, Pill Badge, Inline Edit */}
                     <div className="flex items-center gap-2.5 min-w-[200px] flex-1">
-                      <div className="w-8 h-8 rounded-lg bg-blue-100/70 text-brand-600 flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded-lg bg-brand-100/70 text-brand-600 flex items-center justify-center shrink-0">
                         <Layers className="w-4 h-4" />
                       </div>
 
@@ -1601,7 +1601,7 @@ export function MyFormsPage() {
                           >
                             {groupTitle}
                           </span>
-                          <span className="text-xs font-medium text-brand-700 bg-blue-100/70 px-2.5 py-0.5 rounded-full shrink-0">
+                          <span className="text-xs font-medium text-brand-700 bg-brand-100/70 px-2.5 py-0.5 rounded-full shrink-0">
                             {segment.forms.length} Formulir
                           </span>
                         </div>

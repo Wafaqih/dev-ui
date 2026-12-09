@@ -52,7 +52,7 @@ export function PresetPreviewModal({
     : '';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 fb-modal-backdrop">
       <div
         className="fixed inset-0"
         onClick={busy ? undefined : onClose}
@@ -62,7 +62,7 @@ export function PresetPreviewModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="preset-preview-title"
-        className="relative z-10 bg-white rounded-2xl shadow-xl max-w-lg w-full border border-slate-200 flex flex-col max-h-[85vh]"
+        className="relative z-10 bg-white rounded-2xl shadow-xl max-w-lg w-full border border-slate-200 flex flex-col max-h-[85vh] fb-modal-panel"
       >
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3">

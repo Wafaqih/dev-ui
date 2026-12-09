@@ -18,9 +18,9 @@ export function SocialAccountConfirmModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="social-confirm-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 fb-modal-backdrop"
     >
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 shadow-xl space-y-4">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 shadow-xl space-y-4 fb-modal-panel">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h3

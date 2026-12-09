@@ -97,7 +97,7 @@ export function SubmittedFormsPage() {
         aria-hidden="true"
         viewBox="0 0 1200 220"
         preserveAspectRatio="none"
-        className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+        className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
       >
         <path
           fill="currentColor"
@@ -125,10 +125,10 @@ export function SubmittedFormsPage() {
           {/* Subtle geometric accent matching Finance hero proportion on wider screens */}
           <div
             aria-hidden="true"
-            className="hidden sm:flex items-center justify-center relative w-28 h-24 shrink-0 pointer-events-none select-none"
+            className="fb-hero-orb-accent hidden sm:flex items-center justify-center relative w-28 h-24 shrink-0 pointer-events-none select-none"
           >
             <div className="absolute inset-0 rounded-full bg-brand-200/40 dark:bg-brand-500/15 blur-xl" />
-            <div className="relative w-20 h-16 rounded-2xl bg-gradient-to-br from-brand-500 to-indigo-600 shadow-lg shadow-brand-600/25 -rotate-6 flex items-center justify-center border border-white/30">
+            <div className="fb-empty-hero-badge relative w-20 h-16 rounded-2xl shadow-lg -rotate-6 flex items-center justify-center border border-white/30">
               <div className="w-10 h-10 rounded-xl bg-white/18 border border-white/25 flex items-center justify-center text-white">
                 <ClipboardCheck className="w-5 h-5" />
               </div>

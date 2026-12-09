@@ -206,6 +206,12 @@ import {
   updateSubmissionTargetDb,
 } from '../db/submissionTargets.ts';
 import {
+  activateUserThemeDb,
+  getPublishedThemeBySlugDb,
+  getUserThemeEntitlementsDb,
+  listPublishedThemesCatalogDb,
+} from '../db/themes.ts';
+import {
   checkStorageAndNotifyIfNeeded,
   collectStorageStatusSnapshot,
   deleteCloudinaryAssetsForForm,
@@ -541,11 +547,12 @@ export function createAppRoutes(): Router {
     async (req: AuthRequest, res: Response) => {
       try {
         const hasExtendedFields =
-          req.body?.themeColor !== undefined || req.body?.themeFont !== undefined;
+          req.body?.themeStyle !== undefined ||
+          req.body?.themeFont !== undefined;
         const payload = hasExtendedFields
           ? {
               themePreference: req.body?.themePreference,
-              themeColor: req.body?.themeColor,
+              themeStyle: req.body?.themeStyle,
               themeFont: req.body?.themeFont,
             }
           : req.body?.themePreference;
@@ -556,6 +563,95 @@ export function createAppRoutes(): Router {
       }
     },
   );
+
+  // ==========================================================================
+  // Theme Catalog, Entitlements & Active Theme Preference (Phase 3)
+  // ==========================================================================
+  router.get('/themes', async (_req: AuthRequest, res: Response) => {
+    try {
+      const themes = await listPublishedThemesCatalogDb();
+      res.json({ themes });
+    } catch (error) {
+      handleRouteError(res, error, 'Gagal memuat katalog tema.');
+    }
+  });
+
+  router.get(
+    '/themes/me/entitlements',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const entitlements = await getUserThemeEntitlementsDb(
+          req.user!.uid,
+          req.user!.email ?? '',
+        );
+        res.json({ entitlements });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memuat hak akses tema.');
+      }
+    },
+  );
+
+  router.get(
+    '/themes/me/preference',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const entitlements = await getUserThemeEntitlementsDb(
+          req.user!.uid,
+          req.user!.email ?? '',
+        );
+        res.json({
+          requestedThemeId: entitlements.requestedThemeId,
+          activeThemeId: entitlements.activeThemeId,
+          resolvedMode: entitlements.resolvedMode,
+          usedFallback: entitlements.usedFallback,
+          resolutionReason: entitlements.resolutionReason,
+          effectiveTier: entitlements.effectiveTier,
+        });
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal memuat preferensi tema aktif.');
+      }
+    },
+  );
+
+  router.patch(
+    '/themes/me/preference',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        if (
+          !req.body ||
+          !Object.prototype.hasOwnProperty.call(req.body, 'themeId')
+        ) {
+          res.status(400).json({ error: 'Parameter themeId wajib disertakan.' });
+          return;
+        }
+        const result = await activateUserThemeDb(
+          req.user!.uid,
+          req.user!.email ?? '',
+          req.body.themeId,
+        );
+        broadcastTopics(`user:${req.user!.uid}`);
+        res.json(result);
+      } catch (error) {
+        handleRouteError(res, error, 'Gagal mengaktifkan tema.');
+      }
+    },
+  );
+
+  router.get('/themes/:slug', async (req: AuthRequest, res: Response) => {
+    try {
+      const theme = await getPublishedThemeBySlugDb(String(req.params.slug || ''));
+      if (!theme) {
+        res.status(404).json({ error: 'Tema tidak ditemukan.' });
+        return;
+      }
+      res.json({ theme });
+    } catch (error) {
+      handleRouteError(res, error, 'Gagal memuat detail tema.');
+    }
+  });
 
   router.patch(
     '/users/me/contact',

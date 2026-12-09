@@ -179,7 +179,7 @@ function formatFormStatusMeta(form: FormSummary): {
   }
   return {
     label: 'Draft',
-    badgeClass: 'bg-blue-50 text-brand-700 border border-blue-200/60',
+    badgeClass: 'bg-brand-50 text-brand-700 border border-brand-200/60',
   };
 }
 
@@ -476,7 +476,7 @@ export function SheetsPage() {
         aria-hidden="true"
         viewBox="0 0 1200 220"
         preserveAspectRatio="none"
-        className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+        className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
       >
         <path
           fill="currentColor"
@@ -503,10 +503,10 @@ export function SheetsPage() {
 
           <div
             aria-hidden="true"
-            className="hidden sm:flex items-center justify-center relative w-28 h-24 shrink-0 pointer-events-none select-none"
+            className="fb-hero-orb-accent hidden sm:flex items-center justify-center relative w-28 h-24 shrink-0 pointer-events-none select-none"
           >
             <div className="absolute inset-0 rounded-full bg-brand-200/40 dark:bg-brand-500/15 blur-xl" />
-            <div className="relative w-20 h-16 rounded-2xl bg-gradient-to-br from-brand-500 to-indigo-600 shadow-lg shadow-brand-600/25 -rotate-6 flex items-center justify-center border border-white/30">
+            <div className="fb-empty-hero-badge relative w-20 h-16 rounded-2xl shadow-lg -rotate-6 flex items-center justify-center border border-white/30">
               <div className="w-10 h-10 rounded-xl bg-white/18 border border-white/25 flex items-center justify-center text-white">
                 <Table2 className="w-5 h-5" />
               </div>
@@ -790,7 +790,7 @@ export function SheetsPage() {
                                 className="fb-finance-surface rounded-3xl border border-slate-200/80 overflow-hidden shadow-xs"
                               >
                                 {/* Group Sheet Header */}
-                                <div className="bg-blue-50/50 dark:bg-slate-800/60 px-4 sm:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                                <div className="bg-brand-50/50 dark:bg-slate-800/60 px-4 sm:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -799,14 +799,14 @@ export function SheetsPage() {
                                     aria-expanded={!isCollapsed}
                                     className="flex items-center gap-2.5 min-w-[200px] flex-1 text-left cursor-pointer group"
                                   >
-                                    <div className="w-8 h-8 rounded-xl bg-blue-100/80 text-brand-600 flex items-center justify-center shrink-0">
+                                    <div className="w-8 h-8 rounded-xl bg-brand-100/80 text-brand-600 flex items-center justify-center shrink-0">
                                       <Layers className="w-4 h-4" />
                                     </div>
                                     <div className="min-w-0 flex items-center gap-2 flex-wrap">
                                       <span className="text-sm font-bold text-slate-900 group-hover:text-brand-700 transition-colors truncate">
                                         {groupTitle}
                                       </span>
-                                      <span className="text-xs font-medium text-brand-700 bg-blue-100/70 px-2.5 py-0.5 rounded-full shrink-0 tabular-nums">
+                                      <span className="text-xs font-medium text-brand-700 bg-brand-100/70 px-2.5 py-0.5 rounded-full shrink-0 tabular-nums">
                                         {segment.forms.length} Sheet
                                       </span>
                                     </div>

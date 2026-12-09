@@ -151,7 +151,7 @@ export function PerformanceSummaryCard({
             <div className="text-xs font-medium text-slate-500">
               {context === 'managed' ? 'Formulir' : 'Pengiriman'}
             </div>
-            <div className="mt-1.5 text-2xl sm:text-[28px] leading-tight tracking-tight font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold tabular-nums text-slate-900">
+            <div className="mt-1.5 text-2xl sm:text-[28px] leading-tight tracking-tight font-sans font-bold tabular-nums text-slate-900">
               {context === 'managed'
                 ? role.formsTotal.toLocaleString('id-ID')
                 : role.submissionsTotal.toLocaleString('id-ID')}
@@ -193,7 +193,7 @@ export function PerformanceSummaryCard({
               {context === 'managed' ? 'Respons Selesai' : 'Tingkat Selesai'}
             </div>
             <div
-              className={`mt-1.5 text-2xl sm:text-[28px] leading-tight tracking-tight font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold tabular-nums ${
+              className={`mt-1.5 text-2xl sm:text-[28px] leading-tight tracking-tight font-sans font-bold tabular-nums ${
                 role.submissionsTotal > 0 && role.completionRatePercent === 100
                   ? 'text-emerald-600'
                   : 'text-slate-900'
@@ -220,7 +220,7 @@ export function PerformanceSummaryCard({
               Antrean Review
             </div>
             <div
-              className={`mt-1.5 text-2xl sm:text-[28px] leading-tight tracking-tight font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold tabular-nums ${
+              className={`mt-1.5 text-2xl sm:text-[28px] leading-tight tracking-tight font-sans font-bold tabular-nums ${
                 context === 'managed' && role.pendingReviewCount > 0
                   ? 'text-amber-600'
                   : 'text-slate-900'
@@ -270,7 +270,7 @@ export function PerformanceSummaryCard({
               <div className="text-xs font-medium text-slate-500">
                 Target Kuantitas
               </div>
-              <div className="mt-1.5 flex items-baseline gap-2 font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold tabular-nums">
+              <div className="mt-1.5 flex items-baseline gap-2 font-sans font-bold tabular-nums">
                 <span className="text-2xl sm:text-[28px] leading-tight tracking-tight text-slate-900">
                   {role.targets.completedQuantity.toLocaleString('id-ID')}/
                   {role.targets.totalQuantity.toLocaleString('id-ID')}

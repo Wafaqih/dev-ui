@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useLayoutEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { MaintenanceProvider } from '@/src/components/MaintenanceGuard';
@@ -26,10 +27,21 @@ import { TakeItemPublicPage } from '@/src/features/take-item/TakeItemPublicPage'
 import { TakeItemsPage } from '@/src/features/take-item/TakeItemsPage';
 import { FinancePage } from '@/src/features/finance/FinancePage';
 import { RecapPage } from '@/src/features/recap/RecapPage';
+import { ThemeMarketplacePage } from '@/src/features/theme-marketplace/ThemeMarketplacePage';
 import { AppLayout } from '@/src/layouts/AppLayout';
+
+const PUBLIC_TIER_ISOLATED_ROUTE_RE = /^\/(f|take|share|u|invite)(\/|$)/;
 
 function AppRoutes() {
   const { authStatus } = useAuth();
+  const location = useLocation();
+  const isPublicRoute = PUBLIC_TIER_ISOLATED_ROUTE_RE.test(location.pathname);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.tierScope = isPublicRoute
+      ? 'public'
+      : 'internal';
+  }, [isPublicRoute]);
 
   return (
     <Routes>
@@ -38,7 +50,7 @@ function AppRoutes() {
         path="*"
         element={
           authStatus === 'loading' ? (
-            <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3">
+            <div className="min-h-screen fb-finance-canvas flex flex-col items-center justify-center gap-3">
               <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
               <p className="text-sm text-slate-600">Memuat Forbuz...</p>
             </div>
@@ -90,6 +102,7 @@ function AppRoutes() {
                       <Route path="/recap" element={<RecapPage />} />
                       <Route path="/finance" element={<FinancePage />} />
                       <Route path="/account" element={<AccountPage />} />
+                      <Route path="/themes" element={<ThemeMarketplacePage />} />
                       <Route path="/about" element={<AboutPage />} />
                       <Route
                         path="/u/:username"

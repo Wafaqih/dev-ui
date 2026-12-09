@@ -152,12 +152,20 @@ export function ShareFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 fb-modal-backdrop">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <div className="relative z-10 bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200 max-h-[90vh] flex flex-col">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-form-modal-title"
+        className="relative z-10 bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200 max-h-[90vh] flex flex-col fb-modal-panel"
+      >
         <div className="flex items-start justify-between gap-3 mb-4">
           <div className="min-w-0">
-            <h2 className="text-lg font-bold text-slate-900">
+            <h2
+              id="share-form-modal-title"
+              className="text-lg font-bold text-slate-900"
+            >
               Bagikan Formulir
             </h2>
             <p className="text-xs text-slate-500 mt-0.5 truncate">

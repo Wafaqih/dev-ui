@@ -21,7 +21,7 @@ export function AuthPromptModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 fb-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label="Masuk atau daftar akun Forbuz"
@@ -33,7 +33,7 @@ export function AuthPromptModal() {
         }}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl shadow-xl">
+      <div className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl shadow-xl fb-modal-panel">
         <button
           type="button"
           disabled={authBusy}

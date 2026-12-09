@@ -1537,7 +1537,7 @@ export function FormBuilderPage() {
           aria-hidden="true"
           viewBox="0 0 1200 220"
           preserveAspectRatio="none"
-          className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+          className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
         >
           <path
             fill="currentColor"
@@ -1558,7 +1558,7 @@ export function FormBuilderPage() {
           aria-hidden="true"
           viewBox="0 0 1200 220"
           preserveAspectRatio="none"
-          className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+          className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
         >
           <path
             fill="currentColor"
@@ -1580,7 +1580,7 @@ export function FormBuilderPage() {
           aria-hidden="true"
           viewBox="0 0 1200 220"
           preserveAspectRatio="none"
-          className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+          className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
         >
           <path
             fill="currentColor"
@@ -1613,7 +1613,7 @@ export function FormBuilderPage() {
         aria-hidden="true"
         viewBox="0 0 1200 220"
         preserveAspectRatio="none"
-        className="pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
+        className="fb-ambient-wave pointer-events-none select-none absolute inset-x-0 bottom-0 w-full h-36 sm:h-48 text-brand-100/70 dark:text-brand-900/20"
       >
         <path
           fill="currentColor"
@@ -2395,7 +2395,12 @@ export function FormBuilderPage() {
             onClick={() => setActiveSettingModal(null)}
             aria-hidden="true"
           />
-          <div className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pengaturan Item"
+            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
+          >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Item</h2>
               <button
@@ -2459,7 +2464,7 @@ export function FormBuilderPage() {
               <button
                 type="button"
                 onClick={() => setActiveSettingModal(null)}
-                className="min-h-10 px-5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-full hover:bg-slate-800 transition-colors cursor-pointer"
+                className="min-h-10 px-5 py-2 text-xs font-semibold bg-brand-600 text-white rounded-full hover:bg-brand-700 transition-colors cursor-pointer"
               >
                 Tutup
               </button>
@@ -2476,6 +2481,9 @@ export function FormBuilderPage() {
             aria-hidden="true"
           />
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Jadwal Pengisian"
             onSubmit={(e) => void handleSaveSchedule(e)}
             className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
@@ -2585,6 +2593,9 @@ export function FormBuilderPage() {
             aria-hidden="true"
           />
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Review & Approval"
             onSubmit={(e) => void handleSaveApprovement(e)}
             className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
@@ -2686,6 +2697,9 @@ export function FormBuilderPage() {
             aria-hidden="true"
           />
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Submission Target"
             onSubmit={(e) => void handleSaveTargetConfig(e)}
             className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >

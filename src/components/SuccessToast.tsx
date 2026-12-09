@@ -27,24 +27,36 @@ export function SuccessToast({
             key={toast.id}
             role="status"
             aria-live="polite"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
-            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
+            initial={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, y: 10, scale: 0.98 }
+            }
+            animate={
+              prefersReducedMotion
+                ? { opacity: 1 }
+                : { opacity: 1, y: 0, scale: 1 }
+            }
+            exit={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, y: 6, scale: 0.985 }
+            }
             transition={
               prefersReducedMotion
                 ? { duration: 0.01 }
-                : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }
             }
-            className="pointer-events-auto relative overflow-hidden flex items-center gap-3 w-full sm:w-auto sm:min-w-[280px] max-w-sm px-4 py-3 bg-white/95 backdrop-blur-sm border border-emerald-200 rounded-xl shadow-lg shadow-slate-900/8"
+            className="fb-toast pointer-events-auto relative overflow-hidden flex items-center gap-3 w-full sm:w-auto sm:min-w-[280px] max-w-sm px-4 py-3"
           >
             <span
-              className="w-7 h-7 rounded-full bg-emerald-100 flex items-center justify-center shrink-0"
+              className="fb-toast-icon w-7 h-7 rounded-full flex items-center justify-center shrink-0"
               aria-hidden="true"
             >
-              <Check className="w-4 h-4 text-emerald-600" strokeWidth={2.5} />
+              <Check className="w-4 h-4" strokeWidth={2.5} />
             </span>
 
-            <span className="text-sm font-medium text-slate-900 leading-snug flex-1">
+            <span className="fb-toast-text text-sm font-medium leading-snug flex-1">
               {toast.message}
             </span>
 
@@ -52,7 +64,7 @@ export function SuccessToast({
               type="button"
               onClick={onDismiss}
               aria-label="Tutup notifikasi"
-              className="inline-flex items-center justify-center min-w-9 min-h-9 sm:min-w-8 sm:min-h-8 text-slate-400 hover:text-slate-600 rounded-lg transition-colors cursor-pointer shrink-0"
+              className="fb-toast-dismiss inline-flex items-center justify-center min-w-9 min-h-9 sm:min-w-8 sm:min-h-8 rounded-lg transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -63,7 +75,7 @@ export function SuccessToast({
                 animate={{ scaleX: 0 }}
                 transition={{ duration: durationMs / 1000, ease: 'linear' }}
                 style={{ transformOrigin: 'left' }}
-                className="absolute bottom-0 left-0 right-0 h-0.5 bg-emerald-500/80"
+                className="fb-toast-progress absolute bottom-0 left-0 right-0 h-0.5"
                 aria-hidden="true"
               />
             )}

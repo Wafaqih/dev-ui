@@ -116,6 +116,46 @@ html.theme-light {
   --fb-pro-border: rgba(0, 99, 255, 0.45);
   --fb-pro-dark-border: rgba(59, 130, 246, 0.58);
   --fb-pro-shadow: 0 14px 32px -14px rgba(0, 99, 255, 0.22);
+
+  /* Phase 1 Theme Engine Baseline Semantic Tokens (Spec §8.1 Fallback) */
+  --theme-color-primary: #334155;
+  --theme-color-primary-hover: #1e293b;
+  --theme-color-primary-foreground: #ffffff;
+  --theme-color-secondary: #f1f5f9;
+  --theme-color-accent: #475569;
+  --theme-color-background: #f8fafc;
+  --theme-color-surface: #ffffff;
+  --theme-color-surface-subtle: #f1f5f9;
+  --theme-color-surface-elevated: #ffffff;
+  --theme-color-text: #0f172a;
+  --theme-color-text-secondary: #334155;
+  --theme-color-text-muted: #64748b;
+  --theme-color-border: #e2e8f0;
+  --theme-color-border-strong: #cbd5e1;
+  --theme-color-success: #047857;
+  --theme-color-warning: #b45309;
+  --theme-color-danger: #b91c1c;
+  --theme-color-info: #0369a1;
+  --theme-color-focus: #334155;
+  --theme-font-sans: var(--font-sans);
+  --theme-font-display: var(--font-display);
+  --theme-font-mono: var(--font-mono);
+  --theme-radius-xs: 4px;
+  --theme-radius-sm: 8px;
+  --theme-radius-md: 10px;
+  --theme-radius-lg: 14px;
+  --theme-radius-xl: 16px;
+  --theme-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --theme-shadow-elevated: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --theme-shadow-popover: 0 8px 20px rgba(15, 23, 42, 0.1);
+  --theme-border-width: 1px;
+  --theme-surface-opacity: 1;
+  --theme-backdrop-blur: 0px;
+  --theme-motion-fast: 100ms;
+  --theme-motion-normal: 130ms;
+  --theme-motion-slow: 180ms;
+  --theme-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --theme-easing-emphasized: cubic-bezier(0.2, 0, 0, 1);
 }
 
 html.dark,
@@ -133,476 +173,28 @@ html.theme-dark {
   --fb-text-secondary: #cbd5e1;
   --fb-text-muted: #94a3b8;
   --fb-text-faint: #64748b;
+
+  --theme-color-primary: #94a3b8;
+  --theme-color-primary-hover: #cbd5e1;
+  --theme-color-primary-foreground: #0f172a;
+  --theme-color-secondary: #1e293b;
+  --theme-color-accent: #cbd5e1;
+  --theme-color-background: #0b1120;
+  --theme-color-surface: #0f172a;
+  --theme-color-surface-subtle: #162032;
+  --theme-color-surface-elevated: #1e293b;
+  --theme-color-text: #f1f5f9;
+  --theme-color-text-secondary: #cbd5e1;
+  --theme-color-text-muted: #94a3b8;
+  --theme-color-border: #263348;
+  --theme-color-border-strong: #334155;
+  --theme-color-success: #34d399;
+  --theme-color-warning: #fbbf24;
+  --theme-color-danger: #f87171;
+  --theme-color-info: #38bdf8;
+  --theme-color-focus: #94a3b8;
 }
 
-/* Color Theme: Rose Feminis */
-html[data-color-theme="feminine"] {
-  --color-brand-50: #fdf2f8;
-  --color-brand-100: #fce7f3;
-  --color-brand-200: #fbcfe8;
-  --color-brand-300: #f9a8d4;
-  --color-brand-400: #f472b6;
-  --color-brand-500: #ec4899;
-  --color-brand-600: #c81e64;
-  --color-brand-700: #a61452;
-  --color-brand-800: #831843;
-  --color-brand-900: #631135;
-  --color-brand-950: #450923;
-
-  --fb-bg-canvas: #fdf7fa;
-  --fb-bg-subtle: #fdf5f8;
-  --fb-bg-muted: #f9edf2;
-  --fb-border-subtle: #f7eaf0;
-  --fb-border-default: #efdce5;
-  --fb-border-strong: #dfc2d0;
-
-  --fb-brand-soft-bg: rgba(236, 72, 153, 0.16);
-  --fb-brand-soft-bg-strong: rgba(236, 72, 153, 0.24);
-  --fb-brand-soft-hover: rgba(236, 72, 153, 0.22);
-  --fb-brand-soft-hover-strong: rgba(236, 72, 153, 0.3);
-  --fb-brand-border: rgba(244, 114, 182, 0.34);
-  --fb-brand-border-strong: rgba(244, 114, 182, 0.48);
-  --fb-brand-text-dark: #f472b6;
-  --fb-brand-text-light-dark: #f9a8d4;
-  --fb-brand-text-heading-dark: #fce7f3;
-
-  --fb-canvas-bg:
-    radial-gradient(62% 38% at 88% 4%, rgba(251, 207, 232, 0.5) 0%, rgba(253, 242, 248, 0) 70%),
-    radial-gradient(50% 35% at 10% 18%, rgba(252, 231, 243, 0.45) 0%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(180deg, #fdf4f8 0%, #ffffff 36%, #fcf5f9 100%);
-  --fb-canvas-dark-bg:
-    radial-gradient(60% 38% at 88% 4%, rgba(219, 39, 119, 0.16) 0%, rgba(23, 14, 23, 0) 72%),
-    radial-gradient(48% 35% at 10% 18%, rgba(236, 72, 153, 0.11) 0%, rgba(23, 14, 23, 0) 72%),
-    linear-gradient(180deg, #1b111c 0%, #160e17 42%, #1a101b 100%);
-  --fb-highlight-bg: linear-gradient(128deg, #be185d 0%, #db2777 54%, #e11d74 100%);
-  --fb-highlight-dark-bg: linear-gradient(128deg, #9d174d 0%, #be185d 54%, #db2777 100%);
-  --fb-highlight-shadow: 0 18px 38px -14px rgba(190, 24, 93, 0.36);
-  --fb-highlight-cta-text: #a61452;
-  --fb-highlight-cta-hover: #fdf2f8;
-  --fb-pro-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(219, 39, 119, 0.1) 0%, rgba(219, 39, 119, 0) 72%),
-    linear-gradient(170deg, #fdf2f8 0%, #fce7f3 55%, #fff7fb 100%);
-  --fb-pro-dark-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(236, 72, 153, 0.2) 0%, rgba(236, 72, 153, 0) 72%),
-    linear-gradient(170deg, rgba(131, 24, 67, 0.42) 0%, rgba(45, 16, 36, 0.94) 62%, rgba(26, 15, 27, 0.96) 100%);
-  --fb-pro-border: rgba(200, 30, 100, 0.42);
-  --fb-pro-dark-border: rgba(244, 114, 182, 0.55);
-  --fb-pro-shadow: 0 14px 32px -14px rgba(200, 30, 100, 0.2);
-}
-
-html.dark[data-color-theme="feminine"] {
-  --fb-bg-canvas: #160e17;
-  --fb-bg-surface: #201521;
-  --fb-bg-subtle: #281b29;
-  --fb-bg-muted: #322234;
-  --fb-bg-elevated: #402c42;
-  --fb-border-subtle: #2f2031;
-  --fb-border-default: #3d2a3f;
-  --fb-border-strong: #543b56;
-  --fb-text-primary: #fdf4f8;
-  --fb-text-secondary: #e7ceda;
-  --fb-text-muted: #b796a8;
-  --fb-text-faint: #87697a;
-}
-
-/* Color Theme: Lavender Soft */
-html[data-color-theme="lavender"] {
-  --color-brand-50: #f5f3ff;
-  --color-brand-100: #ede9fe;
-  --color-brand-200: #ddd6fe;
-  --color-brand-300: #c4b5fd;
-  --color-brand-400: #a78bfa;
-  --color-brand-500: #8b5cf6;
-  --color-brand-600: #6d28d9;
-  --color-brand-700: #5b21b6;
-  --color-brand-800: #4c1d95;
-  --color-brand-900: #3b1775;
-  --color-brand-950: #260d4f;
-
-  --fb-bg-canvas: #f9f8fe;
-  --fb-bg-subtle: #f7f5fd;
-  --fb-bg-muted: #f0ecfb;
-  --fb-border-subtle: #eee9fa;
-  --fb-border-default: #e4ddf5;
-  --fb-border-strong: #cfc3eb;
-
-  --fb-brand-soft-bg: rgba(139, 92, 246, 0.16);
-  --fb-brand-soft-bg-strong: rgba(139, 92, 246, 0.25);
-  --fb-brand-soft-hover: rgba(139, 92, 246, 0.22);
-  --fb-brand-soft-hover-strong: rgba(139, 92, 246, 0.32);
-  --fb-brand-border: rgba(167, 139, 250, 0.34);
-  --fb-brand-border-strong: rgba(167, 139, 250, 0.48);
-  --fb-brand-text-dark: #a78bfa;
-  --fb-brand-text-light-dark: #c4b5fd;
-  --fb-brand-text-heading-dark: #ede9fe;
-
-  --fb-canvas-bg:
-    radial-gradient(62% 38% at 88% 4%, rgba(221, 214, 254, 0.52) 0%, rgba(245, 243, 255, 0) 70%),
-    radial-gradient(50% 35% at 10% 18%, rgba(237, 233, 254, 0.45) 0%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(180deg, #f6f4fe 0%, #ffffff 36%, #f8f6fe 100%);
-  --fb-canvas-dark-bg:
-    radial-gradient(60% 38% at 88% 4%, rgba(124, 58, 237, 0.16) 0%, rgba(18, 15, 30, 0) 72%),
-    radial-gradient(48% 35% at 10% 18%, rgba(139, 92, 246, 0.11) 0%, rgba(18, 15, 30, 0) 72%),
-    linear-gradient(180deg, #161226 0%, #120f1e 42%, #151124 100%);
-  --fb-highlight-bg: linear-gradient(128deg, #5b21b6 0%, #7c3aed 54%, #9333ea 100%);
-  --fb-highlight-dark-bg: linear-gradient(128deg, #4c1d95 0%, #6d28d9 54%, #7c3aed 100%);
-  --fb-highlight-shadow: 0 18px 38px -14px rgba(109, 40, 217, 0.38);
-  --fb-highlight-cta-text: #5b21b6;
-  --fb-highlight-cta-hover: #f5f3ff;
-  --fb-pro-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(124, 58, 237, 0.1) 0%, rgba(124, 58, 237, 0) 72%),
-    linear-gradient(170deg, #f5f3ff 0%, #ede9fe 55%, #faf8ff 100%);
-  --fb-pro-dark-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(139, 92, 246, 0.2) 0%, rgba(139, 92, 246, 0) 72%),
-    linear-gradient(170deg, rgba(76, 29, 149, 0.4) 0%, rgba(28, 21, 56, 0.94) 62%, rgba(20, 16, 36, 0.96) 100%);
-  --fb-pro-border: rgba(109, 40, 217, 0.42);
-  --fb-pro-dark-border: rgba(167, 139, 250, 0.55);
-  --fb-pro-shadow: 0 14px 32px -14px rgba(109, 40, 217, 0.2);
-}
-
-html.dark[data-color-theme="lavender"] {
-  --fb-bg-canvas: #120f1e;
-  --fb-bg-surface: #19152a;
-  --fb-bg-subtle: #211c36;
-  --fb-bg-muted: #292342;
-  --fb-bg-elevated: #362f54;
-  --fb-border-subtle: #26203c;
-  --fb-border-default: #322b4d;
-  --fb-border-strong: #463d69;
-  --fb-text-primary: #f6f4ff;
-  --fb-text-secondary: #d5cef0;
-  --fb-text-muted: #a197c2;
-  --fb-text-faint: #756b96;
-}
-
-/* Color Theme: Sage Alami */
-html[data-color-theme="sage"] {
-  --color-brand-50: #ecfdf5;
-  --color-brand-100: #d1fae5;
-  --color-brand-200: #a7f3d0;
-  --color-brand-300: #6ee7b7;
-  --color-brand-400: #34d399;
-  --color-brand-500: #10b981;
-  --color-brand-600: #047857;
-  --color-brand-700: #065f46;
-  --color-brand-800: #064e3b;
-  --color-brand-900: #053e30;
-  --color-brand-950: #022c22;
-
-  --fb-bg-canvas: #f5faf7;
-  --fb-bg-subtle: #f3f9f6;
-  --fb-bg-muted: #eaf3ee;
-  --fb-border-subtle: #e7f0eb;
-  --fb-border-default: #dae8e0;
-  --fb-border-strong: #c0d6ca;
-
-  --fb-brand-soft-bg: rgba(16, 185, 129, 0.16);
-  --fb-brand-soft-bg-strong: rgba(16, 185, 129, 0.24);
-  --fb-brand-soft-hover: rgba(16, 185, 129, 0.22);
-  --fb-brand-soft-hover-strong: rgba(16, 185, 129, 0.3);
-  --fb-brand-border: rgba(52, 211, 153, 0.34);
-  --fb-brand-border-strong: rgba(52, 211, 153, 0.48);
-  --fb-brand-text-dark: #34d399;
-  --fb-brand-text-light-dark: #6ee7b7;
-  --fb-brand-text-heading-dark: #d1fae5;
-
-  --fb-canvas-bg:
-    radial-gradient(62% 38% at 88% 4%, rgba(167, 243, 208, 0.48) 0%, rgba(236, 253, 245, 0) 70%),
-    radial-gradient(50% 35% at 10% 18%, rgba(209, 250, 229, 0.42) 0%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(180deg, #f2fbf6 0%, #ffffff 36%, #f4faf7 100%);
-  --fb-canvas-dark-bg:
-    radial-gradient(60% 38% at 88% 4%, rgba(16, 185, 129, 0.15) 0%, rgba(10, 22, 18, 0) 72%),
-    radial-gradient(48% 35% at 10% 18%, rgba(52, 211, 153, 0.1) 0%, rgba(10, 22, 18, 0) 72%),
-    linear-gradient(180deg, #0c1b16 0%, #0a1612 42%, #0c1a15 100%);
-  --fb-highlight-bg: linear-gradient(128deg, #065f46 0%, #059669 54%, #0d9488 100%);
-  --fb-highlight-dark-bg: linear-gradient(128deg, #064e3b 0%, #047857 54%, #0f766e 100%);
-  --fb-highlight-shadow: 0 18px 38px -14px rgba(4, 120, 87, 0.36);
-  --fb-highlight-cta-text: #065f46;
-  --fb-highlight-cta-hover: #ecfdf5;
-  --fb-pro-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(5, 150, 105, 0.1) 0%, rgba(5, 150, 105, 0) 72%),
-    linear-gradient(170deg, #ecfdf5 0%, #d1fae5 55%, #f5fcf9 100%);
-  --fb-pro-dark-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(16, 185, 129, 0.2) 0%, rgba(16, 185, 129, 0) 72%),
-    linear-gradient(170deg, rgba(6, 78, 59, 0.42) 0%, rgba(13, 36, 28, 0.94) 62%, rgba(10, 24, 19, 0.96) 100%);
-  --fb-pro-border: rgba(4, 120, 87, 0.42);
-  --fb-pro-dark-border: rgba(52, 211, 153, 0.52);
-  --fb-pro-shadow: 0 14px 32px -14px rgba(4, 120, 87, 0.2);
-}
-
-html.dark[data-color-theme="sage"] {
-  --fb-bg-canvas: #0a1612;
-  --fb-bg-surface: #10201b;
-  --fb-bg-subtle: #152922;
-  --fb-bg-muted: #1b332b;
-  --fb-bg-elevated: #244238;
-  --fb-border-subtle: #1b3129;
-  --fb-border-default: #233f35;
-  --fb-border-strong: #32574a;
-  --fb-text-primary: #eefaf5;
-  --fb-text-secondary: #c5ded4;
-  --fb-text-muted: #8fb3a5;
-  --fb-text-faint: #628578;
-}
-
-/* Color Theme: Terracotta Hangat */
-html[data-color-theme="warm"] {
-  --color-brand-50: #fff7ed;
-  --color-brand-100: #ffedd5;
-  --color-brand-200: #fed7aa;
-  --color-brand-300: #fdba74;
-  --color-brand-400: #fb923c;
-  --color-brand-500: #f97316;
-  --color-brand-600: #c2410c;
-  --color-brand-700: #9a3412;
-  --color-brand-800: #7c2d12;
-  --color-brand-900: #5c210e;
-  --color-brand-950: #431407;
-
-  --fb-bg-canvas: #fbf8f4;
-  --fb-bg-subtle: #faf6f0;
-  --fb-bg-muted: #f4ece3;
-  --fb-border-subtle: #f2ebe2;
-  --fb-border-default: #eae0d4;
-  --fb-border-strong: #d8c8b6;
-
-  --fb-brand-soft-bg: rgba(249, 115, 22, 0.16);
-  --fb-brand-soft-bg-strong: rgba(249, 115, 22, 0.24);
-  --fb-brand-soft-hover: rgba(249, 115, 22, 0.22);
-  --fb-brand-soft-hover-strong: rgba(249, 115, 22, 0.3);
-  --fb-brand-border: rgba(251, 146, 60, 0.34);
-  --fb-brand-border-strong: rgba(251, 146, 60, 0.48);
-  --fb-brand-text-dark: #fb923c;
-  --fb-brand-text-light-dark: #fdba74;
-  --fb-brand-text-heading-dark: #ffedd5;
-
-  --fb-canvas-bg:
-    radial-gradient(62% 38% at 88% 4%, rgba(254, 215, 170, 0.48) 0%, rgba(255, 247, 237, 0) 70%),
-    radial-gradient(50% 35% at 10% 18%, rgba(255, 237, 213, 0.42) 0%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(180deg, #fdf6ee 0%, #ffffff 36%, #fbf7f2 100%);
-  --fb-canvas-dark-bg:
-    radial-gradient(60% 38% at 88% 4%, rgba(234, 88, 12, 0.15) 0%, rgba(23, 17, 13, 0) 72%),
-    radial-gradient(48% 35% at 10% 18%, rgba(249, 115, 22, 0.1) 0%, rgba(23, 17, 13, 0) 72%),
-    linear-gradient(180deg, #1d150f 0%, #17110d 42%, #1b140f 100%);
-  --fb-highlight-bg: linear-gradient(128deg, #9a3412 0%, #c2410c 54%, #d97706 100%);
-  --fb-highlight-dark-bg: linear-gradient(128deg, #7c2d12 0%, #9a3412 54%, #c2410c 100%);
-  --fb-highlight-shadow: 0 18px 38px -14px rgba(194, 65, 12, 0.36);
-  --fb-highlight-cta-text: #9a3412;
-  --fb-highlight-cta-hover: #fff7ed;
-  --fb-pro-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(194, 65, 12, 0.1) 0%, rgba(194, 65, 12, 0) 72%),
-    linear-gradient(170deg, #fff7ed 0%, #ffedd5 55%, #fffaf5 100%);
-  --fb-pro-dark-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(249, 115, 22, 0.2) 0%, rgba(249, 115, 22, 0) 72%),
-    linear-gradient(170deg, rgba(124, 45, 18, 0.4) 0%, rgba(39, 24, 15, 0.94) 62%, rgba(25, 18, 13, 0.96) 100%);
-  --fb-pro-border: rgba(194, 65, 12, 0.42);
-  --fb-pro-dark-border: rgba(251, 146, 60, 0.52);
-  --fb-pro-shadow: 0 14px 32px -14px rgba(194, 65, 12, 0.2);
-}
-
-html.dark[data-color-theme="warm"] {
-  --fb-bg-canvas: #17110d;
-  --fb-bg-surface: #211914;
-  --fb-bg-subtle: #2a2019;
-  --fb-bg-muted: #342820;
-  --fb-bg-elevated: #43342a;
-  --fb-border-subtle: #2f241c;
-  --fb-border-default: #3d2f25;
-  --fb-border-strong: #544235;
-  --fb-text-primary: #fcf6f0;
-  --fb-text-secondary: #e2d3c6;
-  --fb-text-muted: #b39d8c;
-  --fb-text-faint: #847163;
-}
-
-/* Color Theme: Royal Indigo */
-html[data-color-theme="indigo"] {
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-200: #c7d2fe;
-  --color-brand-300: #a5b4fc;
-  --color-brand-400: #818cf8;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4338ca;
-  --color-brand-700: #3730a3;
-  --color-brand-800: #312e81;
-  --color-brand-900: #252263;
-  --color-brand-950: #1e1b4b;
-
-  --fb-bg-canvas: #f7f8fc;
-  --fb-bg-subtle: #f5f6fb;
-  --fb-bg-muted: #eceef8;
-  --fb-border-subtle: #eaedf6;
-  --fb-border-default: #dfe3f1;
-  --fb-border-strong: #c6cde6;
-
-  --fb-brand-soft-bg: rgba(99, 102, 241, 0.16);
-  --fb-brand-soft-bg-strong: rgba(99, 102, 241, 0.25);
-  --fb-brand-soft-hover: rgba(99, 102, 241, 0.22);
-  --fb-brand-soft-hover-strong: rgba(99, 102, 241, 0.32);
-  --fb-brand-border: rgba(129, 140, 248, 0.34);
-  --fb-brand-border-strong: rgba(129, 140, 248, 0.48);
-  --fb-brand-text-dark: #818cf8;
-  --fb-brand-text-light-dark: #a5b4fc;
-  --fb-brand-text-heading-dark: #e0e7ff;
-
-  --fb-canvas-bg:
-    radial-gradient(62% 38% at 88% 4%, rgba(199, 210, 254, 0.5) 0%, rgba(238, 242, 255, 0) 70%),
-    radial-gradient(50% 35% at 10% 18%, rgba(224, 231, 255, 0.44) 0%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(180deg, #f3f5fe 0%, #ffffff 36%, #f6f7fd 100%);
-  --fb-canvas-dark-bg:
-    radial-gradient(60% 38% at 88% 4%, rgba(79, 70, 229, 0.18) 0%, rgba(12, 15, 30, 0) 72%),
-    radial-gradient(48% 35% at 10% 18%, rgba(99, 102, 241, 0.11) 0%, rgba(12, 15, 30, 0) 72%),
-    linear-gradient(180deg, #10142a 0%, #0c0f1e 42%, #0f1327 100%);
-  --fb-highlight-bg: linear-gradient(128deg, #3730a3 0%, #4f46e5 54%, #6366f1 100%);
-  --fb-highlight-dark-bg: linear-gradient(128deg, #312e81 0%, #4338ca 54%, #4f46e5 100%);
-  --fb-highlight-shadow: 0 18px 38px -14px rgba(67, 56, 202, 0.4);
-  --fb-highlight-cta-text: #3730a3;
-  --fb-highlight-cta-hover: #eef2ff;
-  --fb-pro-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(79, 70, 229, 0.1) 0%, rgba(79, 70, 229, 0) 72%),
-    linear-gradient(170deg, #eef2ff 0%, #e0e7ff 55%, #f7f8ff 100%);
-  --fb-pro-dark-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(99, 102, 241, 0.2) 0%, rgba(99, 102, 241, 0) 72%),
-    linear-gradient(170deg, rgba(49, 46, 129, 0.42) 0%, rgba(20, 23, 53, 0.94) 62%, rgba(15, 18, 36, 0.96) 100%);
-  --fb-pro-border: rgba(67, 56, 202, 0.42);
-  --fb-pro-dark-border: rgba(129, 140, 248, 0.55);
-  --fb-pro-shadow: 0 14px 32px -14px rgba(67, 56, 202, 0.2);
-}
-
-html.dark[data-color-theme="indigo"] {
-  --fb-bg-canvas: #0c0f1e;
-  --fb-bg-surface: #13172b;
-  --fb-bg-subtle: #191f38;
-  --fb-bg-muted: #202745;
-  --fb-bg-elevated: #2a3357;
-  --fb-border-subtle: #1e2540;
-  --fb-border-default: #283052;
-  --fb-border-strong: #394470;
-  --fb-text-primary: #f2f4ff;
-  --fb-text-secondary: #ccd3f0;
-  --fb-text-muted: #939ec7;
-  --fb-text-faint: #67729b;
-}
-
-/* Color Theme: Teal Ocean */
-html[data-color-theme="ocean"] {
-  --color-brand-50: #f0fdfa;
-  --color-brand-100: #ccfbf1;
-  --color-brand-200: #99f6e4;
-  --color-brand-300: #5eead4;
-  --color-brand-400: #2dd4bf;
-  --color-brand-500: #14b8a6;
-  --color-brand-600: #0f766e;
-  --color-brand-700: #115e59;
-  --color-brand-800: #134e4a;
-  --color-brand-900: #0f3f3c;
-  --color-brand-950: #042f2e;
-
-  --fb-bg-canvas: #f4fbfa;
-  --fb-bg-subtle: #f2faf9;
-  --fb-bg-muted: #e6f4f2;
-  --fb-border-subtle: #e5f1ef;
-  --fb-border-default: #d7e9e6;
-  --fb-border-strong: #bad7d3;
-
-  --fb-brand-soft-bg: rgba(20, 184, 166, 0.16);
-  --fb-brand-soft-bg-strong: rgba(20, 184, 166, 0.24);
-  --fb-brand-soft-hover: rgba(20, 184, 166, 0.22);
-  --fb-brand-soft-hover-strong: rgba(20, 184, 166, 0.3);
-  --fb-brand-border: rgba(45, 212, 191, 0.34);
-  --fb-brand-border-strong: rgba(45, 212, 191, 0.48);
-  --fb-brand-text-dark: #2dd4bf;
-  --fb-brand-text-light-dark: #5eead4;
-  --fb-brand-text-heading-dark: #ccfbf1;
-
-  --fb-canvas-bg:
-    radial-gradient(62% 38% at 88% 4%, rgba(153, 246, 228, 0.46) 0%, rgba(240, 253, 250, 0) 70%),
-    radial-gradient(50% 35% at 10% 18%, rgba(204, 251, 241, 0.42) 0%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(180deg, #effcf9 0%, #ffffff 36%, #f2fbf9 100%);
-  --fb-canvas-dark-bg:
-    radial-gradient(60% 38% at 88% 4%, rgba(13, 148, 136, 0.16) 0%, rgba(9, 22, 23, 0) 72%),
-    radial-gradient(48% 35% at 10% 18%, rgba(20, 184, 166, 0.1) 0%, rgba(9, 22, 23, 0) 72%),
-    linear-gradient(180deg, #0b1c1e 0%, #091617 42%, #0b1a1c 100%);
-  --fb-highlight-bg: linear-gradient(128deg, #115e59 0%, #0d9488 54%, #0284c7 100%);
-  --fb-highlight-dark-bg: linear-gradient(128deg, #134e4a 0%, #0f766e 54%, #0369a1 100%);
-  --fb-highlight-shadow: 0 18px 38px -14px rgba(15, 118, 110, 0.36);
-  --fb-highlight-cta-text: #115e59;
-  --fb-highlight-cta-hover: #f0fdfa;
-  --fb-pro-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(13, 148, 136, 0.1) 0%, rgba(13, 148, 136, 0) 72%),
-    linear-gradient(170deg, #f0fdfa 0%, #ccfbf1 55%, #f5fdfb 100%);
-  --fb-pro-dark-bg:
-    radial-gradient(75% 48% at 90% 0%, rgba(20, 184, 166, 0.2) 0%, rgba(20, 184, 166, 0) 72%),
-    linear-gradient(170deg, rgba(19, 78, 74, 0.42) 0%, rgba(13, 35, 36, 0.94) 62%, rgba(9, 24, 26, 0.96) 100%);
-  --fb-pro-border: rgba(15, 118, 110, 0.42);
-  --fb-pro-dark-border: rgba(45, 212, 191, 0.52);
-  --fb-pro-shadow: 0 14px 32px -14px rgba(15, 118, 110, 0.2);
-}
-
-html.dark[data-color-theme="ocean"] {
-  --fb-bg-canvas: #091617;
-  --fb-bg-surface: #0f2022;
-  --fb-bg-subtle: #142a2c;
-  --fb-bg-muted: #1a3538;
-  --fb-bg-elevated: #23464a;
-  --fb-border-subtle: #1a3133;
-  --fb-border-default: #224043;
-  --fb-border-strong: #31595d;
-  --fb-text-primary: #eefaf9;
-  --fb-text-secondary: #c4dfdd;
-  --fb-text-muted: #8cb3b0;
-  --fb-text-faint: #618583;
-}
-
-/* Light-mode surface & blue-accent harmony for custom color themes */
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) body,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .min-h-screen.bg-slate-50 {
-  background-color: var(--fb-bg-canvas);
-}
-
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-slate-200,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-slate-200\/80 {
-  border-color: var(--fb-border-default);
-}
-
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-50,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-50\/40,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-50\/60,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-50\/70,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-50\/80 {
-  background-color: var(--color-brand-50);
-}
-
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-100,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-100\/70,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .hover\:bg-blue-100\/70:hover {
-  background-color: var(--color-brand-100);
-}
-
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .hover\:bg-blue-50\/60:hover {
-  background-color: var(--color-brand-50);
-}
-
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-blue-100,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-blue-200,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-blue-200\/60,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-blue-200\/70,
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-blue-200\/80 {
-  border-color: var(--color-brand-200);
-}
-
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .text-blue-600 {
-  color: var(--color-brand-600);
-}
-
-html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .text-blue-700 {
-  color: var(--color-brand-700);
-}
-
-html[data-color-theme]:not([data-color-theme="default"]) .from-brand-500.to-indigo-600 {
-  --tw-gradient-to: var(--color-brand-700);
-}
 
 html.dark body,
 html.theme-dark body {
@@ -1473,6 +1065,17 @@ html.theme-dark .fb-tier-business {
   }
 }
 
+@keyframes fbStarterModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .fb-modal-backdrop {
   animation: fbFadeIn 160ms ease-out backwards;
 }
@@ -1504,6 +1107,13 @@ html.theme-dark .fb-tier-business {
 
 .fb-no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.fb-component-picker-menu {
+  background: transparent;
+  background-color: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .fb-picker-mask-bottom {
@@ -1552,5 +1162,3347 @@ html.theme-dark .fb-tier-business {
     #000 100%
   );
 }
+
+/* =================================
+   PHASE 2 — UNIVERSAL SEMANTIC THEME ENGINE LAYER
+   Consumes --theme-* variables from src/theme/tokens.ts
+   Scoped strictly to internal workspace (isolated from public routes)
+================================= */
+
+html[data-forbuz-theme][data-tier-scope="internal"] {
+  --app-canvas: var(--theme-color-background);
+  --surface-1: var(--theme-color-surface);
+  --surface-2: var(--theme-color-surface-subtle);
+  --surface-3: var(--theme-color-secondary);
+  --border-default: var(--theme-color-border);
+  --border-strong: var(--theme-color-border-strong);
+  --text-primary: var(--theme-color-text);
+  --text-secondary: var(--theme-color-text-secondary);
+  --text-muted: var(--theme-color-text-muted);
+
+  --fb-bg-canvas: var(--theme-color-background);
+  --fb-bg-surface: var(--theme-color-surface);
+  --fb-bg-subtle: var(--theme-color-surface-subtle);
+  --fb-bg-muted: var(--theme-color-secondary);
+  --fb-bg-elevated: var(--theme-color-surface-elevated);
+  --fb-border-subtle: var(--theme-color-border);
+  --fb-border-default: var(--theme-color-border);
+  --fb-border-strong: var(--theme-color-border-strong);
+  --fb-text-primary: var(--theme-color-text);
+  --fb-text-secondary: var(--theme-color-text-secondary);
+  --fb-text-muted: var(--theme-color-text-muted);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] body {
+  background-color: var(--theme-color-background);
+  color: var(--theme-color-text);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .min-h-screen.bg-slate-50,
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-finance-canvas {
+  background-color: var(--theme-color-background);
+}
+
+/* Semantic Surfaces & Cards (preserves isolated print .theme-light & tier showcase cards) */
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-finance-surface:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business) {
+  background-color: var(--theme-color-surface);
+  border-color: var(--theme-color-border);
+  box-shadow: var(--theme-shadow-card);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .bg-white:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-starter *):not(.fb-tier-plus):not(.fb-tier-plus *):not(.fb-tier-pro):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *):not(.fb-highlight-pill-cta):not(.fb-toast) {
+  background-color: var(--theme-color-surface);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .bg-white\/95:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: color-mix(in srgb, var(--theme-color-surface) 95%, transparent);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .bg-white\/90:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: color-mix(in srgb, var(--theme-color-surface) 90%, transparent);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .bg-slate-50:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: var(--theme-color-surface-subtle);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .bg-slate-100:not(.theme-light):not(.theme-light *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business *) {
+  background-color: var(--theme-color-secondary);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .border-slate-100:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme][data-tier-scope="internal"] .border-slate-200:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-forbuz-theme][data-tier-scope="internal"] .border-slate-200\/80:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business) {
+  border-color: var(--theme-color-border);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .border-slate-300:not(.theme-light):not(.theme-light *):not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business) {
+  border-color: var(--theme-color-border-strong);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .divide-slate-100 > :not(:last-child),
+html[data-forbuz-theme][data-tier-scope="internal"] .divide-slate-200\/60 > :not(:last-child) {
+  border-color: var(--theme-color-border);
+}
+
+/* Semantic Typography */
+html[data-forbuz-theme][data-tier-scope="internal"] .text-slate-900:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *),
+html[data-forbuz-theme][data-tier-scope="internal"] .text-slate-800:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *) {
+  color: var(--theme-color-text);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .text-slate-700:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *),
+html[data-forbuz-theme][data-tier-scope="internal"] .text-slate-600:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *) {
+  color: var(--theme-color-text-secondary);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .text-slate-500:not(.theme-light):not(.theme-light *):not(.fb-finance-highlight *):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-tier-business):not(.fb-tier-business *) {
+  color: var(--theme-color-text-muted);
+}
+
+/* App Shell & Navigation */
+html[data-forbuz-theme][data-tier-scope="internal"] aside {
+  background-color: var(--theme-color-surface);
+  border-right-color: var(--theme-color-border);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] header.md\:hidden {
+  background-color: var(--theme-color-surface);
+  border-bottom-color: var(--theme-color-border);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] [aria-label="Navigasi utama"] a {
+  border-radius: var(--theme-radius-md);
+  transition:
+    background-color var(--theme-motion-fast) var(--theme-easing-standard),
+    color var(--theme-motion-fast) var(--theme-easing-standard);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background-color: var(--theme-color-secondary);
+  color: var(--theme-color-primary);
+  font-weight: 600;
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-sidebar-upgrade-card {
+  background-color: var(--theme-color-surface-subtle);
+  border-color: var(--theme-color-border);
+  border-radius: var(--theme-radius-lg);
+}
+
+/* Buttons & Form Accent Controls */
+html[data-forbuz-theme][data-tier-scope="internal"] input[type="checkbox"],
+html[data-forbuz-theme][data-tier-scope="internal"] input[type="radio"] {
+  accent-color: var(--theme-color-primary);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *),
+html[data-forbuz-theme][data-tier-scope="internal"] a.bg-brand-600 {
+  background-color: var(--theme-color-primary);
+  color: var(--theme-color-primary-foreground);
+  border-radius: var(--theme-radius-md);
+  transition:
+    background-color var(--theme-motion-fast) var(--theme-easing-standard),
+    transform var(--theme-motion-fast) var(--theme-easing-standard),
+    box-shadow var(--theme-motion-fast) var(--theme-easing-standard);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):hover:not(:disabled),
+html[data-forbuz-theme][data-tier-scope="internal"] a.bg-brand-600:hover {
+  background-color: var(--theme-color-primary-hover);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html[data-forbuz-theme][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html[data-forbuz-theme][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html[data-forbuz-theme][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  background-color: var(--theme-color-surface);
+  border-color: var(--theme-color-border-strong);
+  color: var(--theme-color-text);
+  border-radius: var(--theme-radius-md);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] button.bg-brand-50,
+html[data-forbuz-theme][data-tier-scope="internal"] a.bg-brand-50 {
+  background-color: var(--theme-color-secondary);
+  color: var(--theme-color-primary);
+  border-radius: var(--theme-radius-md);
+}
+
+/* Inputs, Selects, Textareas & Focus Rings */
+html[data-forbuz-theme][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html[data-forbuz-theme][data-tier-scope="internal"] select.border,
+html[data-forbuz-theme][data-tier-scope="internal"] textarea.border {
+  background-color: var(--theme-color-surface);
+  border-color: var(--theme-color-border-strong);
+  color: var(--theme-color-text);
+  border-radius: var(--theme-radius-md);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--theme-color-focus);
+  outline-offset: 2px;
+}
+
+/* Highlight Banners, Empty Hero Badges & Neutral Prompt Banners */
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-finance-highlight {
+  background: linear-gradient(135deg, var(--theme-color-primary) 0%, var(--theme-color-accent) 100%);
+  color: var(--theme-color-primary-foreground);
+  border-radius: var(--theme-radius-xl);
+  box-shadow: var(--theme-shadow-elevated);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50,
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50\/90 {
+  color: color-mix(in srgb, var(--theme-color-primary-foreground) 90%, transparent);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-empty-hero-badge {
+  background: linear-gradient(135deg, var(--theme-color-primary) 0%, var(--theme-color-accent) 100%);
+  color: var(--theme-color-primary-foreground);
+  border: 1px solid color-mix(in srgb, var(--theme-color-primary-foreground) 24%, transparent);
+  box-shadow: var(--theme-shadow-elevated);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-starter-neutral-banner {
+  background-color: var(--theme-color-surface-subtle);
+  border-color: var(--theme-color-border-strong);
+  border-radius: var(--theme-radius-lg);
+  box-shadow: var(--theme-shadow-card);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-icon {
+  background-color: var(--theme-color-surface);
+  border-color: var(--theme-color-border-strong);
+  color: var(--theme-color-primary);
+  border-radius: var(--theme-radius-md);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-title {
+  color: var(--theme-color-text);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-desc {
+  color: var(--theme-color-text-secondary);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-cta {
+  background-color: var(--theme-color-surface);
+  border-color: var(--theme-color-border-strong);
+  color: var(--theme-color-text);
+  border-radius: var(--theme-radius-md);
+}
+
+/* Modals, Popovers, Tooltips & Semantic Toasts */
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-modal-backdrop,
+html[data-forbuz-theme][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(15, 23, 42, 0.44);
+  -webkit-backdrop-filter: blur(var(--theme-backdrop-blur));
+  backdrop-filter: blur(var(--theme-backdrop-blur));
+}
+
+html.dark[data-forbuz-theme][data-tier-scope="internal"] .fb-modal-backdrop,
+html.theme-dark[data-forbuz-theme][data-tier-scope="internal"] .fb-modal-backdrop,
+html.dark[data-forbuz-theme][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]),
+html.theme-dark[data-forbuz-theme][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(2, 6, 23, 0.72);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .fb-modal-panel,
+html[data-forbuz-theme][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+  background-color: var(--theme-color-surface);
+  border-color: var(--theme-color-border);
+  box-shadow: var(--theme-shadow-elevated);
+}
+
+@media (min-width: 640px) {
+  html[data-forbuz-theme][data-tier-scope="internal"] .fb-modal-panel,
+  html[data-forbuz-theme][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+    border-radius: var(--theme-radius-xl);
+  }
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html[data-forbuz-theme][data-tier-scope="internal"] [role="listbox"],
+html[data-forbuz-theme][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]),
+html[data-forbuz-theme][data-tier-scope="internal"] [role="tooltip"] {
+  background-color: var(--theme-color-surface-elevated);
+  border-color: var(--theme-color-border);
+  box-shadow: var(--theme-shadow-popover);
+}
+
+.fb-toast {
+  background-color: var(--theme-color-surface-elevated);
+  border: var(--theme-border-width) solid var(--theme-color-border-strong);
+  border-radius: var(--theme-radius-md);
+  box-shadow: var(--theme-shadow-popover);
+  color: var(--theme-color-text);
+  transition:
+    background-color var(--theme-motion-fast) var(--theme-easing-standard),
+    border-color var(--theme-motion-fast) var(--theme-easing-standard),
+    box-shadow var(--theme-motion-fast) var(--theme-easing-standard);
+}
+
+.fb-toast-icon {
+  background-color: color-mix(in srgb, var(--theme-color-success) 14%, transparent);
+  color: var(--theme-color-success);
+}
+
+.fb-toast-text {
+  color: var(--theme-color-text);
+}
+
+.fb-toast-dismiss {
+  color: var(--theme-color-text-muted);
+}
+
+.fb-toast-dismiss:hover {
+  color: var(--theme-color-text);
+  background-color: var(--theme-color-secondary);
+}
+
+.fb-toast-progress {
+  background-color: var(--theme-color-success);
+}
+
+html[data-forbuz-theme="starter"][data-tier-scope="internal"] .fb-toast-progress {
+  display: none;
+}
+
+/* Tables, Progressbars & Skeletons */
+html[data-forbuz-theme][data-tier-scope="internal"] table thead th {
+  background-color: var(--theme-color-surface-subtle);
+  border-bottom: 1px solid var(--theme-color-border);
+  color: var(--theme-color-text-secondary);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] table tbody tr {
+  border-color: var(--theme-color-border);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] table tbody tr:hover {
+  background-color: var(--theme-color-secondary);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] [role="progressbar"] {
+  background-color: var(--theme-color-secondary);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] [role="progressbar"] > div {
+  background-color: var(--theme-color-primary);
+  transition-duration: var(--theme-motion-slow);
+  transition-timing-function: var(--theme-easing-standard);
+}
+
+html[data-forbuz-theme][data-tier-scope="internal"] .animate-pulse {
+  background-color: var(--theme-color-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-forbuz-theme][data-tier-scope="internal"] *,
+  html[data-forbuz-theme][data-tier-scope="internal"] *::before,
+  html[data-forbuz-theme][data-tier-scope="internal"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* =================================
+   FORBUZ STARTER — ESSENTIAL VISUAL EXPERIENCE
+   Scoped strictly to internal workspace (isolated from public routes)
+================================= */
+
+html[data-tier="starter"][data-tier-scope="internal"] {
+  /* Starter Light Semantic Tokens */
+  --starter-accent: #64748b;
+  --starter-accent-strong: #475569;
+  --starter-accent-hover: #334155;
+  --starter-accent-active: #1e293b;
+  --starter-accent-soft: #f1f5f9;
+  --starter-canvas: #f8fafc;
+  --starter-surface: #ffffff;
+  --starter-surface-muted: #f8fafc;
+  --starter-surface-hover: #f1f5f9;
+  --starter-border: #e2e8f0;
+  --starter-border-strong: #cbd5e1;
+  --starter-text-primary: #0f172a;
+  --starter-text-secondary: #475569;
+  --starter-text-muted: #526277;
+
+  /* Unified Tier Semantic Tokens */
+  --tier-accent: var(--starter-accent);
+  --tier-accent-strong: var(--starter-accent-strong);
+  --tier-accent-soft: var(--starter-accent-soft);
+
+  --app-canvas: var(--starter-canvas);
+  --surface-1: var(--starter-surface);
+  --surface-2: var(--starter-surface-muted);
+  --surface-3: var(--starter-surface-hover);
+
+  --border-default: var(--starter-border);
+  --border-strong: var(--starter-border-strong);
+
+  --text-primary: var(--starter-text-primary);
+  --text-secondary: var(--starter-text-secondary);
+  --text-muted: var(--starter-text-muted);
+
+  --shadow-none: none;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-popover: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-modal: 0 12px 32px rgba(15, 23, 42, 0.12);
+
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --radius-modal: 16px;
+
+  --motion-fast: 110ms;
+  --motion-normal: 120ms;
+  --motion-enter: 140ms;
+  --motion-progress: 180ms;
+
+  /* Map Brand Scale to Neutral Slate */
+  --color-brand-50: #f8fafc;
+  --color-brand-100: #f1f5f9;
+  --color-brand-200: #e2e8f0;
+  --color-brand-300: #cbd5e1;
+  --color-brand-400: #94a3b8;
+  --color-brand-500: #64748b;
+  --color-brand-600: #475569;
+  --color-brand-700: #334155;
+  --color-brand-800: #1e293b;
+  --color-brand-900: #0f172a;
+  --color-brand-950: #020617;
+
+  --fb-bg-canvas: #f8fafc;
+  --fb-bg-surface: #ffffff;
+  --fb-bg-subtle: #f8fafc;
+  --fb-bg-muted: #f1f5f9;
+  --fb-bg-elevated: #e2e8f0;
+  --fb-border-subtle: #f1f5f9;
+  --fb-border-default: #e2e8f0;
+  --fb-border-strong: #cbd5e1;
+  --fb-text-primary: #0f172a;
+  --fb-text-secondary: #334155;
+  --fb-text-muted: #526277;
+  --fb-text-faint: #64748b;
+
+  --fb-canvas-bg: #f8fafc;
+  --fb-highlight-bg: #334155;
+  --fb-highlight-shadow: var(--shadow-card);
+  --fb-highlight-cta-text: #1e293b;
+  --fb-highlight-cta-hover: #f1f5f9;
+}
+
+/* Intentional Starter Dark Token Pair (Spec §15.5) */
+html.dark[data-tier="starter"][data-tier-scope="internal"],
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] {
+  --starter-accent: #94a3b8;
+  --starter-accent-strong: #475569;
+  --starter-accent-hover: #526277;
+  --starter-accent-active: #334155;
+  --starter-accent-soft: #1e293b;
+  --starter-canvas: #0b1120;
+  --starter-surface: #0f172a;
+  --starter-surface-muted: #111b2e;
+  --starter-surface-hover: #1e293b;
+  --starter-border: #263348;
+  --starter-border-strong: #334155;
+  --starter-text-primary: #f1f5f9;
+  --starter-text-secondary: #cbd5e1;
+  --starter-text-muted: #94a3b8;
+
+  --shadow-card: 0 1px 2px rgba(2, 6, 23, 0.34);
+  --shadow-popover: 0 4px 12px rgba(2, 6, 23, 0.44);
+  --shadow-modal: 0 12px 32px rgba(2, 6, 23, 0.58);
+
+  --fb-bg-canvas: #0b1120;
+  --fb-bg-surface: #0f172a;
+  --fb-bg-subtle: #111b2e;
+  --fb-bg-muted: #1e293b;
+  --fb-bg-elevated: #273549;
+  --fb-border-subtle: #1e293b;
+  --fb-border-default: #263348;
+  --fb-border-strong: #334155;
+  --fb-text-primary: #f1f5f9;
+  --fb-text-secondary: #cbd5e1;
+  --fb-text-muted: #94a3b8;
+  --fb-text-faint: #64748b;
+
+  --fb-brand-soft-bg: #1e293b;
+  --fb-brand-soft-bg-strong: rgba(148, 163, 184, 0.22);
+  --fb-brand-soft-hover: rgba(148, 163, 184, 0.2);
+  --fb-brand-soft-hover-strong: rgba(148, 163, 184, 0.28);
+  --fb-brand-border: #334155;
+  --fb-brand-border-strong: #475569;
+  --fb-brand-text-dark: #cbd5e1;
+  --fb-brand-text-light-dark: #e2e8f0;
+  --fb-brand-text-heading-dark: #f1f5f9;
+
+  --fb-canvas-dark-bg: #0b1120;
+  --fb-highlight-dark-bg: #1e293b;
+}
+
+/* 1. Flat Neutral Canvas & Removal of Ambient Gradient / Decorative Blobs */
+html[data-tier="starter"][data-tier-scope="internal"] body,
+html[data-tier="starter"][data-tier-scope="internal"] .fb-finance-canvas {
+  background: var(--app-canvas);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-ambient-wave,
+html[data-tier="starter"][data-tier-scope="internal"] .fb-hero-orb-accent {
+  display: none !important;
+}
+
+/* Remove glassmorphism blurs across internal Starter surfaces */
+html[data-tier="starter"][data-tier-scope="internal"] [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 2. Calm Slate Summary Highlight Banner (Replaces Electric Blue Gradient) */
+html[data-tier="starter"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-bg);
+  border: 1px solid var(--starter-accent-active);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+html.dark[data-tier="starter"][data-tier-scope="internal"] .fb-finance-highlight,
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-dark-bg);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-finance-highlight > svg {
+  display: none;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50,
+html[data-tier="starter"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50\/90 {
+  color: #e2e8f0;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-highlight-pill-cta {
+  background-color: #ffffff;
+  color: var(--fb-highlight-cta-text);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-none);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover {
+  background-color: var(--fb-highlight-cta-hover);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-highlight-pill-ghost {
+  border-radius: var(--radius-control);
+}
+
+/* 3. Surfaces, Cards, Borders & Level-1 Elevation */
+html[data-tier="starter"][data-tier-scope="internal"] .fb-finance-surface:not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business) {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] section.rounded-3xl,
+html[data-tier="starter"][data-tier-scope="internal"] section.rounded-\[26px\]:not(.fb-tier-plus):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-tier="starter"][data-tier-scope="internal"] section.rounded-\[28px\],
+html[data-tier="starter"][data-tier-scope="internal"] div.fb-finance-surface.rounded-3xl,
+html[data-tier="starter"][data-tier-scope="internal"] div.fb-finance-surface.rounded-\[28px\] {
+  border-radius: var(--radius-card);
+}
+
+/* Calm Neutral Prompt Banners & Sidebar Upgrade Card */
+html[data-tier="starter"][data-tier-scope="internal"] .fb-starter-neutral-banner {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-icon {
+  background-color: var(--surface-3);
+  border-color: var(--border-default);
+  color: var(--text-secondary);
+  border-radius: var(--radius-control);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-title {
+  color: var(--text-primary);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-desc {
+  color: var(--text-secondary);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-cta {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-none);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-starter-neutral-banner .fb-starter-neutral-cta:hover {
+  background-color: var(--surface-3);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-sidebar-upgrade-card {
+  background-color: var(--surface-2);
+  border-color: var(--border-default);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-none);
+}
+
+/* Preserve Product Tier Showcase Identity Inside Upgrade & Billing Cards */
+html[data-tier="starter"][data-tier-scope="internal"] .fb-tier-pro {
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #b8d7ff;
+  --color-brand-300: #85bcff;
+  --color-brand-400: #3b9eff;
+  --color-brand-500: #019ffd;
+  --color-brand-600: #0063ff;
+  --color-brand-700: #0052d6;
+  --color-brand-800: #003ea3;
+  --color-brand-900: #002867;
+  --color-brand-950: #001a45;
+  --fb-brand-soft-bg: rgba(37, 99, 235, 0.15);
+  --fb-brand-soft-bg-strong: rgba(37, 99, 235, 0.24);
+  --fb-brand-border: rgba(59, 130, 246, 0.32);
+  --fb-brand-text-dark: #60a5fa;
+  --fb-brand-text-light-dark: #93c5fd;
+}
+
+/* 4. Sidebar & App Shell (Spec §9) */
+html[data-tier="starter"][data-tier-scope="internal"] aside {
+  background-color: var(--surface-1);
+  border-right-color: var(--border-default);
+  box-shadow: var(--shadow-none);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] header.md\:hidden {
+  background-color: var(--surface-1);
+  border-bottom-color: var(--border-default);
+  box-shadow: var(--shadow-none);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a {
+  border-radius: var(--radius-control);
+  transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background-color: var(--surface-3);
+  color: #334155;
+  font-weight: 600;
+}
+
+html.dark[data-tier="starter"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"],
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background-color: var(--surface-3);
+  color: var(--text-primary);
+}
+
+/* 5. Button Hierarchy, Radii & Direct Press Feedback (Spec §7 & §10) */
+html[data-tier="starter"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2),
+html[data-tier="starter"][data-tier-scope="internal"] a.bg-brand-600 {
+  background-color: var(--starter-accent-strong);
+  color: #ffffff;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-none);
+}
+
+html.dark[data-tier="starter"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2),
+html.dark[data-tier="starter"][data-tier-scope="internal"] a.bg-brand-600,
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2),
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] a.bg-brand-600 {
+  border-color: #64748b;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):hover:not(:disabled),
+html[data-tier="starter"][data-tier-scope="internal"] a.bg-brand-600:hover {
+  background-color: var(--starter-accent-hover);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):active:not(:disabled),
+html[data-tier="starter"][data-tier-scope="internal"] a.bg-brand-600:active {
+  background-color: var(--starter-accent-active);
+  transform: none;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):disabled {
+  background-color: var(--surface-3);
+  color: var(--text-muted);
+  border-color: var(--border-default);
+  opacity: 1;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600 {
+  background-color: #0063ff;
+  border-color: transparent;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600:hover:not(:disabled) {
+  background-color: #0052d6;
+}
+
+/* Secondary Outlined Controls */
+html[data-tier="starter"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html[data-tier="starter"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html[data-tier="starter"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html[data-tier="starter"][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  color: #334155;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-none);
+}
+
+html.dark[data-tier="starter"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html.dark[data-tier="starter"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] a.bg-white.border-slate-200 {
+  color: var(--text-secondary);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]):hover:not(:disabled),
+html[data-tier="starter"][data-tier-scope="internal"] a.bg-white.border-slate-200:hover {
+  background-color: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* Soft / Tertiary Brand Buttons */
+html[data-tier="starter"][data-tier-scope="internal"] button.bg-brand-50,
+html[data-tier="starter"][data-tier-scope="internal"] a.bg-brand-50 {
+  background-color: var(--surface-3);
+  color: #334155;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-none);
+}
+
+html.dark[data-tier="starter"][data-tier-scope="internal"] button.bg-brand-50,
+html.dark[data-tier="starter"][data-tier-scope="internal"] a.bg-brand-50,
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] button.bg-brand-50,
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] a.bg-brand-50 {
+  color: var(--text-secondary);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] button.bg-brand-50:hover:not(:disabled),
+html[data-tier="starter"][data-tier-scope="internal"] a.bg-brand-50:hover {
+  background-color: var(--border-default);
+}
+
+/* Eliminate Spring / Bounce Transform on Button Press */
+html[data-tier="starter"][data-tier-scope="internal"] button:active,
+html[data-tier="starter"][data-tier-scope="internal"] a:active {
+  transform: none;
+}
+
+/* Segmented Tabs & Duration Groups */
+html[data-tier="starter"][data-tier-scope="internal"] [role="tablist"].rounded-full,
+html[data-tier="starter"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full {
+  border-radius: 12px;
+  background-color: var(--surface-2);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-none);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"],
+html[data-tier="starter"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full button {
+  border-radius: 9px;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"] {
+  background-color: var(--surface-1);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+}
+
+/* 6. Inputs, Form Controls & Accessible Focus Rings (Spec §8 & §14) */
+html[data-tier="starter"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html[data-tier="starter"][data-tier-scope="internal"] select.border,
+html[data-tier="starter"][data-tier-scope="internal"] textarea.border {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  border-radius: var(--radius-control);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):disabled,
+html[data-tier="starter"][data-tier-scope="internal"] select:disabled,
+html[data-tier="starter"][data-tier-scope="internal"] textarea:disabled {
+  background-color: var(--surface-3);
+  border-color: var(--border-default);
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--starter-accent-strong);
+  outline-offset: 2px;
+}
+
+html.dark[data-tier="starter"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible,
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline-color: #94a3b8;
+}
+
+/* 7. Modals & Popovers Elevation + Backdrop (Spec §5.2, §5.3, §11) */
+html[data-tier="starter"][data-tier-scope="internal"] .fb-modal-backdrop,
+html[data-tier="starter"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(15, 23, 42, 0.44);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: fbFadeIn var(--motion-normal) ease-out backwards;
+}
+
+html.dark[data-tier="starter"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.dark[data-tier="starter"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]),
+html.theme-dark[data-tier="starter"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(2, 6, 23, 0.72);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] .fb-modal-panel,
+html[data-tier="starter"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-modal);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: fbStarterModalIn var(--motion-enter) ease-out backwards;
+}
+
+@media (min-width: 640px) {
+  html[data-tier="starter"][data-tier-scope="internal"] .fb-modal-panel,
+  html[data-tier="starter"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+    border-radius: var(--radius-modal);
+  }
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html[data-tier="starter"][data-tier-scope="internal"] [role="listbox"],
+html[data-tier="starter"][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]) {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-popover);
+}
+
+/* 8. Tables & Live Sheet Readability (Spec §12) */
+html[data-tier="starter"][data-tier-scope="internal"] table thead th {
+  background-color: var(--surface-2);
+  border-bottom: 1px solid var(--border-default);
+  color: var(--text-secondary);
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] table tbody tr:hover {
+  background-color: var(--surface-2);
+}
+
+/* 9. Motion Tuning & Static Loading Skeletons (Spec §10 & §13) */
+html[data-tier="starter"][data-tier-scope="internal"] .fb-panel-enter {
+  animation: fbPanelIn 100ms ease-out backwards;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] :is(button, a, input, select, textarea) {
+  transition-duration: var(--motion-fast);
+  transition-timing-function: ease-out;
+}
+
+html[data-tier="starter"][data-tier-scope="internal"] [role="progressbar"] > div {
+  transition-duration: var(--motion-progress);
+  transition-timing-function: ease-out;
+}
+
+/* Static skeleton placeholders (avoid continuous decorative shimmer) */
+html[data-tier="starter"][data-tier-scope="internal"] .animate-pulse {
+  animation: none;
+  background-color: var(--surface-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tier="starter"][data-tier-scope="internal"] *,
+  html[data-tier="starter"][data-tier-scope="internal"] *::before,
+  html[data-tier="starter"][data-tier-scope="internal"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* =================================
+   FORBUZ PLUS — DYNAMIC VISUAL EXPERIENCE
+   Scoped strictly to internal workspace (isolated from public routes)
+================================= */
+
+@keyframes fbPlusModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fbPlusPopoverIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fbPlusShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] {
+  /* Plus Light Semantic Tokens (WCAG AA Checked) */
+  --plus-accent: #059669;
+  --plus-accent-strong: #047857;
+  --plus-accent-deep: #065f46;
+  --plus-accent-soft: #d1fae5;
+  --plus-accent-muted: #ecfdf5;
+  --plus-canvas: #f5fbf8;
+  --plus-surface: #ffffff;
+  --plus-surface-muted: #f0fdf4;
+  --plus-surface-hover: #ecfdf5;
+  --plus-border: #dcefe5;
+  --plus-border-strong: #b7dcc9;
+  --plus-text-primary: #10251d;
+  --plus-text-secondary: #52685d;
+  --plus-text-muted: #586c62;
+
+  /* Unified Tier Semantic Tokens */
+  --tier-accent: var(--plus-accent);
+  --tier-accent-strong: var(--plus-accent-strong);
+  --tier-accent-soft: var(--plus-accent-soft);
+
+  --app-canvas: var(--plus-canvas);
+  --surface-1: var(--plus-surface);
+  --surface-2: var(--plus-surface-muted);
+  --surface-3: var(--plus-surface-hover);
+
+  --border-default: var(--plus-border);
+  --border-strong: var(--plus-border-strong);
+
+  --text-primary: var(--plus-text-primary);
+  --text-secondary: var(--plus-text-secondary);
+  --text-muted: var(--plus-text-muted);
+
+  --shadow-none: none;
+  --plus-shadow-card: 0 4px 14px rgba(16, 185, 129, 0.07);
+  --plus-shadow-hover: 0 8px 20px rgba(16, 185, 129, 0.11);
+  --plus-shadow-popover: 0 10px 26px rgba(15, 60, 42, 0.11);
+  --plus-shadow-modal: 0 18px 42px rgba(15, 60, 42, 0.15);
+
+  --radius-card: 16px;
+  --radius-control: 11px;
+  --radius-modal: 18px;
+
+  --motion-fast: 140ms;
+  --motion-normal: 170ms;
+  --motion-enter: 180ms;
+  --motion-progress: 240ms;
+  --ease-plus: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Map Brand Scale to Vibrant Emerald */
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #047857;
+  --color-brand-700: #065f46;
+  --color-brand-800: #064e3b;
+  --color-brand-900: #022c22;
+  --color-brand-950: #021f18;
+
+  --fb-bg-canvas: #f5fbf8;
+  --fb-bg-surface: #ffffff;
+  --fb-bg-subtle: #f0fdf4;
+  --fb-bg-muted: #ecfdf5;
+  --fb-bg-elevated: #d1fae5;
+  --fb-border-subtle: #e6f4ec;
+  --fb-border-default: #dcefe5;
+  --fb-border-strong: #b7dcc9;
+  --fb-text-primary: #10251d;
+  --fb-text-secondary: #52685d;
+  --fb-text-muted: #586c62;
+  --fb-text-faint: #6b8075;
+
+  --fb-canvas-bg:
+    radial-gradient(62% 38% at 88% 4%, rgba(16, 185, 129, 0.085) 0%, rgba(245, 251, 248, 0) 70%),
+    radial-gradient(48% 34% at 10% 18%, rgba(52, 211, 153, 0.065) 0%, rgba(245, 251, 248, 0) 72%),
+    linear-gradient(180deg, #f1fbf6 0%, #f5fbf8 42%, #f8fcfa 100%);
+  --fb-highlight-bg: linear-gradient(135deg, #047857 0%, #065f46 100%);
+  --fb-highlight-shadow: 0 14px 32px -12px rgba(4, 120, 87, 0.34);
+  --fb-highlight-cta-text: #065f46;
+  --fb-highlight-cta-hover: #ecfdf5;
+}
+
+/* Intentional Plus Dark Token Pair (Spec §15.5) */
+html.dark[data-tier="plus"][data-tier-scope="internal"],
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] {
+  --plus-accent: #10b981;
+  --plus-accent-strong: #047857;
+  --plus-accent-deep: #6ee7b7;
+  --plus-accent-soft: rgba(16, 185, 129, 0.22);
+  --plus-accent-muted: rgba(16, 185, 129, 0.14);
+  --plus-canvas: #07130f;
+  --plus-surface: #0b1b15;
+  --plus-surface-muted: #10261e;
+  --plus-surface-hover: #143227;
+  --plus-border: #1b3a2e;
+  --plus-border-strong: #275342;
+  --plus-text-primary: #ecfdf5;
+  --plus-text-secondary: #c2d6cc;
+  --plus-text-muted: #93b0a2;
+
+  --plus-shadow-card: 0 4px 16px rgba(2, 12, 8, 0.38);
+  --plus-shadow-hover: 0 8px 24px rgba(2, 12, 8, 0.5);
+  --plus-shadow-popover: 0 12px 28px rgba(2, 12, 8, 0.58);
+  --plus-shadow-modal: 0 20px 44px rgba(2, 12, 8, 0.72);
+
+  --fb-bg-canvas: #07130f;
+  --fb-bg-surface: #0b1b15;
+  --fb-bg-subtle: #10261e;
+  --fb-bg-muted: #143227;
+  --fb-bg-elevated: #1b3a2e;
+  --fb-border-subtle: #132c23;
+  --fb-border-default: #1b3a2e;
+  --fb-border-strong: #275342;
+  --fb-text-primary: #ecfdf5;
+  --fb-text-secondary: #c2d6cc;
+  --fb-text-muted: #93b0a2;
+  --fb-text-faint: #6b8f7e;
+
+  --fb-brand-soft-bg: rgba(16, 185, 129, 0.14);
+  --fb-brand-soft-bg-strong: rgba(16, 185, 129, 0.24);
+  --fb-brand-soft-hover: rgba(16, 185, 129, 0.22);
+  --fb-brand-soft-hover-strong: rgba(16, 185, 129, 0.3);
+  --fb-brand-border: rgba(52, 211, 153, 0.28);
+  --fb-brand-border-strong: rgba(52, 211, 153, 0.44);
+  --fb-brand-text-dark: #34d399;
+  --fb-brand-text-light-dark: #6ee7b7;
+  --fb-brand-text-heading-dark: #ecfdf5;
+
+  --fb-canvas-dark-bg:
+    radial-gradient(60% 38% at 88% 4%, rgba(16, 185, 129, 0.12) 0%, rgba(7, 19, 15, 0) 72%),
+    radial-gradient(48% 34% at 10% 18%, rgba(52, 211, 153, 0.08) 0%, rgba(7, 19, 15, 0) 72%),
+    linear-gradient(180deg, #091813 0%, #07130f 45%, #081510 100%);
+  --fb-highlight-dark-bg: linear-gradient(135deg, #065f46 0%, #064e3b 100%);
+}
+
+/* 1. Fresh Mint Ambient Canvas, Wave & Hero Orbs (Spec §4) */
+html[data-tier="plus"][data-tier-scope="internal"] body {
+  background-color: var(--app-canvas);
+  color: var(--text-primary);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-finance-canvas {
+  background: var(--fb-canvas-bg);
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] .fb-finance-canvas,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .fb-finance-canvas {
+  background: var(--fb-canvas-dark-bg);
+}
+
+@media (max-width: 767px) {
+  html[data-tier="plus"][data-tier-scope="internal"] .fb-finance-canvas {
+    background:
+      radial-gradient(70% 26% at 88% 2%, rgba(16, 185, 129, 0.05) 0%, rgba(245, 251, 248, 0) 70%),
+      var(--plus-canvas);
+  }
+
+  html.dark[data-tier="plus"][data-tier-scope="internal"] .fb-finance-canvas,
+  html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .fb-finance-canvas {
+    background:
+      radial-gradient(70% 26% at 88% 2%, rgba(16, 185, 129, 0.07) 0%, rgba(7, 19, 15, 0) 70%),
+      var(--plus-canvas);
+  }
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-ambient-wave {
+  color: rgba(16, 185, 129, 0.14);
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] .fb-ambient-wave,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .fb-ambient-wave {
+  color: rgba(16, 185, 129, 0.09);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-hero-orb-accent > div:first-child {
+  background-color: rgba(16, 185, 129, 0.22);
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] .fb-hero-orb-accent > div:first-child,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .fb-hero-orb-accent > div:first-child {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-hero-orb-accent > div:last-child {
+  background: linear-gradient(135deg, #10b981 0%, #047857 100%);
+  box-shadow: 0 12px 26px -8px rgba(4, 120, 87, 0.28);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+/* 2. Selective Emerald Highlight Banner (Spec §4 & §5) */
+html[data-tier="plus"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-bg);
+  border: 1px solid rgba(4, 120, 87, 0.38);
+  border-radius: 20px;
+  box-shadow: var(--fb-highlight-shadow);
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] .fb-finance-highlight,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-dark-bg);
+  border-color: rgba(52, 211, 153, 0.28);
+  box-shadow: 0 16px 36px -12px rgba(2, 12, 8, 0.72);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50,
+html[data-tier="plus"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50\/90 {
+  color: #ecfdf5;
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-highlight-pill-cta {
+  background-color: #ffffff;
+  color: var(--fb-highlight-cta-text);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  box-shadow: 0 4px 12px rgba(4, 120, 87, 0.18);
+  transition:
+    background-color var(--motion-fast) var(--ease-plus),
+    transform var(--motion-fast) var(--ease-plus),
+    box-shadow var(--motion-fast) var(--ease-plus);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover {
+  background-color: var(--fb-highlight-cta-hover);
+  box-shadow: 0 6px 16px rgba(4, 120, 87, 0.24);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-highlight-pill-ghost {
+  border-radius: var(--radius-control);
+  transition: background-color var(--motion-fast) var(--ease-plus), transform var(--motion-fast) var(--ease-plus);
+}
+
+/* 3. Soft Elevated Cards, Mint-Gray Borders & Interactive Hover Lift (Spec §5, §6, §10.3) */
+html[data-tier="plus"][data-tier-scope="internal"] .fb-finance-surface:not(.fb-tier-starter):not(.fb-tier-pro):not(.fb-tier-business) {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--plus-shadow-card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] section.rounded-3xl,
+html[data-tier="plus"][data-tier-scope="internal"] section.rounded-\[28px\],
+html[data-tier="plus"][data-tier-scope="internal"] div.fb-finance-surface.rounded-3xl,
+html[data-tier="plus"][data-tier-scope="internal"] div.fb-finance-surface.rounded-\[28px\] {
+  border-radius: var(--radius-card);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .border-slate-200:not(.fb-tier-starter):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-tier="plus"][data-tier-scope="internal"] .border-slate-200\/60:not(.fb-tier-starter):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-tier="plus"][data-tier-scope="internal"] .border-slate-200\/70:not(.fb-tier-starter):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-tier="plus"][data-tier-scope="internal"] .border-slate-200\/80:not(.fb-tier-starter):not(.fb-tier-pro):not(.fb-tier-business),
+html[data-tier="plus"][data-tier-scope="internal"] .border-slate-200\/90:not(.fb-tier-starter):not(.fb-tier-pro):not(.fb-tier-business) {
+  border-color: var(--border-default);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .divide-slate-200\/60 > :not(:last-child),
+html[data-tier="plus"][data-tier-scope="internal"] .divide-slate-100 > :not(:last-child) {
+  border-color: var(--border-default);
+}
+
+/* Harmonized Plus Light Typography */
+html:not(.dark):not(.theme-dark)[data-tier="plus"][data-tier-scope="internal"] .text-slate-900:not(.fb-tier-business *):not(.fb-tier-starter *):not(.fb-finance-highlight *) {
+  color: var(--text-primary);
+}
+
+html:not(.dark):not(.theme-dark)[data-tier="plus"][data-tier-scope="internal"] .text-slate-600:not(.fb-tier-business *):not(.fb-tier-starter *):not(.fb-finance-highlight *) {
+  color: var(--text-secondary);
+}
+
+html:not(.dark):not(.theme-dark)[data-tier="plus"][data-tier-scope="internal"] .text-slate-500:not(.fb-tier-business *):not(.fb-tier-starter *):not(.fb-finance-highlight *) {
+  color: var(--text-muted);
+}
+
+/* Interactive Card Elevation Transition & Hover Lift */
+html[data-tier="plus"][data-tier-scope="internal"] .fb-plus-interactive-card,
+html[data-tier="plus"][data-tier-scope="internal"] main a > .fb-finance-surface,
+html[data-tier="plus"][data-tier-scope="internal"] main .grid > a.rounded-2xl,
+html[data-tier="plus"][data-tier-scope="internal"] main .grid > div.rounded-2xl.cursor-pointer,
+html[data-tier="plus"][data-tier-scope="internal"] main .grid > button.rounded-2xl {
+  transition:
+    transform var(--motion-normal) var(--ease-plus),
+    box-shadow var(--motion-normal) var(--ease-plus),
+    border-color var(--motion-normal) var(--ease-plus),
+    background-color var(--motion-normal) var(--ease-plus);
+}
+
+@media (hover: hover) {
+  html[data-tier="plus"][data-tier-scope="internal"] .fb-plus-interactive-card:hover,
+  html[data-tier="plus"][data-tier-scope="internal"] main a:hover > .fb-finance-surface,
+  html[data-tier="plus"][data-tier-scope="internal"] main .grid > a.rounded-2xl:hover,
+  html[data-tier="plus"][data-tier-scope="internal"] main .grid > div.rounded-2xl.cursor-pointer:hover,
+  html[data-tier="plus"][data-tier-scope="internal"] main .grid > button.rounded-2xl:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: var(--plus-shadow-hover);
+  }
+
+  html[data-tier="plus"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@media (max-width: 767px) {
+  html[data-tier="plus"][data-tier-scope="internal"] {
+    --plus-shadow-card: 0 2px 10px rgba(16, 185, 129, 0.06);
+  }
+}
+
+/* Sidebar Upgrade Card & Dashboard Notification Prompt Banner */
+html[data-tier="plus"][data-tier-scope="internal"] .fb-sidebar-upgrade-card {
+  background-color: var(--surface-2);
+  border-color: var(--border-strong);
+  border-radius: 14px;
+  box-shadow: var(--plus-shadow-card);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-plus-notif-banner {
+  background-color: var(--surface-2);
+  border-color: var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--plus-shadow-card);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-icon {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  color: var(--plus-accent-strong);
+  border-radius: var(--radius-control);
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-icon,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-icon {
+  color: #34d399;
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-title {
+  color: var(--text-primary);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-desc {
+  color: var(--text-secondary);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-cta {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  color: var(--plus-accent-deep);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-none);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-cta:hover {
+  background-color: var(--surface-3);
+  border-color: var(--plus-accent);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner) {
+  border-radius: var(--radius-card);
+  box-shadow: var(--plus-shadow-card);
+}
+
+/* Preserve Product Tier Showcase Identities Inside Upgrade & Billing Cards */
+html[data-tier="plus"][data-tier-scope="internal"] .fb-tier-plus {
+  border-color: #34d399;
+  box-shadow: var(--plus-shadow-card);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-tier-pro {
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #b8d7ff;
+  --color-brand-300: #85bcff;
+  --color-brand-400: #3b9eff;
+  --color-brand-500: #019ffd;
+  --color-brand-600: #0063ff;
+  --color-brand-700: #0052d6;
+  --color-brand-800: #003ea3;
+  --color-brand-900: #002867;
+  --color-brand-950: #001a45;
+  --fb-brand-soft-bg: rgba(37, 99, 235, 0.15);
+  --fb-brand-soft-bg-strong: rgba(37, 99, 235, 0.24);
+  --fb-brand-border: rgba(59, 130, 246, 0.32);
+  --fb-brand-text-dark: #60a5fa;
+  --fb-brand-text-light-dark: #93c5fd;
+  --fb-brand-text-heading-dark: #dbeafe;
+}
+
+/* 4. Sidebar, Top Bar & Mobile Drawer (Spec §9) */
+html[data-tier="plus"][data-tier-scope="internal"] aside {
+  background-color: var(--surface-1);
+  border-right-color: var(--border-default);
+  box-shadow: 2px 0 14px rgba(16, 185, 129, 0.04);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] header.md\:hidden {
+  background-color: var(--surface-1);
+  border-bottom-color: var(--border-default);
+  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.04);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a {
+  border-radius: var(--radius-control);
+  transition:
+    background-color var(--motion-fast) var(--ease-plus),
+    color var(--motion-fast) var(--ease-plus),
+    box-shadow var(--motion-fast) var(--ease-plus);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]) {
+  background-color: var(--plus-surface-hover);
+  color: var(--plus-accent-deep);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background-color: var(--plus-accent-muted);
+  color: var(--plus-accent-deep);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.22);
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"],
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background-color: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.28);
+}
+
+/* 5. Dynamic Button Hierarchy & Tactile Feedback (Spec §7 & §10.1) */
+html[data-tier="plus"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta),
+html[data-tier="plus"][data-tier-scope="internal"] a.bg-brand-600 {
+  background-color: var(--plus-accent-strong);
+  color: #ffffff;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  box-shadow: 0 2px 6px rgba(4, 120, 87, 0.18);
+  transition:
+    background-color var(--motion-fast) var(--ease-plus),
+    transform var(--motion-fast) var(--ease-plus),
+    box-shadow var(--motion-fast) var(--ease-plus),
+    border-color var(--motion-fast) var(--ease-plus);
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(:disabled),
+html.dark[data-tier="plus"][data-tier-scope="internal"] a.bg-brand-600,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(:disabled),
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] a.bg-brand-600 {
+  border-color: rgba(52, 211, 153, 0.38);
+}
+
+@media (hover: hover) {
+  html[data-tier="plus"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):hover:not(:disabled),
+  html[data-tier="plus"][data-tier-scope="internal"] a.bg-brand-600:hover {
+    background-color: #065f46;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(4, 120, 87, 0.24);
+  }
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):active:not(:disabled),
+html[data-tier="plus"][data-tier-scope="internal"] a.bg-brand-600:active {
+  background-color: #064e3b;
+  transform: translateY(0) scale(0.985);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):disabled {
+  background-color: var(--surface-3);
+  color: var(--text-muted);
+  border-color: var(--border-default);
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600,
+html.dark[data-tier="plus"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600:not(:disabled),
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600:not(:disabled) {
+  background-color: #0063ff;
+  border-color: transparent;
+  box-shadow: 0 2px 6px rgba(0, 99, 255, 0.22);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600:hover:not(:disabled),
+html.dark[data-tier="plus"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600:hover:not(:disabled),
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600:hover:not(:disabled) {
+  background-color: #0052d6;
+  box-shadow: 0 4px 12px rgba(0, 99, 255, 0.28);
+}
+
+/* Secondary Outlined Controls */
+html[data-tier="plus"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html[data-tier="plus"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html[data-tier="plus"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html[data-tier="plus"][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  color: var(--plus-accent-deep);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-none);
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html.dark[data-tier="plus"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html.dark[data-tier="plus"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html.dark[data-tier="plus"][data-tier-scope="internal"] a.bg-white.border-slate-300,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  color: var(--text-primary);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]):hover:not(:disabled),
+html[data-tier="plus"][data-tier-scope="internal"] a.bg-white.border-slate-200:hover,
+html[data-tier="plus"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]):hover:not(:disabled),
+html[data-tier="plus"][data-tier-scope="internal"] a.bg-white.border-slate-300:hover {
+  background-color: var(--plus-surface-hover);
+  border-color: var(--plus-accent);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]):active:not(:disabled),
+html[data-tier="plus"][data-tier-scope="internal"] a.bg-white.border-slate-200:active {
+  transform: scale(0.985);
+}
+
+/* Soft / Tertiary Brand Buttons */
+html[data-tier="plus"][data-tier-scope="internal"] button.bg-brand-50,
+html[data-tier="plus"][data-tier-scope="internal"] a.bg-brand-50 {
+  background-color: var(--plus-accent-muted);
+  color: var(--plus-accent-strong);
+  border-radius: var(--radius-control);
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] button.bg-brand-50,
+html.dark[data-tier="plus"][data-tier-scope="internal"] a.bg-brand-50,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] button.bg-brand-50,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] a.bg-brand-50 {
+  color: #6ee7b7;
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] button.bg-brand-50:hover:not(:disabled),
+html[data-tier="plus"][data-tier-scope="internal"] a.bg-brand-50:hover {
+  background-color: var(--plus-accent-soft);
+  color: var(--plus-accent-deep);
+}
+
+/* Segmented Tabs & Duration Groups */
+html[data-tier="plus"][data-tier-scope="internal"] [role="tablist"].rounded-full,
+html[data-tier="plus"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full {
+  border-radius: 12px;
+  background-color: var(--surface-2);
+  border-color: var(--border-default);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"],
+html[data-tier="plus"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full button {
+  border-radius: 9px;
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"] {
+  background-color: var(--surface-1);
+  color: var(--plus-accent-deep);
+  box-shadow: var(--plus-shadow-card);
+}
+
+/* 6. Inputs, Form Controls & Accessible Focus Rings (Spec §8 & §14) */
+html[data-tier="plus"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html[data-tier="plus"][data-tier-scope="internal"] select.border,
+html[data-tier="plus"][data-tier-scope="internal"] textarea.border {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  border-radius: var(--radius-control);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:hover:not(:disabled),
+html[data-tier="plus"][data-tier-scope="internal"] select.border:hover:not(:disabled),
+html[data-tier="plus"][data-tier-scope="internal"] textarea.border:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):disabled,
+html[data-tier="plus"][data-tier-scope="internal"] select:disabled,
+html[data-tier="plus"][data-tier-scope="internal"] textarea:disabled {
+  background-color: var(--surface-3);
+  border-color: var(--border-default);
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--plus-accent-strong);
+  outline-offset: 2px;
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline-color: #34d399;
+}
+
+/* 7. Modals, Dropdowns & Popovers (Spec §5.2, §5.3, §10.2, §11) */
+html[data-tier="plus"][data-tier-scope="internal"] .fb-modal-backdrop,
+html[data-tier="plus"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(6, 32, 22, 0.44);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  animation: fbFadeIn 160ms ease-out backwards;
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.dark[data-tier="plus"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]),
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(2, 12, 8, 0.72);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-modal-panel,
+html[data-tier="plus"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--plus-shadow-modal);
+  animation: fbPlusModalIn var(--motion-enter) var(--ease-plus) backwards;
+}
+
+@media (min-width: 640px) {
+  html[data-tier="plus"][data-tier-scope="internal"] .fb-modal-panel,
+  html[data-tier="plus"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+    border-radius: var(--radius-modal);
+  }
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html[data-tier="plus"][data-tier-scope="internal"] [role="listbox"],
+html[data-tier="plus"][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]) {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--plus-shadow-popover);
+  animation: fbPlusPopoverIn 150ms var(--ease-plus) backwards;
+}
+
+/* 8. Tables & Live Sheet Readability (Spec §12) */
+html[data-tier="plus"][data-tier-scope="internal"] table thead th {
+  background-color: var(--surface-2);
+  border-bottom: 1px solid var(--border-default);
+  color: var(--plus-accent-deep);
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] table thead th,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] table thead th {
+  color: var(--text-secondary);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] table tbody tr {
+  transition: background-color var(--motion-fast) ease-out;
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] table tbody tr:hover {
+  background-color: var(--plus-surface-hover);
+}
+
+/* 9. Animated Progress & Emerald Loading Shimmer (Spec §10 & §13) */
+html[data-tier="plus"][data-tier-scope="internal"] .fb-panel-enter {
+  animation: fbPanelIn 160ms var(--ease-plus) backwards;
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] :is(button, a, input, select, textarea) {
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-plus);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] [role="progressbar"] > div {
+  transition-duration: var(--motion-progress);
+  transition-timing-function: var(--ease-plus);
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .animate-pulse {
+  background-image: linear-gradient(90deg, #eaf5ef 25%, #f5fbf8 50%, #eaf5ef 75%);
+  background-size: 200% 100%;
+  animation: fbPlusShimmer 1.5s linear infinite;
+}
+
+html[data-tier="plus"][data-tier-scope="internal"] .fb-finance-highlight .animate-pulse {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.14) 25%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.14) 75%
+  );
+}
+
+html.dark[data-tier="plus"][data-tier-scope="internal"] .animate-pulse,
+html.theme-dark[data-tier="plus"][data-tier-scope="internal"] .animate-pulse {
+  background-image: linear-gradient(90deg, #10261e 25%, #163429 50%, #10261e 75%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tier="plus"][data-tier-scope="internal"] *,
+  html[data-tier="plus"][data-tier-scope="internal"] *::before,
+  html[data-tier="plus"][data-tier-scope="internal"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+
+  html[data-tier="plus"][data-tier-scope="internal"] .animate-pulse {
+    animation: none !important;
+    background-image: none;
+    background-color: var(--surface-3);
+  }
+}
+
+/* =================================
+   FORBUZ PRO — PREMIUM PROFESSIONAL VISUAL EXPERIENCE
+   Scoped strictly to internal workspace (isolated from public routes)
+================================= */
+
+@keyframes fbProModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.975) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fbProPopoverIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fbProShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] {
+  /* Pro Light Semantic Tokens (WCAG AA Validated) */
+  --pro-accent: #2563eb;
+  --pro-accent-strong: #1d4ed8;
+  --pro-accent-deep: #1e40af;
+  --pro-accent-secondary: #4f46e5;
+  --pro-accent-indigo-deep: #4338ca;
+  --pro-accent-soft: #dbeafe;
+  --pro-accent-muted: #eff6ff;
+  --pro-canvas: #f4f7ff;
+  --pro-surface: #ffffff;
+  --pro-surface-muted: #f8faff;
+  --pro-surface-hover: #eef4ff;
+  --pro-border: #e1eaf8;
+  --pro-border-strong: #c8d8f0;
+  --pro-text-primary: #111827;
+  --pro-text-secondary: #475569;
+  --pro-text-muted: #5a6b82;
+
+  /* Unified Tier Semantic Tokens */
+  --tier-accent: var(--pro-accent);
+  --tier-accent-strong: var(--pro-accent-strong);
+  --tier-accent-secondary: var(--pro-accent-secondary);
+  --tier-accent-soft: var(--pro-accent-soft);
+  --tier-accent-muted: var(--pro-accent-muted);
+
+  --app-canvas: var(--pro-canvas);
+  --surface-1: var(--pro-surface);
+  --surface-2: var(--pro-surface-muted);
+  --surface-3: var(--pro-surface-hover);
+
+  --border-default: var(--pro-border);
+  --border-strong: var(--pro-border-strong);
+
+  --text-primary: var(--pro-text-primary);
+  --text-secondary: var(--pro-text-secondary);
+  --text-muted: var(--pro-text-muted);
+
+  /* Layered Elevation Ladder (Spec §5.2 - §5.3) */
+  --shadow-none: none;
+  --pro-shadow-none: none;
+  --pro-shadow-card: 0 4px 16px rgba(37, 99, 235, 0.06);
+  --pro-shadow-elevated: 0 12px 32px rgba(30, 64, 175, 0.1);
+  --pro-shadow-hover: 0 14px 34px rgba(30, 64, 175, 0.13);
+  --pro-shadow-popover: 0 12px 28px rgba(30, 64, 175, 0.14);
+  --pro-shadow-modal: 0 20px 48px rgba(15, 23, 42, 0.18);
+
+  --radius-card: 18px;
+  --radius-control: 11px;
+  --radius-modal: 20px;
+
+  --motion-fast: 160ms;
+  --motion-normal: 200ms;
+  --motion-page: 180ms;
+  --motion-enter: 220ms;
+  --motion-progress: 300ms;
+  --ease-pro: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Map Brand Scale to Confident Cobalt-Indigo */
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #2563eb;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+  --color-brand-800: #1e3a8a;
+  --color-brand-900: #172554;
+  --color-brand-950: #0f172a;
+
+  --fb-bg-canvas: #f4f7ff;
+  --fb-bg-surface: #ffffff;
+  --fb-bg-subtle: #f8faff;
+  --fb-bg-muted: #eef4ff;
+  --fb-bg-elevated: #dbeafe;
+  --fb-border-subtle: #edf2fc;
+  --fb-border-default: #e1eaf8;
+  --fb-border-strong: #c8d8f0;
+  --fb-text-primary: #111827;
+  --fb-text-secondary: #475569;
+  --fb-text-muted: #5a6b82;
+  --fb-text-faint: #64748b;
+
+  --fb-canvas-bg:
+    radial-gradient(62% 38% at 88% 4%, rgba(37, 99, 235, 0.08) 0%, rgba(244, 247, 255, 0) 70%),
+    radial-gradient(48% 34% at 10% 18%, rgba(79, 70, 229, 0.055) 0%, rgba(244, 247, 255, 0) 72%),
+    linear-gradient(180deg, #eff4ff 0%, #f4f7ff 46%, #f8faff 100%);
+  --fb-highlight-bg: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #4338ca 100%);
+  --fb-highlight-shadow: 0 16px 36px -12px rgba(30, 64, 175, 0.36);
+  --fb-highlight-cta-text: #1e40af;
+  --fb-highlight-cta-hover: #eff6ff;
+}
+
+/* Intentional Pro Dark Token Pair (Spec §16.5) */
+html.dark[data-tier="pro"][data-tier-scope="internal"],
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] {
+  --pro-accent: #60a5fa;
+  --pro-accent-strong: #2563eb;
+  --pro-accent-deep: #93c5fd;
+  --pro-accent-secondary: #818cf8;
+  --pro-accent-indigo-deep: #6366f1;
+  --pro-accent-soft: rgba(59, 130, 246, 0.22);
+  --pro-accent-muted: rgba(59, 130, 246, 0.14);
+  --pro-canvas: #060b18;
+  --pro-surface: #0b1426;
+  --pro-surface-muted: #111e38;
+  --pro-surface-hover: #162747;
+  --pro-border: #1d3158;
+  --pro-border-strong: #2c487a;
+  --pro-text-primary: #f1f5ff;
+  --pro-text-secondary: #bfd0ee;
+  --pro-text-muted: #94aad1;
+
+  --pro-shadow-card: 0 4px 18px rgba(2, 6, 23, 0.44);
+  --pro-shadow-elevated: 0 12px 32px rgba(2, 6, 23, 0.56);
+  --pro-shadow-hover: 0 14px 34px rgba(2, 6, 23, 0.62);
+  --pro-shadow-popover: 0 14px 32px rgba(2, 6, 23, 0.66);
+  --pro-shadow-modal: 0 22px 48px rgba(2, 6, 23, 0.8);
+
+  --fb-bg-canvas: #060b18;
+  --fb-bg-surface: #0b1426;
+  --fb-bg-subtle: #111e38;
+  --fb-bg-muted: #162747;
+  --fb-bg-elevated: #1d3158;
+  --fb-border-subtle: #14223e;
+  --fb-border-default: #1d3158;
+  --fb-border-strong: #2c487a;
+  --fb-text-primary: #f1f5ff;
+  --fb-text-secondary: #bfd0ee;
+  --fb-text-muted: #94aad1;
+  --fb-text-faint: #6c84b0;
+
+  --fb-brand-soft-bg: rgba(59, 130, 246, 0.16);
+  --fb-brand-soft-bg-strong: rgba(59, 130, 246, 0.26);
+  --fb-brand-soft-hover: rgba(59, 130, 246, 0.24);
+  --fb-brand-soft-hover-strong: rgba(59, 130, 246, 0.34);
+  --fb-brand-border: rgba(96, 165, 250, 0.32);
+  --fb-brand-border-strong: rgba(96, 165, 250, 0.48);
+  --fb-brand-text-dark: #60a5fa;
+  --fb-brand-text-light-dark: #93c5fd;
+  --fb-brand-text-heading-dark: #f1f5ff;
+
+  --fb-canvas-dark-bg:
+    radial-gradient(62% 38% at 88% 4%, rgba(37, 99, 235, 0.14) 0%, rgba(6, 11, 24, 0) 72%),
+    radial-gradient(48% 34% at 10% 18%, rgba(79, 70, 229, 0.1) 0%, rgba(6, 11, 24, 0) 72%),
+    linear-gradient(180deg, #091124 0%, #060b18 48%, #070e1e 100%);
+  --fb-highlight-dark-bg: linear-gradient(135deg, #1d4ed8 0%, #2563eb 48%, #3730a3 100%);
+}
+
+/* 1. Cool Blue-White Canvas, Selective Ambient Wash & Hero Ornaments (Spec §4, §11, §15) */
+html[data-tier="pro"][data-tier-scope="internal"] body {
+  background-color: var(--app-canvas);
+  color: var(--text-primary);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-finance-canvas {
+  background: var(--fb-canvas-bg);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] .fb-finance-canvas,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] .fb-finance-canvas {
+  background: var(--fb-canvas-dark-bg);
+}
+
+@media (max-width: 767px) {
+  html[data-tier="pro"][data-tier-scope="internal"] .fb-finance-canvas {
+    background:
+      radial-gradient(72% 24% at 88% 2%, rgba(37, 99, 235, 0.05) 0%, rgba(244, 247, 255, 0) 70%),
+      var(--pro-canvas);
+  }
+
+  html.dark[data-tier="pro"][data-tier-scope="internal"] .fb-finance-canvas,
+  html.theme-dark[data-tier="pro"][data-tier-scope="internal"] .fb-finance-canvas {
+    background:
+      radial-gradient(72% 24% at 88% 2%, rgba(59, 130, 246, 0.08) 0%, rgba(6, 11, 24, 0) 70%),
+      var(--pro-canvas);
+  }
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-ambient-wave {
+  color: rgba(37, 99, 235, 0.13);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] .fb-ambient-wave,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] .fb-ambient-wave {
+  color: rgba(59, 130, 246, 0.095);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-hero-orb-accent > div:first-child {
+  background-color: rgba(59, 130, 246, 0.22);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] .fb-hero-orb-accent > div:first-child,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] .fb-hero-orb-accent > div:first-child {
+  background-color: rgba(59, 130, 246, 0.14);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-hero-orb-accent > div:last-child {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  box-shadow: 0 14px 28px -8px rgba(30, 64, 175, 0.34);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+@media (max-width: 1023px) {
+  html[data-tier="pro"][data-tier-scope="internal"] .fb-hero-orb-accent {
+    opacity: 0.78;
+    transform: scale(0.9);
+  }
+}
+
+/* 2. Expressive Blue-Indigo Hero & Financial Summary Highlight (Spec §4, §11, §15) */
+html[data-tier="pro"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-bg);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  border-radius: 22px;
+  box-shadow: var(--fb-highlight-shadow);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] .fb-finance-highlight,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-dark-bg);
+  border-color: rgba(96, 165, 250, 0.34);
+  box-shadow: 0 18px 40px -12px rgba(2, 6, 23, 0.76);
+}
+
+@media (max-width: 767px) {
+  html[data-tier="pro"][data-tier-scope="internal"] .fb-finance-highlight {
+    border-radius: var(--radius-card);
+  }
+
+  html[data-tier="pro"][data-tier-scope="internal"] .fb-finance-highlight > svg {
+    opacity: 0.1;
+  }
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50,
+html[data-tier="pro"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50\/90 {
+  color: #eff6ff;
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-highlight-pill-cta {
+  background-color: #ffffff;
+  color: var(--fb-highlight-cta-text);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  box-shadow: 0 4px 14px rgba(30, 64, 175, 0.22);
+  transition:
+    background-color var(--motion-fast) var(--ease-pro),
+    transform var(--motion-fast) var(--ease-pro),
+    box-shadow var(--motion-fast) var(--ease-pro);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover {
+  background-color: var(--fb-highlight-cta-hover);
+  box-shadow: 0 6px 18px rgba(30, 64, 175, 0.28);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-highlight-pill-ghost {
+  border-radius: var(--radius-control);
+  transition:
+    background-color var(--motion-fast) var(--ease-pro),
+    transform var(--motion-fast) var(--ease-pro);
+}
+
+/* 3. Layered Elevation Hierarchy, Soft Blue Icon Containers & Precision Typography (Spec §5, §6, §10.3) */
+/* Level 2: Primary Surfaces */
+html[data-tier="pro"][data-tier-scope="internal"] .fb-finance-surface:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-business) {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--pro-shadow-card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Level 3: Priority Elevated Sections */
+html[data-tier="pro"][data-tier-scope="internal"] section[aria-label="Ringkasan Kinerja"].fb-finance-surface,
+html[data-tier="pro"][data-tier-scope="internal"] section[aria-label="Status Kelengkapan Akun"].fb-finance-surface,
+html[data-tier="pro"][data-tier-scope="internal"] .fb-tier-pro {
+  border-color: var(--border-strong);
+  box-shadow: var(--pro-shadow-elevated);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] section.rounded-3xl,
+html[data-tier="pro"][data-tier-scope="internal"] section.rounded-\[28px\],
+html[data-tier="pro"][data-tier-scope="internal"] div.fb-finance-surface.rounded-3xl,
+html[data-tier="pro"][data-tier-scope="internal"] div.fb-finance-surface.rounded-\[28px\] {
+  border-radius: var(--radius-card);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .border-slate-200:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-business),
+html[data-tier="pro"][data-tier-scope="internal"] .border-slate-200\/60:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-business),
+html[data-tier="pro"][data-tier-scope="internal"] .border-slate-200\/70:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-business),
+html[data-tier="pro"][data-tier-scope="internal"] .border-slate-200\/80:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-business),
+html[data-tier="pro"][data-tier-scope="internal"] .border-slate-200\/90:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-business) {
+  border-color: var(--border-default);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .divide-slate-200\/60 > :not(:last-child),
+html[data-tier="pro"][data-tier-scope="internal"] .divide-slate-100 > :not(:last-child) {
+  border-color: var(--border-default);
+}
+
+/* Harmonized Pro Light Typography (WCAG AA Safe) */
+html:not(.dark):not(.theme-dark)[data-tier="pro"][data-tier-scope="internal"] .text-slate-900:not(.fb-tier-business *):not(.fb-tier-starter *):not(.fb-finance-highlight *) {
+  color: var(--text-primary);
+}
+
+html:not(.dark):not(.theme-dark)[data-tier="pro"][data-tier-scope="internal"] .text-slate-600:not(.fb-tier-business *):not(.fb-tier-starter *):not(.fb-finance-highlight *) {
+  color: var(--text-secondary);
+}
+
+html:not(.dark):not(.theme-dark)[data-tier="pro"][data-tier-scope="internal"] .text-slate-500:not(.fb-tier-business *):not(.fb-tier-starter *):not(.fb-finance-highlight *) {
+  color: var(--text-muted);
+}
+
+/* Soft Blue Icon Containers (Spec §6.2 & §14 Empty States) */
+html[data-tier="pro"][data-tier-scope="internal"] :is(div, span).bg-brand-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-business *) {
+  background-color: var(--pro-accent-soft);
+  border-color: var(--border-strong);
+  color: var(--pro-accent-strong);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] :is(div, span).bg-brand-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-business *),
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] :is(div, span).bg-brand-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-business *) {
+  background-color: var(--pro-accent-muted);
+  border-color: rgba(96, 165, 250, 0.34);
+  color: #93c5fd;
+}
+
+/* Interactive Card Elevation Transition & Hover Lift */
+html[data-tier="pro"][data-tier-scope="internal"] .fb-plus-interactive-card,
+html[data-tier="pro"][data-tier-scope="internal"] main a > .fb-finance-surface,
+html[data-tier="pro"][data-tier-scope="internal"] main .grid > a.rounded-2xl,
+html[data-tier="pro"][data-tier-scope="internal"] main .grid > div.rounded-2xl.cursor-pointer,
+html[data-tier="pro"][data-tier-scope="internal"] main .grid > button.rounded-2xl {
+  transition:
+    transform var(--motion-normal) var(--ease-pro),
+    box-shadow var(--motion-normal) var(--ease-pro),
+    border-color var(--motion-normal) var(--ease-pro),
+    background-color var(--motion-normal) var(--ease-pro);
+}
+
+@media (hover: hover) {
+  html[data-tier="pro"][data-tier-scope="internal"] .fb-plus-interactive-card:hover,
+  html[data-tier="pro"][data-tier-scope="internal"] main a:hover > .fb-finance-surface,
+  html[data-tier="pro"][data-tier-scope="internal"] main .grid > a.rounded-2xl:hover,
+  html[data-tier="pro"][data-tier-scope="internal"] main .grid > div.rounded-2xl.cursor-pointer:hover,
+  html[data-tier="pro"][data-tier-scope="internal"] main .grid > button.rounded-2xl:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: var(--pro-shadow-hover);
+  }
+
+  html[data-tier="pro"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@media (max-width: 767px) {
+  html[data-tier="pro"][data-tier-scope="internal"] {
+    --pro-shadow-card: 0 2px 10px rgba(37, 99, 235, 0.06);
+    --pro-shadow-elevated: 0 8px 22px rgba(30, 64, 175, 0.09);
+  }
+}
+
+/* Level 1 Secondary Surfaces: Sidebar Upgrade Card & Dashboard Notification Banner */
+html[data-tier="pro"][data-tier-scope="internal"] .fb-sidebar-upgrade-card {
+  background-color: var(--surface-2);
+  border-color: var(--border-default);
+  border-radius: 14px;
+  box-shadow: var(--pro-shadow-none);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-plus-notif-banner {
+  background-color: var(--surface-2);
+  border-color: var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--pro-shadow-card);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-icon {
+  background-color: var(--pro-accent-soft);
+  border-color: var(--border-strong);
+  color: var(--pro-accent-strong);
+  border-radius: var(--radius-control);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-icon,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-icon {
+  background-color: var(--pro-accent-muted);
+  border-color: rgba(96, 165, 250, 0.34);
+  color: #93c5fd;
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-title {
+  color: var(--text-primary);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-desc {
+  color: var(--text-secondary);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-cta {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  color: var(--pro-accent-strong);
+  border-radius: var(--radius-control);
+  box-shadow: var(--pro-shadow-none);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-cta:hover {
+  background-color: var(--surface-3);
+  border-color: var(--pro-accent);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner) {
+  border-radius: var(--radius-card);
+  box-shadow: var(--pro-shadow-none);
+}
+
+/* Preserve Product Tier Showcase Identities Inside Upgrade & Billing Cards */
+html[data-tier="pro"][data-tier-scope="internal"] .fb-tier-plus {
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-600: #047857;
+  --color-brand-700: #065f46;
+}
+
+/* 4. Sidebar Desktop, Top Bar & Mobile Navigation (Spec §9) */
+html[data-tier="pro"][data-tier-scope="internal"] aside {
+  background-color: var(--pro-surface-muted);
+  border-right-color: var(--border-default);
+  box-shadow: 2px 0 16px rgba(30, 64, 175, 0.04);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] header.md\:hidden {
+  background-color: var(--surface-1);
+  border-bottom-color: var(--border-default);
+  box-shadow: 0 2px 12px rgba(30, 64, 175, 0.045);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a {
+  border-radius: var(--radius-control);
+  transition:
+    background-color var(--motion-fast) var(--ease-pro),
+    color var(--motion-fast) var(--ease-pro),
+    box-shadow var(--motion-fast) var(--ease-pro);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]) {
+  background-color: var(--pro-surface-hover);
+  color: var(--pro-accent-deep);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background-color: var(--pro-accent-muted);
+  color: var(--pro-accent-strong);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(29, 78, 216, 0.22);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"],
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background-color: rgba(59, 130, 246, 0.16);
+  color: #93c5fd;
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.32);
+}
+
+/* 5. Blue-Indigo Button Hierarchy & Tactile Feedback (Spec §7 & §10.1) */
+html[data-tier="pro"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta),
+html[data-tier="pro"][data-tier-scope="internal"] a.bg-brand-600 {
+  background-color: var(--pro-accent-strong);
+  color: #ffffff;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  box-shadow: 0 3px 10px rgba(29, 78, 216, 0.2);
+  transition:
+    background-color var(--motion-fast) var(--ease-pro),
+    background-image var(--motion-fast) var(--ease-pro),
+    transform var(--motion-fast) var(--ease-pro),
+    box-shadow var(--motion-fast) var(--ease-pro),
+    border-color var(--motion-fast) var(--ease-pro);
+}
+
+/* Priority Primary CTAs get selective Blue-Indigo Gradient (Spec §7.1) */
+html[data-tier="pro"][data-tier-scope="internal"] main header button.bg-brand-600:not(:disabled),
+html[data-tier="pro"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600:not(:disabled) {
+  background-image: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #4338ca 100%);
+  box-shadow: 0 6px 18px rgba(30, 64, 175, 0.26);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(:disabled),
+html.dark[data-tier="pro"][data-tier-scope="internal"] a.bg-brand-600,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(:disabled),
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] a.bg-brand-600 {
+  border-color: rgba(96, 165, 250, 0.36);
+}
+
+@media (hover: hover) {
+  html[data-tier="pro"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):hover:not(:disabled),
+  html[data-tier="pro"][data-tier-scope="internal"] a.bg-brand-600:hover {
+    background-color: var(--pro-accent-deep);
+    transform: translateY(-1px);
+    box-shadow: 0 7px 18px rgba(30, 64, 175, 0.28);
+  }
+
+  html[data-tier="pro"][data-tier-scope="internal"] main header button.bg-brand-600:hover:not(:disabled),
+  html[data-tier="pro"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600:hover:not(:disabled) {
+    background-image: linear-gradient(135deg, #1e40af 0%, #1d4ed8 55%, #3730a3 100%);
+    transform: translateY(-1.5px);
+    box-shadow: 0 10px 24px rgba(30, 64, 175, 0.34);
+  }
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):active:not(:disabled),
+html[data-tier="pro"][data-tier-scope="internal"] a.bg-brand-600:active {
+  background-color: #1e3a8a;
+  transform: translateY(0) scale(0.985);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):disabled {
+  background-image: none;
+  background-color: var(--surface-3);
+  color: var(--text-muted);
+  border-color: var(--border-default);
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+}
+
+/* Secondary Outlined Controls (Spec §7.2) */
+html[data-tier="pro"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html[data-tier="pro"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html[data-tier="pro"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html[data-tier="pro"][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  color: var(--pro-accent-strong);
+  border-radius: var(--radius-control);
+  box-shadow: var(--pro-shadow-none);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html.dark[data-tier="pro"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html.dark[data-tier="pro"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html.dark[data-tier="pro"][data-tier-scope="internal"] a.bg-white.border-slate-300,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  color: var(--text-primary);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]):hover:not(:disabled),
+html[data-tier="pro"][data-tier-scope="internal"] a.bg-white.border-slate-200:hover,
+html[data-tier="pro"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]):hover:not(:disabled),
+html[data-tier="pro"][data-tier-scope="internal"] a.bg-white.border-slate-300:hover {
+  background-color: var(--pro-surface-hover);
+  border-color: var(--pro-accent);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]):active:not(:disabled),
+html[data-tier="pro"][data-tier-scope="internal"] a.bg-white.border-slate-200:active {
+  transform: scale(0.985);
+}
+
+/* Soft / Tertiary Brand Buttons (Spec §7.3) */
+html[data-tier="pro"][data-tier-scope="internal"] button.bg-brand-50,
+html[data-tier="pro"][data-tier-scope="internal"] a.bg-brand-50 {
+  background-color: var(--pro-accent-muted);
+  color: var(--pro-accent-strong);
+  border-radius: var(--radius-control);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] button.bg-brand-50,
+html.dark[data-tier="pro"][data-tier-scope="internal"] a.bg-brand-50,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] button.bg-brand-50,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] a.bg-brand-50 {
+  color: #93c5fd;
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] button.bg-brand-50:hover:not(:disabled),
+html[data-tier="pro"][data-tier-scope="internal"] a.bg-brand-50:hover {
+  background-color: var(--pro-accent-soft);
+  color: var(--pro-accent-deep);
+}
+
+/* Segmented Tabs & Duration Groups (Spec §10.3) */
+html[data-tier="pro"][data-tier-scope="internal"] [role="tablist"].rounded-full,
+html[data-tier="pro"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full {
+  border-radius: 12px;
+  background-color: var(--surface-2);
+  border-color: var(--border-default);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"],
+html[data-tier="pro"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full button {
+  border-radius: 9px;
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"] {
+  background-color: var(--surface-1);
+  color: var(--pro-accent-strong);
+  box-shadow: var(--pro-shadow-card);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"],
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"] {
+  background-color: var(--surface-3);
+  color: #93c5fd;
+}
+
+/* 6. Inputs, Form Controls & Accessible Focus Rings (Spec §8 & §15) */
+html[data-tier="pro"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html[data-tier="pro"][data-tier-scope="internal"] select.border,
+html[data-tier="pro"][data-tier-scope="internal"] textarea.border {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  border-radius: var(--radius-control);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:hover:not(:disabled),
+html[data-tier="pro"][data-tier-scope="internal"] select.border:hover:not(:disabled),
+html[data-tier="pro"][data-tier-scope="internal"] textarea.border:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):disabled,
+html[data-tier="pro"][data-tier-scope="internal"] select:disabled,
+html[data-tier="pro"][data-tier-scope="internal"] textarea:disabled {
+  background-color: var(--surface-3);
+  border-color: var(--border-default);
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--pro-accent-strong);
+  outline-offset: 2px;
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline-color: #60a5fa;
+}
+
+/* 7. Modals (Light Blur Backdrop + Elevated Surface), Dropdowns & Tooltips (Spec §5.2, §5.3, §10, §12) */
+html[data-tier="pro"][data-tier-scope="internal"] .fb-modal-backdrop,
+html[data-tier="pro"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(15, 23, 42, 0.44);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: fbFadeIn 180ms ease-out backwards;
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.dark[data-tier="pro"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]),
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(2, 6, 23, 0.74);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-modal-panel,
+html[data-tier="pro"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--pro-shadow-modal);
+  animation: fbProModalIn var(--motion-enter) var(--ease-pro) backwards;
+}
+
+@media (min-width: 640px) {
+  html[data-tier="pro"][data-tier-scope="internal"] .fb-modal-panel,
+  html[data-tier="pro"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+    border-radius: var(--radius-modal);
+  }
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html[data-tier="pro"][data-tier-scope="internal"] [role="listbox"],
+html[data-tier="pro"][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]),
+html[data-tier="pro"][data-tier-scope="internal"] [role="tooltip"] {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--pro-shadow-popover);
+  animation: fbProPopoverIn 180ms var(--ease-pro) backwards;
+}
+
+/* 8. Tables & Live Sheet Readability (Spec §13) */
+html[data-tier="pro"][data-tier-scope="internal"] table thead th {
+  background-color: var(--surface-2);
+  border-bottom: 1px solid var(--border-default);
+  color: var(--pro-accent-deep);
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] table thead th,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] table thead th {
+  color: var(--text-secondary);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] table tbody tr {
+  transition: background-color var(--motion-fast) ease-out;
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] table tbody tr:hover {
+  background-color: var(--pro-surface-hover);
+}
+
+/* 9. Polished Transitions, Smooth Progress & Cobalt Loading Shimmer (Spec §10 & §14) */
+html[data-tier="pro"][data-tier-scope="internal"] .fb-panel-enter {
+  animation: fbPanelIn var(--motion-page) var(--ease-pro) backwards;
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] :is(button, a, input, select, textarea) {
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-pro);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] [role="progressbar"] {
+  background-color: var(--pro-surface-hover);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] [role="progressbar"] > div {
+  background-image: linear-gradient(90deg, #1d4ed8 0%, #2563eb 65%, #4f46e5 100%);
+  transition-duration: var(--motion-progress);
+  transition-timing-function: var(--ease-pro);
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .animate-pulse {
+  background-image: linear-gradient(90deg, #e6eeff 25%, #f4f7ff 50%, #e6eeff 75%);
+  background-size: 200% 100%;
+  animation: fbProShimmer 1.5s linear infinite;
+}
+
+html[data-tier="pro"][data-tier-scope="internal"] .fb-finance-highlight .animate-pulse {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.14) 25%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.14) 75%
+  );
+}
+
+html.dark[data-tier="pro"][data-tier-scope="internal"] .animate-pulse,
+html.theme-dark[data-tier="pro"][data-tier-scope="internal"] .animate-pulse {
+  background-image: linear-gradient(90deg, #111e38 25%, #182a4e 50%, #111e38 75%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tier="pro"][data-tier-scope="internal"] *,
+  html[data-tier="pro"][data-tier-scope="internal"] *::before,
+  html[data-tier="pro"][data-tier-scope="internal"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+
+  html[data-tier="pro"][data-tier-scope="internal"] .animate-pulse {
+    animation: none !important;
+    background-image: none;
+    background-color: var(--surface-3);
+  }
+}
+
+/* =================================
+   FORBUZ BUSINESS — EXECUTIVE VISUAL EXPERIENCE
+   Tier visual: Business | Identifier teknis: agency
+   Scoped strictly to internal workspace (isolated from public routes)
+   ================================= */
+
+@keyframes fbBizModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fbBizPopoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fbBizShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Explicit Business Light Token Pair (Spec §15 #3) */
+html[data-tier="business"][data-tier-scope="internal"] {
+  --business-accent: #855e12;
+  --business-accent-strong: #6f4d0c;
+  --business-accent-soft: #f6eedc;
+  --business-accent-muted: #fbf5e6;
+  --business-canvas: #f7f5f0;
+  --business-surface-1: #ffffff;
+  --business-surface-2: #f1ede4;
+  --business-surface-3: #eae4d7;
+  --business-sidebar: #ffffff;
+  --business-border: #e4dec9;
+  --business-border-strong: #d2c5a5;
+  --business-border-accent: rgba(140, 100, 20, 0.28);
+  --business-text-primary: #111827;
+  --business-text-secondary: #475569;
+  --business-text-muted: #5c626e;
+  --business-text-faint: #6b7280;
+
+  --app-canvas: var(--business-canvas);
+  --surface-1: var(--business-surface-1);
+  --surface-2: var(--business-surface-2);
+  --surface-3: var(--business-surface-3);
+  --border-default: var(--business-border);
+  --border-strong: var(--business-border-strong);
+  --text-primary: var(--business-text-primary);
+  --text-secondary: var(--business-text-secondary);
+  --text-muted: var(--business-text-muted);
+
+  --biz-shadow-none: none;
+  --biz-shadow-card: 0 6px 20px rgba(16, 20, 29, 0.05);
+  --biz-shadow-elevated: 0 12px 30px rgba(16, 20, 29, 0.085);
+  --biz-shadow-hover: 0 12px 28px rgba(16, 20, 29, 0.1);
+  --biz-shadow-popover: 0 14px 32px rgba(16, 20, 29, 0.13);
+  --biz-shadow-modal: 0 22px 48px rgba(16, 20, 29, 0.2);
+
+  --radius-card: 18px;
+  --radius-control: 11px;
+  --radius-modal: 18px;
+
+  --motion-fast: 160ms;
+  --motion-normal: 180ms;
+  --motion-page: 180ms;
+  --motion-modal: 240ms;
+  --motion-progress: 280ms;
+  --ease-biz: cubic-bezier(0.2, 0, 0, 1);
+
+  --color-brand-50: #fbf5e6;
+  --color-brand-100: #f6eedc;
+  --color-brand-200: #e9d8b4;
+  --color-brand-300: #d6ae55;
+  --color-brand-400: #b88b2e;
+  --color-brand-500: #855e12;
+  --color-brand-600: #161c29;
+  --color-brand-700: #202838;
+  --color-brand-800: #10141d;
+  --color-brand-900: #111827;
+  --color-brand-950: #0a0d14;
+
+  --fb-bg-canvas: #f7f5f0;
+  --fb-bg-surface: #ffffff;
+  --fb-bg-subtle: #f1ede4;
+  --fb-bg-muted: #eae4d7;
+  --fb-bg-elevated: #dfd5be;
+  --fb-border-subtle: #eee9db;
+  --fb-border-default: #e4dec9;
+  --fb-border-strong: #d2c5a5;
+  --fb-text-primary: #111827;
+  --fb-text-secondary: #475569;
+  --fb-text-muted: #5c626e;
+  --fb-text-faint: #6b7280;
+
+  --fb-canvas-bg:
+    radial-gradient(54% 32% at 88% 2%, rgba(140, 100, 20, 0.045) 0%, rgba(247, 245, 240, 0) 68%),
+    linear-gradient(180deg, #f5f2eb 0%, #f7f5f0 48%, #faf8f4 100%);
+  --fb-highlight-bg: linear-gradient(145deg, #1d2433 0%, #141925 60%, #10141d 100%);
+  --fb-highlight-shadow: 0 12px 32px rgba(16, 20, 29, 0.24);
+  --fb-highlight-cta-text: #10141d;
+  --fb-highlight-cta-hover: #e6c477;
+}
+
+/* Primary Business Dark Executive Token Pair (Spec §3, §5 & §15) */
+html.dark[data-tier="business"][data-tier-scope="internal"],
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] {
+  --business-accent: #d6ae55;
+  --business-accent-strong: #e6c477;
+  --business-accent-soft: #3a3020;
+  --business-accent-muted: #28251f;
+  --business-canvas: #10141d;
+  --business-surface-1: #191f2b;
+  --business-surface-2: #202838;
+  --business-surface-3: #293346;
+  --business-sidebar: #151a25;
+  --business-border: #343d4d;
+  --business-border-strong: #465268;
+  --business-border-accent: rgba(214, 174, 85, 0.3);
+  --business-text-primary: #f4f1e8;
+  --business-text-secondary: #b4bac5;
+  --business-text-muted: #95a0b2;
+  --business-text-faint: #7e899b;
+
+  --biz-shadow-none: none;
+  --biz-shadow-card: 0 12px 32px rgba(0, 0, 0, 0.22);
+  --biz-shadow-elevated: 0 16px 36px rgba(0, 0, 0, 0.34);
+  --biz-shadow-hover: 0 16px 34px rgba(0, 0, 0, 0.36);
+  --biz-shadow-popover: 0 16px 36px rgba(0, 0, 0, 0.42);
+  --biz-shadow-modal: 0 24px 52px rgba(0, 0, 0, 0.56);
+
+  --fb-bg-canvas: #10141d;
+  --fb-bg-surface: #191f2b;
+  --fb-bg-subtle: #202838;
+  --fb-bg-muted: #293346;
+  --fb-bg-elevated: #343d4d;
+  --fb-border-subtle: #262e3d;
+  --fb-border-default: #343d4d;
+  --fb-border-strong: #465268;
+  --fb-text-primary: #f4f1e8;
+  --fb-text-secondary: #b4bac5;
+  --fb-text-muted: #95a0b2;
+  --fb-text-faint: #7e899b;
+
+  --fb-brand-soft-bg: #28251f;
+  --fb-brand-soft-bg-strong: #3a3020;
+  --fb-brand-soft-hover: #332c21;
+  --fb-brand-soft-hover-strong: #463a27;
+  --fb-brand-border: rgba(214, 174, 85, 0.3);
+  --fb-brand-border-strong: rgba(214, 174, 85, 0.48);
+  --fb-brand-text-dark: #d6ae55;
+  --fb-brand-text-light-dark: #e6c477;
+  --fb-brand-text-heading-dark: #f4f1e8;
+
+  --fb-canvas-dark-bg:
+    radial-gradient(52% 30% at 88% 2%, rgba(214, 174, 85, 0.048) 0%, rgba(16, 20, 29, 0) 68%),
+    linear-gradient(180deg, #131823 0%, #10141d 46%, #111620 100%);
+  --fb-highlight-dark-bg: linear-gradient(145deg, #191f2b 0%, #141925 58%, #10141d 100%);
+}
+
+/* 1. Deep Navy / Alabaster Canvas & Restrained Top Focal Atmosphere (Spec §4 & §14) */
+html[data-tier="business"][data-tier-scope="internal"] body {
+  background-color: var(--app-canvas);
+  color: var(--text-primary);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-finance-canvas {
+  background: var(--fb-canvas-bg);
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] .fb-finance-canvas,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] .fb-finance-canvas {
+  background: var(--fb-canvas-dark-bg);
+}
+
+@media (max-width: 767px) {
+  html[data-tier="business"][data-tier-scope="internal"] .fb-finance-canvas {
+    background: var(--business-canvas);
+  }
+
+  html.dark[data-tier="business"][data-tier-scope="internal"] .fb-finance-canvas,
+  html.theme-dark[data-tier="business"][data-tier-scope="internal"] .fb-finance-canvas {
+    background: var(--business-canvas);
+  }
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-ambient-wave {
+  color: rgba(140, 100, 20, 0.075);
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] .fb-ambient-wave,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] .fb-ambient-wave {
+  color: rgba(214, 174, 85, 0.055);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-hero-orb-accent > div:first-child {
+  background-color: rgba(214, 174, 85, 0.14);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-hero-orb-accent > div:last-child {
+  background: linear-gradient(145deg, #202838 0%, #161c29 100%);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+  border-color: rgba(214, 174, 85, 0.34);
+}
+
+@media (max-width: 1023px) {
+  html[data-tier="business"][data-tier-scope="internal"] .fb-hero-orb-accent {
+    opacity: 0.7;
+    transform: scale(0.9);
+  }
+}
+
+@media (max-width: 767px) {
+  html[data-tier="business"][data-tier-scope="internal"] .fb-hero-orb-accent {
+    opacity: 0.45;
+  }
+}
+
+/* 2. Executive Financial Hero Summary (Spec §6 & §12) */
+html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-bg);
+  border: 1px solid rgba(214, 174, 85, 0.3);
+  border-radius: var(--radius-card);
+  box-shadow: var(--fb-highlight-shadow);
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight {
+  background: var(--fb-highlight-dark-bg);
+  border-color: rgba(214, 174, 85, 0.3);
+  box-shadow: var(--biz-shadow-card);
+}
+
+/* Keep nominal figures crisp near-white, supporting labels calm parchment */
+html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight .text-white,
+html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight h2,
+html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight .font-mono {
+  color: #f4f1e8;
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50,
+html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight .text-blue-50\/90 {
+  color: #d6cebc;
+}
+
+/* Solid Champagne CTA with Deep Navy Text — Zero Metallic Gradient (Spec §9) */
+html[data-tier="business"][data-tier-scope="internal"] .fb-highlight-pill-cta {
+  background-color: #d6ae55;
+  background-image: none;
+  color: #10141d;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+  transition:
+    background-color var(--motion-fast) var(--ease-biz),
+    transform var(--motion-fast) var(--ease-biz),
+    box-shadow var(--motion-fast) var(--ease-biz);
+}
+
+@media (hover: hover) {
+  html[data-tier="business"][data-tier-scope="internal"] .fb-highlight-pill-cta:hover {
+    background-color: #e6c477;
+    background-image: none;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  }
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-highlight-pill-cta:active {
+  transform: scale(0.99);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-highlight-pill-ghost {
+  background-color: rgba(41, 51, 70, 0.65);
+  color: #f4f1e8;
+  border: 1px solid rgba(214, 174, 85, 0.26);
+  border-radius: var(--radius-control);
+  transition:
+    background-color var(--motion-fast) var(--ease-biz),
+    border-color var(--motion-fast) var(--ease-biz);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-highlight-pill-ghost:hover {
+  background-color: rgba(52, 61, 77, 0.85);
+  border-color: rgba(214, 174, 85, 0.42);
+}
+
+@media (max-width: 767px) {
+  html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight {
+    border-radius: 16px;
+  }
+
+  html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight > svg {
+    opacity: 0.08;
+  }
+}
+
+/* 3. Layered Surface Hierarchy, Tabular Numerals & Selective Accent Borders (Spec §5, §6, §12) */
+html[data-tier="business"][data-tier-scope="internal"] .fb-finance-surface:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro) {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--biz-shadow-card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Selective Champagne Accent Border ONLY on Priority Executive Focal Cards */
+html[data-tier="business"][data-tier-scope="internal"] section[aria-label="Ringkasan Kinerja"].fb-finance-surface,
+html[data-tier="business"][data-tier-scope="internal"] section[aria-label="Status Kelengkapan Akun"].fb-finance-surface {
+  border-color: var(--business-border-accent);
+  box-shadow: var(--biz-shadow-elevated);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] section.rounded-3xl,
+html[data-tier="business"][data-tier-scope="internal"] section.rounded-\[28px\],
+html[data-tier="business"][data-tier-scope="internal"] div.fb-finance-surface.rounded-3xl,
+html[data-tier="business"][data-tier-scope="internal"] div.fb-finance-surface.rounded-\[28px\] {
+  border-radius: var(--radius-card);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .border-slate-200:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro),
+html[data-tier="business"][data-tier-scope="internal"] .border-slate-200\/60:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro),
+html[data-tier="business"][data-tier-scope="internal"] .border-slate-200\/70:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro),
+html[data-tier="business"][data-tier-scope="internal"] .border-slate-200\/80:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro),
+html[data-tier="business"][data-tier-scope="internal"] .border-slate-200\/90:not(.fb-tier-starter):not(.fb-tier-plus):not(.fb-tier-pro) {
+  border-color: var(--border-default);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .divide-slate-200\/60 > :not(:last-child),
+html[data-tier="business"][data-tier-scope="internal"] .divide-slate-100 > :not(:last-child) {
+  border-color: var(--border-default);
+}
+
+/* Harmonized Typography & Tabular Financial Numerals (Spec §6) */
+html:not(.dark):not(.theme-dark)[data-tier="business"][data-tier-scope="internal"] .text-slate-900:not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-finance-highlight *) {
+  color: var(--text-primary);
+}
+
+html:not(.dark):not(.theme-dark)[data-tier="business"][data-tier-scope="internal"] .text-slate-600:not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-finance-highlight *) {
+  color: var(--text-secondary);
+}
+
+html:not(.dark):not(.theme-dark)[data-tier="business"][data-tier-scope="internal"] .text-slate-500:not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *):not(.fb-finance-highlight *) {
+  color: var(--text-muted);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight,
+html[data-tier="business"][data-tier-scope="internal"] section[aria-label="Ringkasan Kinerja"],
+html[data-tier="business"][data-tier-scope="internal"] table td,
+html[data-tier="business"][data-tier-scope="internal"] table th,
+html[data-tier="business"][data-tier-scope="internal"] .font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Muted Executive Icon Containers (Empty states & feature icons) */
+html[data-tier="business"][data-tier-scope="internal"] :is(div, span).bg-brand-50:is(.w-8, .w-9, .w-10, .w-11, .w-12, .w-14, .justify-center):not(button):not(a):not(.fb-tier-starter *):not(.fb-tier-plus *):not(.fb-tier-pro *) {
+  background-color: var(--business-accent-muted);
+  border-color: var(--business-border-accent);
+  color: var(--business-accent);
+}
+
+/* Secondary Panels (Surface 2) */
+html[data-tier="business"][data-tier-scope="internal"] .fb-sidebar-upgrade-card {
+  background-color: var(--surface-2);
+  border-color: var(--border-default);
+  border-radius: 14px;
+  box-shadow: var(--biz-shadow-none);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-plus-notif-banner {
+  background-color: var(--surface-2);
+  border-color: var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--biz-shadow-card);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-icon {
+  background-color: var(--business-accent-muted);
+  border-color: var(--business-border-accent);
+  color: var(--business-accent);
+  border-radius: var(--radius-control);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-title {
+  color: var(--text-primary);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-desc {
+  color: var(--text-secondary);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-cta {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  border-radius: var(--radius-control);
+  box-shadow: var(--biz-shadow-none);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-plus-notif-banner .fb-starter-neutral-cta:hover {
+  background-color: var(--surface-3);
+  border-color: var(--business-border-accent);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-starter-neutral-banner:not(.fb-plus-notif-banner) {
+  border-radius: var(--radius-card);
+  box-shadow: var(--biz-shadow-none);
+}
+
+/* Restrained Interactive Card Hover */
+html[data-tier="business"][data-tier-scope="internal"] .fb-plus-interactive-card,
+html[data-tier="business"][data-tier-scope="internal"] main a > .fb-finance-surface,
+html[data-tier="business"][data-tier-scope="internal"] main .grid > a.rounded-2xl,
+html[data-tier="business"][data-tier-scope="internal"] main .grid > div.rounded-2xl.cursor-pointer,
+html[data-tier="business"][data-tier-scope="internal"] main .grid > button.rounded-2xl {
+  transition:
+    transform var(--motion-normal) var(--ease-biz),
+    box-shadow var(--motion-normal) var(--ease-biz),
+    border-color var(--motion-normal) var(--ease-biz),
+    background-color var(--motion-normal) var(--ease-biz);
+}
+
+@media (hover: hover) {
+  html[data-tier="business"][data-tier-scope="internal"] .fb-plus-interactive-card:hover,
+  html[data-tier="business"][data-tier-scope="internal"] main a:hover > .fb-finance-surface,
+  html[data-tier="business"][data-tier-scope="internal"] main .grid > a.rounded-2xl:hover,
+  html[data-tier="business"][data-tier-scope="internal"] main .grid > div.rounded-2xl.cursor-pointer:hover,
+  html[data-tier="business"][data-tier-scope="internal"] main .grid > button.rounded-2xl:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: var(--biz-shadow-hover);
+  }
+}
+
+@media (max-width: 1023px) {
+  html[data-tier="business"][data-tier-scope="internal"] {
+    --biz-shadow-card: 0 8px 22px rgba(0, 0, 0, 0.16);
+    --biz-shadow-elevated: 0 10px 26px rgba(0, 0, 0, 0.24);
+  }
+}
+
+@media (max-width: 767px) {
+  html[data-tier="business"][data-tier-scope="internal"] {
+    --radius-card: 16px;
+    --biz-shadow-card: 0 4px 14px rgba(0, 0, 0, 0.14);
+    --biz-shadow-elevated: 0 6px 18px rgba(0, 0, 0, 0.2);
+  }
+}
+
+/* Protect Starter, Plus, and Pro Showcase Cards Inside Billing/Upgrade Modals (Spec §17 & §18) */
+html[data-tier="business"][data-tier-scope="internal"] .fb-tier-plus {
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-600: #047857;
+  --color-brand-700: #065f46;
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-tier-pro {
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #2563eb;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+  --color-brand-800: #1e3a8a;
+  --color-brand-900: #172554;
+  --color-brand-950: #0f172a;
+  --fb-brand-soft-bg: rgba(59, 130, 246, 0.16);
+  --fb-brand-soft-bg-strong: rgba(59, 130, 246, 0.26);
+  --fb-brand-border: rgba(96, 165, 250, 0.32);
+  --fb-brand-text-dark: #60a5fa;
+  --fb-brand-text-light-dark: #93c5fd;
+  --fb-brand-text-heading-dark: #f1f5ff;
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600,
+html.dark[data-tier="business"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600:not(:disabled),
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] .fb-tier-pro button.bg-brand-600:not(:disabled) {
+  background-color: #1d4ed8;
+  background-image: linear-gradient(135deg, #1d4ed8 0%, #2563eb 52%, #4338ca 100%);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-tier-business {
+  background:
+    radial-gradient(60% 38% at 92% 0%, rgba(214, 174, 85, 0.1) 0%, rgba(214, 174, 85, 0) 72%),
+    linear-gradient(155deg, #191f2b 0%, #141925 60%, #10141d 100%);
+  border: 1px solid rgba(214, 174, 85, 0.32);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-tier-business-icon {
+  background-color: #202838;
+  border: 1px solid rgba(214, 174, 85, 0.3);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-tier-business-cta {
+  background-color: #d6ae55;
+  background-image: none;
+  color: #10141d;
+  border: 1px solid transparent;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-tier-business-cta:hover:not(:disabled) {
+  background-color: #e6c477;
+  background-image: none;
+}
+
+/* 4. Executive App Shell: Sidebar & Mobile Header (Spec §7) */
+html[data-tier="business"][data-tier-scope="internal"] aside {
+  background-color: var(--business-sidebar);
+  border-right-color: var(--border-default);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] header.md\:hidden {
+  background-color: var(--business-sidebar);
+  border-bottom-color: var(--border-default);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a {
+  border-radius: var(--radius-control);
+  transition:
+    background-color var(--motion-fast) var(--ease-biz),
+    color var(--motion-fast) var(--ease-biz),
+    box-shadow var(--motion-fast) var(--ease-biz);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a:hover:not([aria-current="page"]) {
+  background-color: var(--surface-3);
+  color: var(--text-primary);
+}
+
+/* Active nav item: lighter neutral surface + selective small champagne bar/icon cue (NEVER full gold fill) */
+html[data-tier="business"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background-color: var(--surface-2);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--business-accent);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] svg {
+  color: var(--business-accent);
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"],
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] {
+  background-color: var(--business-surface-3);
+  color: #f4f1e8;
+  box-shadow: inset 3px 0 0 #d6ae55;
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] svg,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] [aria-label="Navigasi utama"] a[aria-current="page"] svg {
+  color: #d6ae55;
+}
+
+/* 5. Executive Button Hierarchy (Spec §8 & §9) */
+/* Light Primary Button: Deep Executive Navy with Warm Alabaster Text */
+html[data-tier="business"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *),
+html[data-tier="business"][data-tier-scope="internal"] a.bg-brand-600 {
+  background-color: #161c29;
+  background-image: none;
+  color: #f4f1e8;
+  border: 1px solid rgba(214, 174, 85, 0.36);
+  border-radius: var(--radius-control);
+  box-shadow: 0 3px 10px rgba(16, 20, 29, 0.16);
+  transition:
+    background-color var(--motion-fast) var(--ease-biz),
+    border-color var(--motion-fast) var(--ease-biz),
+    transform var(--motion-fast) var(--ease-biz),
+    box-shadow var(--motion-fast) var(--ease-biz);
+}
+
+@media (hover: hover) {
+  html[data-tier="business"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):hover:not(:disabled),
+  html[data-tier="business"][data-tier-scope="internal"] a.bg-brand-600:hover {
+    background-color: #202838;
+    border-color: rgba(214, 174, 85, 0.6);
+  }
+}
+
+/* Dark Primary Button: Solid Champagne #D6AE55 with Deep Navy #10141D Text (Spec §9) */
+html.dark[data-tier="business"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):not(:disabled),
+html.dark[data-tier="business"][data-tier-scope="internal"] a.bg-brand-600,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):not(:disabled),
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] a.bg-brand-600 {
+  background-color: #d6ae55;
+  background-image: none;
+  color: #10141d;
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+@media (hover: hover) {
+  html.dark[data-tier="business"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):hover:not(:disabled),
+  html.dark[data-tier="business"][data-tier-scope="internal"] a.bg-brand-600:hover,
+  html.theme-dark[data-tier="business"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):hover:not(:disabled),
+  html.theme-dark[data-tier="business"][data-tier-scope="internal"] a.bg-brand-600:hover {
+    background-color: #e6c477;
+    background-image: none;
+  }
+}
+
+html[data-tier="business"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):active:not(:disabled),
+html[data-tier="business"][data-tier-scope="internal"] a.bg-brand-600:active {
+  transform: scale(0.99);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] button.bg-brand-600:not(.w-5):not(.w-2):not(.fb-tier-business-cta):not(.fb-tier-pro *):disabled {
+  background-image: none;
+  background-color: var(--surface-3);
+  color: var(--text-muted);
+  border-color: var(--border-default);
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+}
+
+/* Secondary Outlined Controls */
+html[data-tier="business"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html[data-tier="business"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html[data-tier="business"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html[data-tier="business"][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  background-color: var(--surface-1);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  border-radius: var(--radius-control);
+  box-shadow: var(--biz-shadow-none);
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html.dark[data-tier="business"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html.dark[data-tier="business"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html.dark[data-tier="business"][data-tier-scope="internal"] a.bg-white.border-slate-300,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]),
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] a.bg-white.border-slate-200,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]),
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] a.bg-white.border-slate-300 {
+  background-color: var(--surface-2);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]):hover:not(:disabled),
+html[data-tier="business"][data-tier-scope="internal"] a.bg-white.border-slate-200:hover,
+html[data-tier="business"][data-tier-scope="internal"] button.bg-white.border-slate-300:not([role="radio"]):hover:not(:disabled),
+html[data-tier="business"][data-tier-scope="internal"] a.bg-white.border-slate-300:hover {
+  background-color: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] button.bg-white.border-slate-200:not([role="radio"]):active:not(:disabled),
+html[data-tier="business"][data-tier-scope="internal"] a.bg-white.border-slate-200:active {
+  transform: scale(0.99);
+}
+
+/* Soft / Tertiary Brand Buttons */
+html[data-tier="business"][data-tier-scope="internal"] button.bg-brand-50,
+html[data-tier="business"][data-tier-scope="internal"] a.bg-brand-50 {
+  background-color: var(--business-accent-muted);
+  color: var(--business-accent);
+  border-radius: var(--radius-control);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] button.bg-brand-50:hover:not(:disabled),
+html[data-tier="business"][data-tier-scope="internal"] a.bg-brand-50:hover {
+  background-color: var(--business-accent-soft);
+  color: var(--business-accent-strong);
+}
+
+/* Segmented Tabs & Duration Controls */
+html[data-tier="business"][data-tier-scope="internal"] [role="tablist"].rounded-full,
+html[data-tier="business"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full {
+  border-radius: 12px;
+  background-color: var(--surface-2);
+  border-color: var(--border-default);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"],
+html[data-tier="business"][data-tier-scope="internal"] [aria-label="Pilih durasi paket"].rounded-full button {
+  border-radius: 9px;
+}
+
+html[data-tier="business"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"] {
+  background-color: var(--surface-1);
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px 0 var(--business-accent), 0 2px 8px rgba(16, 20, 29, 0.08);
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"],
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] [role="tablist"].rounded-full [role="tab"][aria-selected="true"] {
+  background-color: var(--surface-3);
+  color: #f4f1e8;
+  box-shadow: inset 0 -2px 0 #d6ae55, 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+/* 6. Inputs, Placeholders & Accessible Champagne Focus Rings (Spec §8 & §10) */
+html[data-tier="business"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html[data-tier="business"][data-tier-scope="internal"] select.border,
+html[data-tier="business"][data-tier-scope="internal"] textarea.border {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  border-radius: var(--radius-control);
+}
+
+/* Dark inputs sit on layered Surface 2 (#202838) above #191F2B card — never pitch black */
+html.dark[data-tier="business"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html.dark[data-tier="business"][data-tier-scope="internal"] select.border,
+html.dark[data-tier="business"][data-tier-scope="internal"] textarea.border,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] select.border,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] textarea.border {
+  background-color: var(--business-surface-2);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] input::placeholder,
+html.dark[data-tier="business"][data-tier-scope="internal"] textarea::placeholder,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] input::placeholder,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] textarea::placeholder {
+  color: #7e899b;
+}
+
+html[data-tier="business"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]).border:hover:not(:disabled),
+html[data-tier="business"][data-tier-scope="internal"] select.border:hover:not(:disabled),
+html[data-tier="business"][data-tier-scope="internal"] textarea.border:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):disabled,
+html[data-tier="business"][data-tier-scope="internal"] select:disabled,
+html[data-tier="business"][data-tier-scope="internal"] textarea:disabled {
+  background-color: var(--surface-3);
+  border-color: var(--border-default);
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+html[data-tier="business"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--business-accent);
+  outline-offset: 2px;
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline-color: #d6ae55;
+}
+
+/* 7. Modals, Floating Popovers, Tooltips & Toast (Spec §5, §8, §10) */
+html[data-tier="business"][data-tier-scope="internal"] .fb-modal-backdrop,
+html[data-tier="business"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(16, 20, 29, 0.48);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  animation: fbFadeIn var(--motion-page) ease-out backwards;
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] .fb-modal-backdrop,
+html.dark[data-tier="business"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]),
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] .fixed.inset-0:has([role="dialog"][aria-modal="true"]) {
+  background-color: rgba(8, 10, 15, 0.72);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-modal-panel,
+html[data-tier="business"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+  background-color: var(--surface-1);
+  border-color: var(--border-default);
+  box-shadow: var(--biz-shadow-modal);
+  animation: fbBizModalIn var(--motion-modal) var(--ease-biz) backwards;
+}
+
+@media (min-width: 640px) {
+  html[data-tier="business"][data-tier-scope="internal"] .fb-modal-panel,
+  html[data-tier="business"][data-tier-scope="internal"] [role="dialog"][aria-modal="true"] {
+    border-radius: var(--radius-modal);
+  }
+}
+
+/* Floating Surfaces: lighter #202838 elevation over #191F2B cards in Dark */
+html[data-tier="business"][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html[data-tier="business"][data-tier-scope="internal"] [role="listbox"],
+html[data-tier="business"][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]),
+html[data-tier="business"][data-tier-scope="internal"] [role="tooltip"],
+html[data-tier="business"][data-tier-scope="internal"] .fb-business-toast,
+html[data-tier="business"][data-tier-scope="internal"] .fb-toast {
+  background-color: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--biz-shadow-popover);
+  animation: fbBizPopoverIn var(--motion-normal) var(--ease-biz) backwards;
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html.dark[data-tier="business"][data-tier-scope="internal"] [role="listbox"],
+html.dark[data-tier="business"][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]),
+html.dark[data-tier="business"][data-tier-scope="internal"] [role="tooltip"],
+html.dark[data-tier="business"][data-tier-scope="internal"] .fb-business-toast,
+html.dark[data-tier="business"][data-tier-scope="internal"] .fb-toast,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] [role="menu"]:not(.fb-component-picker-menu),
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] [role="listbox"],
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] [role="dialog"]:not([aria-modal="true"]),
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] [role="tooltip"],
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] .fb-business-toast,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] .fb-toast {
+  background-color: var(--business-surface-2);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* 8. Tables & Live Sheet High-Contrast Readability (Spec §11) */
+html[data-tier="business"][data-tier-scope="internal"] table thead th {
+  background-color: var(--surface-2);
+  border-bottom: 1px solid var(--border-default);
+  color: var(--text-secondary);
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] table thead th,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] table thead th {
+  background-color: var(--business-surface-2);
+  color: var(--text-secondary);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] table tbody tr {
+  border-color: var(--border-default);
+  transition: background-color var(--motion-fast) var(--ease-biz);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] table tbody tr:hover {
+  background-color: var(--surface-3);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] table tbody tr[aria-selected="true"],
+html[data-tier="business"][data-tier-scope="internal"] table tbody td[aria-selected="true"] {
+  background-color: var(--business-accent-muted);
+  color: var(--text-primary);
+}
+
+/* 9. Calm Motion, Progress & Subtle Neutral Skeleton Shimmer (Spec §8 & §13) */
+html[data-tier="business"][data-tier-scope="internal"] .fb-panel-enter {
+  animation: fbPanelIn var(--motion-page) var(--ease-biz) backwards;
+}
+
+html[data-tier="business"][data-tier-scope="internal"] :is(button, a, input, select, textarea) {
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-biz);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] [role="progressbar"] {
+  background-color: var(--surface-3);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] [role="progressbar"] > div {
+  background-color: var(--business-accent);
+  background-image: none;
+  transition-duration: var(--motion-progress);
+  transition-timing-function: var(--ease-biz);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .animate-pulse {
+  background-image: linear-gradient(90deg, #eae4d7 25%, #f7f5f0 50%, #eae4d7 75%);
+  background-size: 200% 100%;
+  animation: fbBizShimmer 1.8s linear infinite;
+}
+
+html.dark[data-tier="business"][data-tier-scope="internal"] .animate-pulse,
+html.theme-dark[data-tier="business"][data-tier-scope="internal"] .animate-pulse {
+  background-image: linear-gradient(90deg, #191f2b 25%, #242c3d 50%, #191f2b 75%);
+}
+
+html[data-tier="business"][data-tier-scope="internal"] .fb-finance-highlight .animate-pulse {
+  background-image: linear-gradient(
+    90deg,
+    rgba(244, 241, 232, 0.1) 25%,
+    rgba(244, 241, 232, 0.2) 50%,
+    rgba(244, 241, 232, 0.1) 75%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tier="business"][data-tier-scope="internal"] *,
+  html[data-tier="business"][data-tier-scope="internal"] *::before,
+  html[data-tier="business"][data-tier-scope="internal"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+
+  html[data-tier="business"][data-tier-scope="internal"] .animate-pulse {
+    animation: none !important;
+    background-image: none;
+    background-color: var(--surface-3);
+  }
+}
+
 
 

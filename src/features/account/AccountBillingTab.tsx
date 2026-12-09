@@ -410,7 +410,7 @@ export function AccountBillingTab({
                 </dt>
                 <dd>
                   <span
-                    className={`text-lg sm:text-xl font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold tabular-nums tracking-tight ${
+                    className={`text-lg sm:text-xl font-sans font-bold tabular-nums tracking-tight ${
                       availableCreditIdr > 0 ? 'text-brand-700' : 'text-slate-900'
                     }`}
                   >
@@ -441,7 +441,7 @@ export function AccountBillingTab({
                 <dt className="text-xs font-medium text-slate-500">
                   Referral Berhasil
                 </dt>
-                <dd className="text-lg sm:text-xl font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold tabular-nums text-slate-900">
+                <dd className="text-lg sm:text-xl font-sans font-bold tabular-nums text-slate-900">
                   {entitlement.referralStats?.invitedPaidCount ?? 0}
                   <span className="ml-1.5 text-xs font-medium font-sans text-slate-500">
                     transaksi lunas
@@ -453,7 +453,7 @@ export function AccountBillingTab({
                 <dt className="text-xs font-medium text-slate-500">
                   Total Kredit Didapat
                 </dt>
-                <dd className="text-lg sm:text-xl font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold tabular-nums text-slate-900">
+                <dd className="text-lg sm:text-xl font-sans font-bold tabular-nums text-slate-900">
                   {formatIdrCurrency(entitlement.referralStats?.totalEarnedIdr ?? 0)}
                 </dd>
               </div>
@@ -495,7 +495,7 @@ export function AccountBillingTab({
                         </div>
                         <div className="text-right shrink-0">
                           <p
-                            className={`text-sm font-['Inter',ui-sans-serif,system-ui,sans-serif] font-semibold tabular-nums ${
+                            className={`text-sm font-sans font-semibold tabular-nums ${
                               isPositive
                                 ? 'text-emerald-700'
                                 : entry.entryType === 'expired'
@@ -603,7 +603,7 @@ export function AccountBillingTab({
                         <td className="py-3.5 px-4 text-xs font-mono text-slate-500 whitespace-nowrap">
                           {tx.referenceId}
                         </td>
-                        <td className="py-3.5 px-4 text-right font-['Inter',ui-sans-serif,system-ui,sans-serif] tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-right font-sans tabular-nums font-semibold text-slate-900 whitespace-nowrap">
                           {formatIdrCurrency(tx.amount)}
                           {(tx.creditUsedIdr ?? 0) > 0 && (
                             <span className="block text-[11px] font-medium text-emerald-700">
@@ -663,7 +663,7 @@ export function AccountBillingTab({
                         </p>
                       </div>
                       <div className="text-right shrink-0">
-                        <p className="text-sm font-['Inter',ui-sans-serif,system-ui,sans-serif] font-bold tabular-nums text-slate-900">
+                        <p className="text-sm font-sans font-bold tabular-nums text-slate-900">
                           {formatIdrCurrency(tx.amount)}
                         </p>
                         {(tx.creditUsedIdr ?? 0) > 0 && (

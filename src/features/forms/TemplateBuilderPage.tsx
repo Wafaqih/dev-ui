@@ -1427,7 +1427,12 @@ export function TemplateBuilderPage() {
             onClick={() => setActiveSettingModal(null)}
             aria-hidden="true"
           />
-          <div className="relative z-10 bg-white rounded-t-[20px] sm:rounded-2xl shadow-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pengaturan Item"
+            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-2xl shadow-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
+          >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">Item</h2>
               <button
@@ -1489,7 +1494,7 @@ export function TemplateBuilderPage() {
               <button
                 type="button"
                 onClick={() => setActiveSettingModal(null)}
-                className="px-4 py-2 text-sm font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+                className="px-4 py-2 text-sm font-medium bg-brand-600 text-white rounded-lg hover:bg-brand-700 cursor-pointer"
               >
                 Tutup
               </button>
@@ -1506,6 +1511,9 @@ export function TemplateBuilderPage() {
             aria-hidden="true"
           />
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Jadwal Pengisian"
             onSubmit={handleSaveSchedule}
             className="relative z-10 bg-white rounded-t-[20px] sm:rounded-2xl shadow-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
@@ -1608,6 +1616,9 @@ export function TemplateBuilderPage() {
             aria-hidden="true"
           />
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Review & Approval"
             onSubmit={handleSaveApprovement}
             className="relative z-10 bg-white rounded-t-[20px] sm:rounded-2xl shadow-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >
@@ -1705,6 +1716,9 @@ export function TemplateBuilderPage() {
             aria-hidden="true"
           />
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-label="Submission Target"
             onSubmit={handleSaveTargetConfig}
             className="relative z-10 bg-white rounded-t-[20px] sm:rounded-2xl shadow-xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
           >

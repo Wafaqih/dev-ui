@@ -42,19 +42,24 @@
         try {
           var saved = localStorage.getItem('forbiz:theme');
           var theme = saved === 'dark' ? 'dark' : 'light';
-          var savedColor = localStorage.getItem('forbiz:theme-color');
-          var validColors = ['default', 'feminine', 'lavender', 'sage', 'warm', 'indigo', 'ocean'];
-          var colorTheme = validColors.indexOf(savedColor) !== -1 ? savedColor : 'default';
+          var savedStyle = localStorage.getItem('forbiz:theme-style');
+          var validStyles = ['default'];
+          var styleTheme = validStyles.indexOf(savedStyle) !== -1 ? savedStyle : 'default';
           var savedFont = localStorage.getItem('forbiz:theme-font');
           var validFonts = ['default', 'editorial', 'humanist', 'geometric', 'classic'];
           var fontTheme = validFonts.indexOf(savedFont) !== -1 ? savedFont : 'default';
+          var savedActiveTheme = localStorage.getItem('forbiz:active-theme');
+          var validThemes = ['starter', 'plus', 'pro', 'business'];
           var root = document.documentElement;
           root.classList.toggle('dark', theme === 'dark');
           root.classList.toggle('theme-dark', theme === 'dark');
           root.classList.toggle('theme-light', theme === 'light');
           root.dataset.theme = theme;
-          root.dataset.colorTheme = colorTheme;
+          root.dataset.themeStyle = styleTheme;
           root.dataset.fontTheme = fontTheme;
+          if (validThemes.indexOf(savedActiveTheme) !== -1) {
+            root.dataset.forbuzTheme = savedActiveTheme;
+          }
           root.style.colorScheme = theme;
         } catch (e) {}
       })();
