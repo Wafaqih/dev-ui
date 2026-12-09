@@ -15,6 +15,7 @@ import {
   Lock,
   LockOpen,
   Plus,
+  QrCode,
   ScrollText,
   Send,
   ShieldCheck,
@@ -25,6 +26,7 @@ import {
   FileEdit,
   Image as ImageIcon,
 } from 'lucide-react';
+import { QrCodeModal } from '@/src/components/QrCodeModal';
 import { QuotaSettingsModal } from '@/src/components/QuotaSettingsModal';
 import { FormVaultSettingsModal } from '@/src/components/SensitiveVaultModals';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
@@ -187,6 +189,7 @@ export function FormBuilderPage() {
     PaygItemId | undefined
   >(undefined);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [briefOpen, setBriefOpen] = useState(false);
   const [activeComponentModal, setActiveComponentModal] =
@@ -1758,6 +1761,14 @@ export function FormBuilderPage() {
                   </>
                 )}
               </button>
+              <button
+                type="button"
+                onClick={() => setQrModalOpen(true)}
+                className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-9 px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                QR Code
+              </button>
             </>
           )}
 
@@ -3002,6 +3013,20 @@ export function FormBuilderPage() {
           setUpgradeInitialTab('pass');
           setUpgradeInitialPaygItem(undefined);
         }}
+      />
+
+      <QrCodeModal
+        target={
+          qrModalOpen && formId
+            ? {
+                url: buildShareUrl(`/f/${formId}`),
+                title: form.title || 'Formulir Forbuz',
+                category: 'Formulir Forbuz',
+                subtitle: form.description?.trim() || undefined,
+              }
+            : null
+        }
+        onClose={() => setQrModalOpen(false)}
       />
     </>
   );

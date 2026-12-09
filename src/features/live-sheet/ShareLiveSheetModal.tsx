@@ -7,10 +7,12 @@ import {
   Globe,
   Link2,
   Loader2,
+  QrCode,
   RefreshCw,
   UserCheck,
   X,
 } from 'lucide-react';
+import { QrCodeModal, type QrCodeModalTarget } from '@/src/components/QrCodeModal';
 import {
   disableLiveSheetShare,
   enableLiveSheetShare,
@@ -48,14 +50,27 @@ export function ShareLiveSheetModal({
 }: ShareLiveSheetModalProps) {
   const [busyTarget, setBusyTarget] = useState<LiveSheetAccessMode | null>(null);
   const [copiedTarget, setCopiedTarget] = useState<LiveSheetAccessMode | null>(null);
+  const [qrTarget, setQrTarget] = useState<QrCodeModalTarget | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setErrorMsg(null);
       setCopiedTarget(null);
+      setQrTarget(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busyTarget && !qrTarget) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [busyTarget, onClose, open, qrTarget]);
 
   if (!open) return null;
 
@@ -203,7 +218,7 @@ export function ShareLiveSheetModal({
             type="button"
             disabled={anyBusy}
             onClick={() => void handleEnable(params.target)}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-brand-700 bg-brand-50/70 hover:bg-brand-100/70 border border-brand-200 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+            className="w-full min-h-10 inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-brand-700 bg-brand-50/80 hover:bg-brand-100/80 border border-brand-200 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
           >
             {isBusy ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -220,12 +235,12 @@ export function ShareLiveSheetModal({
                 readOnly
                 value={params.url}
                 aria-label={params.inputLabel}
-                className="flex-1 min-w-0 px-3 py-2 text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded-lg"
+                className="flex-1 min-w-0 px-3 py-2 text-xs font-mono text-slate-700 bg-slate-50/90 border border-slate-200/90 rounded-xl"
               />
               <button
                 type="button"
                 onClick={() => void handleCopy(params.target, params.url)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-2 text-xs font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {isCopied ? (
                   <>
@@ -238,6 +253,22 @@ export function ShareLiveSheetModal({
                     Salin
                   </>
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setQrTarget({
+                    url: params.url,
+                    title: formTitle,
+                    category: `Live Sheet · ${params.title}`,
+                    subtitle: params.description,
+                  })
+                }
+                title={`QR Code ${params.title}`}
+                aria-label={`QR Code tautan Live Sheet ${params.title}`}
+                className="inline-flex items-center justify-center min-h-9 min-w-9 p-2 text-slate-600 hover:text-brand-600 bg-slate-50 hover:bg-slate-100 border border-slate-200/90 rounded-xl transition-colors cursor-pointer shrink-0"
+              >
+                <QrCode className="w-4 h-4" />
               </button>
             </div>
 
@@ -268,98 +299,110 @@ export function ShareLiveSheetModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="share-sheet-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40"
-    >
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
-          <h2
-            id="share-sheet-title"
-            className="text-base font-semibold text-slate-900"
-          >
-            Bagikan Live Sheet
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup dialog bagikan"
-            className="p-1.5 text-slate-400 hover:text-slate-900 rounded-lg cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-5">
-          {errorMsg && (
-            <div
-              role="alert"
-              className="flex items-start gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"
+    <>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-sheet-title"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop"
+      >
+        <div
+          className="fixed inset-0"
+          onClick={() => {
+            if (!busyTarget) onClose();
+          }}
+          aria-hidden="true"
+        />
+        <div className="relative z-10 w-full max-w-md bg-white border border-slate-200/80 rounded-[20px] shadow-xl overflow-hidden fb-modal-panel">
+          <div className="px-6 py-4 border-b border-slate-200/80 flex items-center justify-between gap-4">
+            <h2
+              id="share-sheet-title"
+              className="text-base font-bold text-slate-900"
             >
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
+              Bagikan Live Sheet
+            </h2>
+            <button
+              type="button"
+              disabled={busyTarget !== null}
+              onClick={onClose}
+              aria-label="Tutup dialog bagikan"
+              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
 
-          {!allowLiveSheetShare && !isPublicActive && !isClientActive && !isPartnerActive ? (
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
-              <p className="text-xs text-slate-600">
-                Bagikan Live Sheet ke penonton eksternal tersedia mulai paket Plus.
-              </p>
-              {onRequestUpgrade && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onRequestUpgrade();
-                  }}
-                  className="w-full px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg transition-colors cursor-pointer"
-                >
-                  Aktifkan Paket Plus
-                </button>
-              )}
-            </div>
-          ) : (
-            <>
-              {renderLinkSection({
-                target: 'public',
-                title: 'Publik',
-                description: 'Hanya baca, buka tautan tanpa login.',
-                icon: Globe,
-                isActive: isPublicActive,
-                url: publicUrl,
-                inputLabel: 'Tautan Live Sheet Publik',
-              })}
-
-              <div className="pt-5 border-t border-slate-100">
-                {renderLinkSection({
-                  target: 'partner',
-                  title: 'Partner',
-                  description: 'Perlu masuk, kolom tim tampil, tersedia export & review.',
-                  icon: UserCheck,
-                  isActive: isPartnerActive,
-                  url: partnerUrl,
-                  inputLabel: 'Tautan Live Sheet Partner',
-                })}
+          <div className="p-6 space-y-5">
+            {errorMsg && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+              >
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{errorMsg}</span>
               </div>
+            )}
 
-              <div className="pt-5 border-t border-slate-100">
-                {renderLinkSection({
-                  target: 'client',
-                  title: 'Klien',
-                  description: 'Tanpa login & kolom pilih tim, tersedia export & review.',
-                  icon: Briefcase,
-                  isActive: isClientActive,
-                  url: clientUrl,
-                  inputLabel: 'Tautan Live Sheet Klien',
-                })}
+            {!allowLiveSheetShare && !isPublicActive && !isClientActive && !isPartnerActive ? (
+              <div className="p-4 bg-slate-50/90 border border-slate-200/80 rounded-xl space-y-3">
+                <p className="text-xs text-slate-600">
+                  Bagikan Live Sheet ke penonton eksternal tersedia mulai paket Plus.
+                </p>
+                {onRequestUpgrade && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onRequestUpgrade();
+                    }}
+                    className="w-full min-h-10 px-4 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Aktifkan Paket Plus
+                  </button>
+                )}
               </div>
-            </>
-          )}
+            ) : (
+              <>
+                {renderLinkSection({
+                  target: 'public',
+                  title: 'Publik',
+                  description: 'Hanya baca, buka tautan tanpa login.',
+                  icon: Globe,
+                  isActive: isPublicActive,
+                  url: publicUrl,
+                  inputLabel: 'Tautan Live Sheet Publik',
+                })}
+
+                <div className="pt-5 border-t border-slate-100">
+                  {renderLinkSection({
+                    target: 'partner',
+                    title: 'Partner',
+                    description: 'Perlu masuk, kolom tim tampil, tersedia export & review.',
+                    icon: UserCheck,
+                    isActive: isPartnerActive,
+                    url: partnerUrl,
+                    inputLabel: 'Tautan Live Sheet Partner',
+                  })}
+                </div>
+
+                <div className="pt-5 border-t border-slate-100">
+                  {renderLinkSection({
+                    target: 'client',
+                    title: 'Klien',
+                    description: 'Tanpa login & kolom pilih tim, tersedia export & review.',
+                    icon: Briefcase,
+                    isActive: isClientActive,
+                    url: clientUrl,
+                    inputLabel: 'Tautan Live Sheet Klien',
+                  })}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+
+      <QrCodeModal target={qrTarget} onClose={() => setQrTarget(null)} />
+    </>
   );
 }

@@ -9,8 +9,15 @@ import {
   Loader2,
   Pencil,
   Plus,
+  QrCode,
+  Table2,
   Trash2,
 } from 'lucide-react';
+import { QrCodeModal, type QrCodeModalTarget } from '@/src/components/QrCodeModal';
+import {
+  CreateTakeItemModal,
+  type TakeItemListMode,
+} from '@/src/features/take-item/CreateTakeItemModal';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import {
   getNextUpgradeTier,
@@ -39,11 +46,16 @@ export function TakeItemsPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [qrTarget, setQrTarget] = useState<QrCodeModalTarget | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [upgradeInitialTier, setUpgradeInitialTier] =
     useState<PaidPlanTier>('creator');
+  const [modeModalOpen, setModeModalOpen] = useState(false);
+  const [selectedMode, setSelectedMode] = useState<TakeItemListMode>('exclusive');
+  const [modeModalError, setModeModalError] = useState<string | null>(null);
+  const [pendingCreator, setPendingCreator] = useState<UserProfile | null>(null);
 
   const profileUid = profile?.uid ?? null;
 
@@ -61,11 +73,15 @@ export function TakeItemsPage() {
     return () => unsub();
   }, [profileUid]);
 
-  const executeCreate = async (creator: UserProfile) => {
+  const executeCreate = async (
+    creator: UserProfile,
+    mode: 'exclusive' | 'multi_claim',
+  ) => {
     if (creating) return;
     const maxLists = entitlement.limits.maxTakeItemLists;
     if (maxLists !== null && lists.length >= maxLists) {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
+      setModeModalOpen(false);
       setUpgradeInitialTier(nextTier);
       setUpgradeReason(
         `Paket Anda mendukung maksimal ${maxLists} daftar item. Tambah +3 Daftar Item lewat Ketengan atau aktifkan ${PLAN_DEFINITIONS[nextTier].name}.`,
@@ -76,8 +92,15 @@ export function TakeItemsPage() {
 
     setCreating(true);
     setErrorMessage(null);
+    setModeModalError(null);
     try {
-      const listId = await createTakeItemList(creator.uid, creator.name);
+      const listId = await createTakeItemList(
+        creator.uid,
+        creator.name,
+        undefined,
+        mode,
+      );
+      setModeModalOpen(false);
       navigate(`/take-items/${listId}/edit`);
     } catch (error) {
       if (
@@ -90,25 +113,47 @@ export function TakeItemsPage() {
           error.message || 'Batas daftar item pada paket Anda telah tercapai.',
         );
         setUpgradeModalOpen(true);
+        setModeModalOpen(false);
       } else {
-        setErrorMessage('Gagal membuat daftar item baru.');
+        setModeModalError(
+          error instanceof Error
+            ? error.message
+            : 'Gagal membuat daftar item baru.',
+        );
       }
       setCreating(false);
     }
   };
 
-  const handleCreate = async () => {
+  const openModeModalForUser = (creator: UserProfile) => {
+    const maxLists = entitlement.limits.maxTakeItemLists;
+    if (maxLists !== null && lists.length >= maxLists) {
+      const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
+      setUpgradeInitialTier(nextTier);
+      setUpgradeReason(
+        `Paket Anda mendukung maksimal ${maxLists} daftar item. Tambah +3 Daftar Item lewat Ketengan atau aktifkan ${PLAN_DEFINITIONS[nextTier].name}.`,
+      );
+      setUpgradeModalOpen(true);
+      return;
+    }
+    setPendingCreator(creator);
+    setSelectedMode('exclusive');
+    setModeModalError(null);
+    setModeModalOpen(true);
+  };
+
+  const handleCreate = () => {
     if (creating) return;
     if (!profile) {
       openAuthPrompt(
         'Daftar atau masuk untuk membuat daftar item.',
         (freshProfile) => {
-          void executeCreate(freshProfile);
+          openModeModalForUser(freshProfile);
         },
       );
       return;
     }
-    await executeCreate(profile);
+    openModeModalForUser(profile);
   };
 
   const handleDelete = async (listId: string) => {
@@ -228,9 +273,7 @@ export function TakeItemsPage() {
                 Belum ada daftar item
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-                Buat daftar item pertama Anda (hingga{' '}
-                {entitlement.limits.maxItemsPerTakeList.toLocaleString('id-ID')} item/daftar pada{' '}
-                {PLAN_DEFINITIONS[entitlement.effectiveTier].name}).
+                Buat daftar item pertama Anda, lalu hubungkan ke formulir yang membutuhkan pengambilan item.
               </p>
             </div>
             <div className="pt-1 flex justify-center">
@@ -277,12 +320,8 @@ export function TakeItemsPage() {
                     <p className="text-3xl sm:text-[40px] leading-tight font-bold font-display tracking-tight tabular-nums text-white">
                       {lists.length} Daftar Item
                     </p>
-                    <p className="mt-1.5 text-xs sm:text-sm text-blue-50/90 leading-relaxed tabular-nums">
-                      {entitlement.limits.maxTakeItemLists !== null
-                        ? `Kuota ${lists.length}/${entitlement.limits.maxTakeItemLists} daftar`
-                        : 'Kuota Unlimited'}{' '}
-                      · Maks. {entitlement.limits.maxItemsPerTakeList.toLocaleString('id-ID')}{' '}
-                      item/daftar
+                    <p className="mt-1.5 text-xs sm:text-sm text-blue-50/90 leading-relaxed">
+                      Siap dibagikan ke responden dan dipantau langsung di Live Sheet.
                     </p>
                   </div>
                 </div>
@@ -338,8 +377,17 @@ export function TakeItemsPage() {
                             {list.description.trim()}
                           </p>
                         )}
-                        <p className="text-xs text-slate-500 font-mono tabular-nums pt-0.5">
-                          Diubah {formatIndonesianDate(list.updatedAt ?? list.createdAt)}
+                        <p className="text-xs text-slate-500 font-mono tabular-nums pt-0.5 flex items-center gap-1.5 flex-wrap">
+                          <span>
+                            {list.listMode === 'multi_claim'
+                              ? 'Multi-Klaim'
+                              : 'Eksklusif'}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            Diubah{' '}
+                            {formatIndonesianDate(list.updatedAt ?? list.createdAt)}
+                          </span>
                         </p>
                       </Link>
 
@@ -379,6 +427,14 @@ export function TakeItemsPage() {
                                 <span>Edit</span>
                               </Link>
 
+                              <Link
+                                to={`/take-items/${list.id}/sheet`}
+                                className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 rounded-full transition-colors whitespace-nowrap"
+                              >
+                                <Table2 className="w-3.5 h-3.5" />
+                                <span>Live Sheet</span>
+                              </Link>
+
                               <button
                                 type="button"
                                 onClick={() => void handleCopyLink(list.id)}
@@ -395,6 +451,23 @@ export function TakeItemsPage() {
                                     <span>Salin Tautan</span>
                                   </>
                                 )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setQrTarget({
+                                    url: buildShareUrl(`/take/${list.id}`),
+                                    title: list.title,
+                                    category: 'Daftar Item Forbuz',
+                                    subtitle: list.description?.trim() || undefined,
+                                  })
+                                }
+                                aria-label={`QR Code ${list.title}`}
+                                className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <QrCode className="w-3.5 h-3.5" />
+                                <span>QR</span>
                               </button>
 
                               <Link
@@ -424,6 +497,29 @@ export function TakeItemsPage() {
             </section>
           </div>
         )}
+
+        <CreateTakeItemModal
+          open={modeModalOpen}
+          selectedMode={selectedMode}
+          creating={creating}
+          errorMessage={modeModalError}
+          onSelectMode={(mode) => {
+            setSelectedMode(mode);
+            if (modeModalError) setModeModalError(null);
+          }}
+          onClose={() => {
+            if (!creating) {
+              setModeModalError(null);
+              setModeModalOpen(false);
+            }
+          }}
+          onConfirm={() => {
+            const creator = pendingCreator ?? profile;
+            if (creator) {
+              void executeCreate(creator, selectedMode);
+            }
+          }}
+        />
       </div>
     </div>
 
@@ -438,6 +534,8 @@ export function TakeItemsPage() {
           setUpgradeReason(null);
         }}
       />
+
+      <QrCodeModal target={qrTarget} onClose={() => setQrTarget(null)} />
     </>
   );
 }

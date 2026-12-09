@@ -77,7 +77,7 @@ export function ApprovementReviewModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="approvement-review-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop"
     >
       <div
         className="fixed inset-0"
@@ -86,8 +86,8 @@ export function ApprovementReviewModal({
         }}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-3">
+      <div className="relative z-10 w-full max-w-md bg-white border border-slate-200/80 rounded-[20px] shadow-xl overflow-hidden fb-modal-panel">
+        <div className="px-6 py-4 border-b border-slate-200/80 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2
               id="approvement-review-title"
@@ -104,7 +104,7 @@ export function ApprovementReviewModal({
             disabled={saving}
             onClick={onClose}
             aria-label="Tutup review & approval"
-            className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer disabled:opacity-50"
+            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer disabled:opacity-50 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -134,7 +134,7 @@ export function ApprovementReviewModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Tambahkan catatan revisi atau alasan penolakan jika diperlukan..."
-              className="w-full px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 resize-none disabled:opacity-70"
+              className="w-full px-3.5 py-2.5 text-sm text-slate-900 bg-slate-50/90 border border-slate-200/90 rounded-xl focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 resize-none disabled:opacity-70 transition-all"
             />
           </div>
 
@@ -144,12 +144,12 @@ export function ApprovementReviewModal({
             </p>
           )}
 
-          <div className="grid grid-cols-3 gap-2 pt-1">
+          <div className="grid grid-cols-3 gap-2.5 pt-1">
             <button
               type="button"
               disabled={saving}
               onClick={() => void onSubmit('approved', note, stageId)}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-2.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
             >
               {saving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -163,7 +163,7 @@ export function ApprovementReviewModal({
               type="button"
               disabled={saving}
               onClick={() => void onSubmit('revision', note, stageId)}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-2.5 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Perlu Revisi</span>
@@ -173,7 +173,7 @@ export function ApprovementReviewModal({
               type="button"
               disabled={saving}
               onClick={() => void onSubmit('rejected', note, stageId)}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3 py-2.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
             >
               <XCircle className="w-3.5 h-3.5" />
               <span>Tolak</span>

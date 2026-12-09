@@ -122,7 +122,7 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
       maxUploadSizeMB: 2,
       allowLiveSheetShare: false,
       maxMembers: 10,
-      maxPartners: 0,
+      maxPartners: 2,
       maxRecaps: 0,
       maxFormsPerRecap: 0,
       pdfWatermark: true,
@@ -139,7 +139,7 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
       'Maks. 50 respons per formulir',
       '1 daftar item (maks. 50 item)',
       'Upload file maks. 2 MB per file',
-      'Undang hingga 10 Anggota (Partner butuh Paket / Ketengan)',
+      'Undang hingga 10 Anggota & 2 Partner',
     ],
   },
   pic: {
@@ -187,7 +187,7 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
     tagline: 'Paket 30 hari tanpa auto-debit untuk proyek menengah & fitur profesional.',
     durationDays: 30,
     promoPriceIdr: 19500,
-    normalPriceIdr: 47500,
+    normalPriceIdr: 37500,
     limits: {
       maxFormsTotal: 65,
       maxResponsesPerForm: 1000,
@@ -226,7 +226,7 @@ export const PLAN_DEFINITIONS: Record<PlanTier, PlanDefinition> = {
     tagline: 'Paket 30 hari tanpa auto-debit untuk organisasi & tim skala besar.',
     durationDays: 30,
     promoPriceIdr: 39000,
-    normalPriceIdr: 87500,
+    normalPriceIdr: 67500,
     limits: {
       maxFormsTotal: null,
       maxResponsesPerForm: 100000,
@@ -290,14 +290,14 @@ export const PASS_DURATION_PRICES_IDR: Record<
     180: 79000,
   },
   creator: {
-    30: 47500,
-    90: 121000,
-    180: 214000,
+    30: 37500,
+    90: 95500,
+    180: 169000,
   },
   agency: {
-    30: 87500,
-    90: 223000,
-    180: 394000,
+    30: 67500,
+    90: 172000,
+    180: 304000,
   },
 };
 
@@ -338,6 +338,7 @@ export type PaygItemId =
   | 'feature_multipage_30d'
   | 'feature_vault_30d'
   | 'clean_pdf_30d'
+  | 'custom_pdf_logo_30d'
   | 'comp_metrics_row_30d'
   | 'comp_whatsapp_30d'
   | 'comp_social_media_30d'
@@ -392,7 +393,7 @@ export const PAYG_ITEMS: Record<PaygItemId, PaygItemDefinition> = {
   extra_partners_3: {
     id: 'extra_partners_3',
     name: '+3 Slot Partner',
-    description: 'Buka dan tambah 3 slot partner/tim permanen tanpa perlu upgrade paket.',
+    description: 'Tambah 3 slot partner/tim permanen tanpa perlu upgrade paket.',
     priceIdr: 7500,
     durationDays: null,
     category: 'quota',
@@ -417,7 +418,15 @@ export const PAYG_ITEMS: Record<PaygItemId, PaygItemDefinition> = {
   clean_pdf_30d: {
     id: 'clean_pdf_30d',
     name: 'PDF Tanpa Watermark',
-    description: 'Ekspor PDF rekap dan pembayaran tanpa footer Forbuz selama 30 hari.',
+    description: 'Hilangkan footer watermark Forbuz saat ekspor PDF rekap dan pembayaran selama 30 hari.',
+    priceIdr: 7500,
+    durationDays: 30,
+    category: 'feature',
+  },
+  custom_pdf_logo_30d: {
+    id: 'custom_pdf_logo_30d',
+    name: 'Custom Logo PDF',
+    description: 'Pasang logo & watermark brand sendiri sekaligus tanpa footer Forbuz di setiap ekspor PDF selama 30 hari.',
     priceIdr: 12000,
     durationDays: 30,
     category: 'feature',
@@ -496,6 +505,7 @@ export const PAYG_ITEM_LIST: PaygItemDefinition[] = [
   PAYG_ITEMS.feature_multipage_30d,
   PAYG_ITEMS.feature_vault_30d,
   PAYG_ITEMS.clean_pdf_30d,
+  PAYG_ITEMS.custom_pdf_logo_30d,
   PAYG_ITEMS.comp_metrics_row_30d,
   PAYG_ITEMS.comp_whatsapp_30d,
   PAYG_ITEMS.comp_social_media_30d,

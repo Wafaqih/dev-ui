@@ -56,6 +56,7 @@ import {
   recaps,
   recapShares,
   submissions,
+  takeItemClaims,
   takeItemLists,
   takeItems,
   teamConnections,
@@ -101,13 +102,19 @@ export function serializeTakeItemList(row: typeof takeItemLists.$inferSelect) {
     description: row.description ?? '',
     ownerId: row.ownerId,
     ownerName: row.ownerName,
+    listMode: (row.listMode === 'multi_claim' ? 'multi_claim' : 'exclusive') as
+      | 'exclusive'
+      | 'multi_claim',
     reservationDurationMinutes: row.reservationDurationMinutes,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-export function serializeTakeItem(row: typeof takeItems.$inferSelect) {
+export function serializeTakeItem(
+  row: typeof takeItems.$inferSelect,
+  claims?: Array<{ userId: string; userName: string; quantity: number; claimedAt: Date }>,
+) {
   return {
     id: row.id,
     listId: row.listId,
@@ -118,6 +125,14 @@ export function serializeTakeItem(row: typeof takeItems.$inferSelect) {
     takenUntil: row.takenUntil ? row.takenUntil.toISOString() : null,
     submissionId: row.submissionId ?? null,
     claimedAt: row.claimedAt ? row.claimedAt.toISOString() : null,
+    totalStock: row.totalStock ?? null,
+    maxPerUser: row.maxPerUser ?? null,
+    claims: (claims ?? []).map((c) => ({
+      userId: c.userId,
+      userName: c.userName,
+      quantity: c.quantity,
+      claimedAt: c.claimedAt.toISOString(),
+    })),
     order: row.order,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -143,8 +158,50 @@ async function assertTakeItemListOwner(listId: string, ownerId: string) {
   return list;
 }
 
+let takeItemMultiClaimSchemaEnsured = false;
+
+export async function ensureTakeItemMultiClaimSchemaDb(): Promise<void> {
+  if (takeItemMultiClaimSchemaEnsured) return;
+  try {
+    await db.execute(
+      sql`ALTER TABLE take_item_lists ADD COLUMN IF NOT EXISTS list_mode text NOT NULL DEFAULT 'exclusive'`,
+    );
+    await db.execute(
+      sql`ALTER TABLE take_items ADD COLUMN IF NOT EXISTS total_stock integer`,
+    );
+    await db.execute(
+      sql`ALTER TABLE take_items ADD COLUMN IF NOT EXISTS max_per_user integer`,
+    );
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS take_item_claims (
+        id text PRIMARY KEY,
+        item_id text NOT NULL REFERENCES take_items(id) ON DELETE CASCADE,
+        user_id text NOT NULL,
+        user_name text NOT NULL,
+        quantity integer NOT NULL DEFAULT 1,
+        claimed_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
+    await db.execute(
+      sql`CREATE INDEX IF NOT EXISTS take_item_claims_item_idx ON take_item_claims (item_id)`,
+    );
+    await db.execute(
+      sql`CREATE INDEX IF NOT EXISTS take_item_claims_user_idx ON take_item_claims (user_id)`,
+    );
+    await db.execute(
+      sql`CREATE UNIQUE INDEX IF NOT EXISTS take_item_claims_item_user_unique ON take_item_claims (item_id, user_id)`,
+    );
+    takeItemMultiClaimSchemaEnsured = true;
+  } catch (err) {
+    if (isTransientDbError(err)) return;
+    takeItemMultiClaimSchemaEnsured = true;
+  }
+}
+
 export async function listUserTakeItemListsDb(ownerId: string) {
   try {
+    await ensureTakeItemMultiClaimSchemaDb();
     const rows = await db
       .select()
       .from(takeItemLists)
@@ -160,6 +217,7 @@ export async function listUserTakeItemListsDb(ownerId: string) {
 export async function getTakeItemListByIdDb(listId: string) {
   if (!isSafeId(listId)) return null;
   try {
+    await ensureTakeItemMultiClaimSchemaDb();
     const rows = await db
       .select()
       .from(takeItemLists)
@@ -175,12 +233,33 @@ export async function getTakeItemListByIdDb(listId: string) {
 export async function listTakeItemsDb(listId: string) {
   if (!isSafeId(listId)) return [];
   try {
+    await ensureTakeItemMultiClaimSchemaDb();
     const rows = await db
       .select()
       .from(takeItems)
       .where(eq(takeItems.listId, listId))
       .orderBy(asc(takeItems.order));
-    return rows.map(serializeTakeItem);
+
+    const itemIds = rows.map((r) => r.id);
+    const claimsMap = new Map<
+      string,
+      Array<{ userId: string; userName: string; quantity: number; claimedAt: Date }>
+    >();
+
+    if (itemIds.length > 0) {
+      const claimsRows = await db
+        .select()
+        .from(takeItemClaims)
+        .where(inArray(takeItemClaims.itemId, itemIds));
+
+      for (const c of claimsRows) {
+        const list = claimsMap.get(c.itemId) ?? [];
+        list.push(c);
+        claimsMap.set(c.itemId, list);
+      }
+    }
+
+    return rows.map((row) => serializeTakeItem(row, claimsMap.get(row.id)));
   } catch (error) {
     logDbError('listTakeItemsDb', error);
     throw new Error('Gagal memuat item.', { cause: error });
@@ -192,16 +271,19 @@ export async function createTakeItemListDb(
   ownerName: string,
   initialTitle?: string,
   ownerEmail = '',
+  listMode?: unknown,
 ) {
   const cleanTitle = (initialTitle?.trim() || 'Daftar Item').slice(
     0,
     TAKE_LIST_TITLE_MAX_LENGTH,
   );
   const cleanOwnerName = (ownerName.trim() || 'Pengguna').slice(0, 80);
+  const cleanMode = listMode === 'multi_claim' ? 'multi_claim' : 'exclusive';
   const id = generateId();
   const now = new Date();
 
   try {
+    await ensureTakeItemMultiClaimSchemaDb();
     return await db.transaction(async (tx) => {
       const entitlement = await getEffectiveEntitlementForUserTx(
         tx,
@@ -231,6 +313,7 @@ export async function createTakeItemListDb(
         description: '',
         ownerId,
         ownerName: cleanOwnerName,
+        listMode: cleanMode,
         reservationDurationMinutes: 0,
         createdAt: now,
         updatedAt: now,
@@ -250,10 +333,12 @@ export async function updateTakeItemListDb(
   input: {
     title?: unknown;
     description?: unknown;
+    listMode?: unknown;
     reservationDurationMinutes?: unknown;
   },
 ) {
   try {
+    await ensureTakeItemMultiClaimSchemaDb();
     await assertTakeItemListOwner(listId, ownerId);
     const cleanTitle = (
       (typeof input.title === 'string' ? input.title.trim() : '') || 'Daftar Item'
@@ -262,11 +347,13 @@ export async function updateTakeItemListDb(
       typeof input.description === 'string'
         ? input.description.slice(0, TAKE_LIST_DESC_MAX_LENGTH)
         : '';
+    const cleanMode = input.listMode === 'multi_claim' ? 'multi_claim' : 'exclusive';
     await db
       .update(takeItemLists)
       .set({
         title: cleanTitle,
         description: cleanDescription,
+        listMode: cleanMode,
         reservationDurationMinutes: 0,
         updatedAt: new Date(),
       })
@@ -276,6 +363,178 @@ export async function updateTakeItemListDb(
     logDbError('updateTakeItemListDb', error);
     throw new Error('Gagal memperbarui daftar item.', { cause: error });
   }
+}
+
+export async function updateTakeItemConfigDb(
+  listId: string,
+  ownerId: string,
+  itemId: string,
+  input: {
+    totalStock?: unknown;
+    maxPerUser?: unknown;
+  },
+) {
+  if (!isSafeId(itemId)) {
+    throw new AppHttpError(400, 'ID item tidak valid.');
+  }
+  try {
+    await ensureTakeItemMultiClaimSchemaDb();
+    await assertTakeItemListOwner(listId, ownerId);
+    const totalStock =
+      input.totalStock !== null && input.totalStock !== undefined && input.totalStock !== ''
+        ? Math.max(1, Math.floor(Number(input.totalStock) || 0))
+        : null;
+    const maxPerUser =
+      input.maxPerUser !== null && input.maxPerUser !== undefined && input.maxPerUser !== ''
+        ? Math.max(1, Math.floor(Number(input.maxPerUser) || 0))
+        : null;
+
+    await db
+      .update(takeItems)
+      .set({
+        totalStock,
+        maxPerUser,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(takeItems.id, itemId), eq(takeItems.listId, listId)));
+  } catch (error) {
+    if (isAppHttpError(error)) throw error;
+    logDbError('updateTakeItemConfigDb', error);
+    throw new Error('Gagal memperbarui konfigurasi item.', { cause: error });
+  }
+}
+
+export async function claimMultiTakeItemDb(input: {
+  listId: string;
+  itemId: string;
+  userId: string;
+  userName: string;
+  quantity: number;
+}) {
+  if (!isSafeId(input.listId) || !isSafeId(input.itemId)) {
+    throw new AppHttpError(400, 'ID daftar atau item tidak valid.');
+  }
+  const rawQty = Number(input.quantity);
+  const qty = Number.isFinite(rawQty) ? Math.max(0, Math.floor(rawQty)) : 1;
+  const cleanUserName = (input.userName.trim() || 'Pengguna').slice(0, 80);
+
+  await ensureTakeItemMultiClaimSchemaDb();
+  return await db.transaction(async (tx) => {
+    const listRows = await tx
+      .select()
+      .from(takeItemLists)
+      .where(eq(takeItemLists.id, input.listId))
+      .limit(1);
+    const list = listRows[0];
+    if (!list || list.listMode !== 'multi_claim') {
+      throw new AppHttpError(400, 'Daftar item bukan mode multi-klaim.');
+    }
+
+    const itemRows = await tx
+      .select()
+      .from(takeItems)
+      .where(and(eq(takeItems.id, input.itemId), eq(takeItems.listId, input.listId)))
+      .for('update');
+    const item = itemRows[0];
+    if (!item) {
+      throw new AppHttpError(404, 'Item tidak ditemukan.');
+    }
+
+    if (qty === 0) {
+      await tx
+        .delete(takeItemClaims)
+        .where(
+          and(
+            eq(takeItemClaims.itemId, input.itemId),
+            eq(takeItemClaims.userId, input.userId),
+          ),
+        );
+      return { ok: true, quantity: 0 };
+    }
+
+    if (item.maxPerUser !== null && qty > item.maxPerUser) {
+      throw new AppHttpError(
+        400,
+        `Maksimal pengambilan per user adalah ${item.maxPerUser} unit.`,
+      );
+    }
+
+    const allClaims = await tx
+      .select({ quantity: takeItemClaims.quantity, userId: takeItemClaims.userId })
+      .from(takeItemClaims)
+      .where(eq(takeItemClaims.itemId, input.itemId));
+
+    const totalTakenByOthers = allClaims
+      .filter((c) => c.userId !== input.userId)
+      .reduce((sum, c) => sum + c.quantity, 0);
+
+    if (item.totalStock !== null && totalTakenByOthers + qty > item.totalStock) {
+      const remainingStock = Math.max(0, item.totalStock - totalTakenByOthers);
+      throw new AppHttpError(
+        400,
+        `Stok tidak mencukupi. Sisa stok tersedia: ${remainingStock} unit.`,
+      );
+    }
+
+    const existingClaimRows = await tx
+      .select()
+      .from(takeItemClaims)
+      .where(
+        and(
+          eq(takeItemClaims.itemId, input.itemId),
+          eq(takeItemClaims.userId, input.userId),
+        ),
+      )
+      .limit(1);
+    const existingClaim = existingClaimRows[0];
+    const now = new Date();
+
+    if (existingClaim) {
+      await tx
+        .update(takeItemClaims)
+        .set({
+          quantity: qty,
+          userName: cleanUserName,
+          updatedAt: now,
+        })
+        .where(eq(takeItemClaims.id, existingClaim.id));
+    } else {
+      await tx.insert(takeItemClaims).values({
+        id: generateId(),
+        itemId: input.itemId,
+        userId: input.userId,
+        userName: cleanUserName,
+        quantity: qty,
+        claimedAt: now,
+        updatedAt: now,
+      });
+    }
+
+    return { ok: true, quantity: qty };
+  });
+}
+
+export async function releaseMultiTakeItemDb(input: {
+  listId: string;
+  itemId: string;
+  userId: string;
+}) {
+  if (!isSafeId(input.listId) || !isSafeId(input.itemId)) {
+    throw new AppHttpError(400, 'Parameter tidak valid.');
+  }
+
+  await ensureTakeItemMultiClaimSchemaDb();
+  return await db.transaction(async (tx) => {
+    await tx
+      .delete(takeItemClaims)
+      .where(
+        and(
+          eq(takeItemClaims.itemId, input.itemId),
+          eq(takeItemClaims.userId, input.userId),
+        ),
+      );
+    return { ok: true };
+  });
 }
 
 export async function deleteTakeItemListWithItemsDb(listId: string, ownerId: string) {
@@ -1549,6 +1808,7 @@ export async function getSharedTakeItemListDb(
   viewerUid?: string,
 ) {
   try {
+    await ensureTakeItemMultiClaimSchemaDb();
     await assertSharedTakeItemListAccess(shareToken, listId, viewerUid);
     const rows = await db
       .select()
@@ -1569,13 +1829,34 @@ export async function getSharedTakeItemsDb(
   viewerUid?: string,
 ) {
   try {
+    await ensureTakeItemMultiClaimSchemaDb();
     await assertSharedTakeItemListAccess(shareToken, listId, viewerUid);
     const rows = await db
       .select()
       .from(takeItems)
       .where(eq(takeItems.listId, listId))
       .orderBy(asc(takeItems.order));
-    return rows.map(serializeTakeItem);
+
+    const itemIds = rows.map((r) => r.id);
+    const claimsMap = new Map<
+      string,
+      Array<{ userId: string; userName: string; quantity: number; claimedAt: Date }>
+    >();
+
+    if (itemIds.length > 0) {
+      const claimsRows = await db
+        .select()
+        .from(takeItemClaims)
+        .where(inArray(takeItemClaims.itemId, itemIds));
+
+      for (const c of claimsRows) {
+        const list = claimsMap.get(c.itemId) ?? [];
+        list.push(c);
+        claimsMap.set(c.itemId, list);
+      }
+    }
+
+    return rows.map((row) => serializeTakeItem(row, claimsMap.get(row.id)));
   } catch (error) {
     if (isAppHttpError(error)) throw error;
     logDbError('getSharedTakeItemsDb', error);

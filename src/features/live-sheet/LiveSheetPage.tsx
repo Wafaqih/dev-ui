@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BarChart3,
   Check,
   ClipboardCheck,
   Download,
@@ -20,6 +21,7 @@ import {
   ShieldCheck,
   Table2,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   FormVaultSettingsModal,
@@ -32,7 +34,10 @@ import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
 import { ApprovementReviewModal } from '@/src/features/live-sheet/ApprovementReviewModal';
-import { LiveSheetSummaryCard } from '@/src/features/live-sheet/LiveSheetSummaryCard';
+import {
+  LiveSheetSummaryCard,
+  type SummaryCrossFilter,
+} from '@/src/features/live-sheet/LiveSheetSummaryCard';
 import { ShareLiveSheetModal } from '@/src/features/live-sheet/ShareLiveSheetModal';
 import { SubmissionInspectorModal } from '@/src/features/live-sheet/SubmissionInspectorModal';
 import { SubmissionTargetStatusView } from '@/src/features/live-sheet/SubmissionTargetStatusView';
@@ -46,6 +51,7 @@ import {
 import {
   buildDynamicSheetColumns,
   deleteFormSubmission,
+  doesSubmissionMatchSummaryRow,
   exportBatchGroupToExcel,
   exportSubmissionsToCsv,
   formatAnswerAsText,
@@ -59,6 +65,7 @@ import {
   isUploadedFileAnswerArray,
   subscribeFormSubmissions,
   updateSubmissionApproval,
+  type ApprovalStatusResolver,
 } from '@/src/services/liveSheetService';
 import {
   clearInMemoryVaultUnlockSession,
@@ -107,8 +114,14 @@ import {
 type SortField = 'submittedAt' | 'userName';
 type SortDirection = 'asc' | 'desc';
 
+const ROWS_PER_PAGE = 100;
+
 export function LiveSheetPage() {
   const { formId } = useParams<{ formId: string }>();
+  const location = useLocation();
+  const fromSheets = Boolean(
+    (location.state as { fromSheets?: boolean } | null)?.fromSheets,
+  );
   const { profile, entitlement } = useAuth();
 
   const [routeForm, setRouteForm] = useState<FormSummary | null>(null);
@@ -138,6 +151,11 @@ export function LiveSheetPage() {
   const [approvalFilter, setApprovalFilter] = useState<'all' | ApprovalStatus>('all');
   const [sortField, setSortField] = useState<SortField>('submittedAt');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+  const [showSummaryPanel, setShowSummaryPanel] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true,
+  );
+  const [summaryFilter, setSummaryFilter] = useState<SummaryCrossFilter | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedSubmission, setSelectedSubmission] =
     useState<SubmissionRecord | null>(null);
   const [reviewTarget, setReviewTarget] = useState<{
@@ -180,6 +198,7 @@ export function LiveSheetPage() {
     setBatchGroupLoaded(true);
     setSwitchedForm(null);
     setRouteFormLoaded(false);
+    setSummaryFilter(null);
   }, [formId]);
 
   const profileUid = profile?.uid ?? null;
@@ -471,7 +490,22 @@ export function LiveSheetPage() {
     );
   }, [activeStage, form?.approvementEnabled, form?.approvementRoles, isStagedForm]);
 
-  const filteredAndSorted = useMemo(() => {
+  useEffect(() => {
+    setSummaryFilter(null);
+  }, [activeFormId, activeStageKey]);
+
+  const getSummaryApprovalStatus = useCallback<ApprovalStatusResolver>(
+    (sub) => {
+      if (activeStage) {
+        const st = sub.stageStates?.[activeStage.stageId];
+        return st ? st.approvalStatus : null;
+      }
+      return sub.approvalStatus;
+    },
+    [activeStage],
+  );
+
+  const baseFilteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
     const byStatus =
@@ -528,6 +562,51 @@ export function LiveSheetPage() {
     sortField,
     submissions,
   ]);
+
+  const filteredAndSorted = useMemo(() => {
+    if (!summaryFilter) return baseFilteredAndSorted;
+    const summaryQuestion =
+      columns.find((col) => col.id === summaryFilter.groupBy)?.question ??
+      (activeStage ? activeStage.inputQuestions : questions).find(
+        (q) => q.id === summaryFilter.groupBy,
+      );
+    return baseFilteredAndSorted.filter((sub) =>
+      doesSubmissionMatchSummaryRow(
+        sub,
+        summaryFilter.groupBy,
+        summaryFilter.rowKey,
+        summaryQuestion,
+        getSummaryApprovalStatus,
+      ),
+    );
+  }, [
+    activeStage,
+    baseFilteredAndSorted,
+    columns,
+    getSummaryApprovalStatus,
+    questions,
+    summaryFilter,
+  ]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    activeFormId,
+    activeStageKey,
+    approvalFilter,
+    searchQuery,
+    sortDirection,
+    sortField,
+    summaryFilter,
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredAndSorted.length / ROWS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStartIndex = (safePage - 1) * ROWS_PER_PAGE;
+  const paginatedRows = useMemo(
+    () => filteredAndSorted.slice(pageStartIndex, pageStartIndex + ROWS_PER_PAGE),
+    [filteredAndSorted, pageStartIndex],
+  );
 
   const hasSensitiveVaultFeature = useMemo(
     () =>
@@ -652,7 +731,7 @@ export function LiveSheetPage() {
 
   if (!profile) {
     return (
-      <div className="max-w-md mx-auto py-8">
+      <div className="max-w-md mx-auto py-8 fb-panel-enter">
         <AuthFormCard reason="Masuk ke Forbuz untuk mengakses Live Sheet." />
       </div>
     );
@@ -660,7 +739,7 @@ export function LiveSheetPage() {
 
   if (!routeFormLoaded || !batchGroupLoaded) {
     return (
-      <div className="py-16 flex flex-col items-center justify-center gap-3">
+      <div className="py-16 flex flex-col items-center justify-center gap-3 fb-panel-enter">
         <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
         <p className="text-sm text-slate-600">Memuat Live Sheet...</p>
       </div>
@@ -669,19 +748,26 @@ export function LiveSheetPage() {
 
   if (!routeForm || !profile || routeForm.ownerId !== profile.uid) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center max-w-md mx-auto">
-        <p className="text-base font-semibold text-slate-900">
-          Akses Live Sheet Ditolak
-        </p>
-        <p className="mt-1 text-sm text-slate-600 mb-5">
-          Hanya pemilik formulir yang dapat melihat seluruh respons Live Sheet.
-        </p>
-        <Link
-          to="/forms"
-          className="inline-block px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg"
-        >
-          Kembali ke Formulir Saya
-        </Link>
+      <div className="fb-finance-surface border border-slate-200/80 rounded-2xl p-8 text-center max-w-md mx-auto space-y-4 fb-panel-enter">
+        <div className="w-12 h-12 rounded-2xl bg-brand-50 border border-brand-100 text-brand-600 flex items-center justify-center mx-auto">
+          <Lock className="w-5 h-5" />
+        </div>
+        <div className="space-y-1">
+          <p className="text-base font-semibold text-slate-900">
+            Akses Live Sheet Ditolak
+          </p>
+          <p className="text-sm text-slate-600">
+            Hanya pemilik formulir yang dapat melihat seluruh respons Live Sheet.
+          </p>
+        </div>
+        <div>
+          <Link
+            to="/forms"
+            className="inline-flex items-center justify-center min-h-10 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors"
+          >
+            Kembali ke Formulir Saya
+          </Link>
+        </div>
       </div>
     );
   }
@@ -691,120 +777,131 @@ export function LiveSheetPage() {
   const displayForm = form ?? routeForm;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6 fb-panel-enter">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-slate-200">
+      <header className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 pb-5 border-b border-slate-200/80">
         <div className="min-w-0">
           <Link
-            to="/forms"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors mb-2"
+            to={fromSheets ? '/sheets' : '/forms'}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors mb-3"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Formulir Saya
+            {fromSheets ? 'Sheet' : 'Formulir Saya'}
           </Link>
-          {isEditingGroupTitle ? (
-            <div className="flex items-center gap-2 mt-1">
-              <input
-                type="text"
-                value={groupTitleInput}
-                onChange={(e) => setGroupTitleInput(e.target.value)}
-                className="px-2 py-1 text-xl font-bold text-slate-900 bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-brand-500"
-                autoFocus
-                onKeyDown={async (e) => {
-                  if (e.key === 'Enter' && batchGroupId) {
-                    try {
-                      await updateBatchGroupTitle(batchGroupId, groupTitleInput);
-                      setIsEditingGroupTitle(false);
-                    } catch (err) {
-                      console.error('Gagal menyimpan judul grup sheet:', err);
-                    }
-                  } else if (e.key === 'Escape') {
-                    setIsEditingGroupTitle(false);
-                  }
-                }}
-              />
-              <button
-                type="button"
-                onClick={async () => {
-                  if (batchGroupId) {
-                    try {
-                      await updateBatchGroupTitle(batchGroupId, groupTitleInput);
-                      setIsEditingGroupTitle(false);
-                    } catch (err) {
-                      console.error('Gagal menyimpan judul grup sheet:', err);
-                    }
-                  }
-                }}
-                className="px-2.5 py-1 text-xs font-medium text-white bg-brand-600 rounded hover:bg-brand-700"
-              >
-                Simpan
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsEditingGroupTitle(false)}
-                className="px-2 py-1 text-xs font-medium text-slate-600 bg-slate-200 rounded hover:bg-slate-300"
-              >
-                Batal
-              </button>
+
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-brand-100 border border-brand-200 text-brand-600 flex items-center justify-center shrink-0 shadow-xs">
+              <Table2 className="w-5 h-5" />
             </div>
-          ) : (
-            <div className="flex items-center gap-2 mt-1">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 truncate">
-                {batchGroup?.title || displayForm.title}
-              </h1>
-              {batchGroupId && isFormOwner && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGroupTitleInput(batchGroup?.title || displayForm.title);
-                    setIsEditingGroupTitle(true);
-                  }}
-                  className="text-slate-400 hover:text-brand-600 p-1 rounded transition-colors cursor-pointer"
-                  title="Ubah Nama Grup Sheet"
-                >
-                  <Pencil className="w-4 h-4" />
-                </button>
+
+            <div className="min-w-0 flex-1">
+              {isEditingGroupTitle ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={groupTitleInput}
+                    onChange={(e) => setGroupTitleInput(e.target.value)}
+                    className="px-3 py-1.5 text-lg sm:text-xl font-bold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                    autoFocus
+                    onKeyDown={async (e) => {
+                      if (e.key === 'Enter' && batchGroupId) {
+                        try {
+                          await updateBatchGroupTitle(batchGroupId, groupTitleInput);
+                          setIsEditingGroupTitle(false);
+                        } catch (err) {
+                          console.error('Gagal menyimpan judul grup sheet:', err);
+                        }
+                      } else if (e.key === 'Escape') {
+                        setIsEditingGroupTitle(false);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (batchGroupId) {
+                        try {
+                          await updateBatchGroupTitle(batchGroupId, groupTitleInput);
+                          setIsEditingGroupTitle(false);
+                        } catch (err) {
+                          console.error('Gagal menyimpan judul grup sheet:', err);
+                        }
+                      }
+                    }}
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-brand-600 rounded-xl hover:bg-brand-700 cursor-pointer transition-colors"
+                  >
+                    Simpan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingGroupTitle(false)}
+                    className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 cursor-pointer transition-colors"
+                  >
+                    Batal
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 min-w-0">
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 truncate">
+                    {batchGroup?.title || displayForm.title}
+                  </h1>
+                  {batchGroupId && isFormOwner && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGroupTitleInput(batchGroup?.title || displayForm.title);
+                        setIsEditingGroupTitle(true);
+                      }}
+                      className="text-slate-400 hover:text-brand-600 hover:bg-brand-50 p-1.5 rounded-xl transition-colors cursor-pointer shrink-0"
+                      title="Ubah Nama Grup Sheet"
+                      aria-label="Ubah Nama Grup Sheet"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               )}
+
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 font-mono tabular-nums">
+                <span className="font-sans font-medium text-slate-600">Live Sheet</span>
+                {!isBatchDataLoading && form && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {typeof form.responseLimit === 'number' && form.responseLimit >= 1
+                        ? `${submissions.length}/${form.responseLimit} respons`
+                        : `${submissions.length} respons`}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>Versi {form.currentVersion}</span>
+                  </>
+                )}
+                {(() => {
+                  const sharedTargets = [
+                    shareSecret?.active && 'Publik',
+                    shareSecret?.partnerActive && 'Partner',
+                    shareSecret?.clientActive && 'Klien',
+                  ].filter(Boolean) as string[];
+                  if (sharedTargets.length === 0) return null;
+                  return (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-sans font-medium text-brand-700">
+                        Dibagikan ({sharedTargets.join(', ')})
+                      </span>
+                    </>
+                  );
+                })()}
+              </div>
             </div>
-          )}
-          <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums">
-            <span className="font-sans">Live Sheet</span>
-            {!isBatchDataLoading && form && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {typeof form.responseLimit === 'number' && form.responseLimit >= 1
-                    ? `${submissions.length}/${form.responseLimit} respons`
-                    : `${submissions.length} respons`}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>Versi {form.currentVersion}</span>
-              </>
-            )}
-            {(() => {
-              const sharedTargets = [
-                shareSecret?.active && 'Publik',
-                shareSecret?.partnerActive && 'Partner',
-                shareSecret?.clientActive && 'Klien',
-              ].filter(Boolean) as string[];
-              if (sharedTargets.length === 0) return null;
-              return (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-sans text-brand-600">
-                    Dibagikan ({sharedTargets.join(', ')})
-                  </span>
-                </>
-              );
-            })()}
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
           <button
             type="button"
             onClick={() => setShareModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
           >
             <Share2 className="w-4 h-4" />
             Bagikan
@@ -846,20 +943,20 @@ export function LiveSheetPage() {
                 });
               }
             }}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 rounded-xl shadow-xs transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
             {hasMultipleBatches ? 'Export Group Sheet (.xlsx)' : 'Export CSV'}
           </button>
         </div>
-      </div>
+      </header>
 
       {hasMultipleBatches && (
         <div
           ref={batchTabListRef}
           role="tablist"
           aria-label="Pilih Sheet Live Sheet"
-          className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto max-md:[scrollbar-width:none] max-md:[-ms-overflow-style:none] max-md:[&::-webkit-scrollbar]:hidden"
+          className="inline-flex max-w-full items-center gap-1 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl overflow-x-auto max-md:[scrollbar-width:none] max-md:[-ms-overflow-style:none] max-md:[&::-webkit-scrollbar]:hidden"
         >
           {batches.map((b) => {
             const isSelected = activeFormId === b.formId;
@@ -873,10 +970,10 @@ export function LiveSheetPage() {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setSelectedFormId(b.formId)}
-                className={`shrink-0 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                   isSelected
-                    ? 'border-brand-600 text-brand-700'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-brand-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {b.title || `Sheet ${b.batchNumber}`}
@@ -887,32 +984,39 @@ export function LiveSheetPage() {
       )}
 
       {isBatchDataLoading ? (
-        <div className="py-16 flex flex-col items-center justify-center gap-3">
+        <div className="fb-finance-surface border border-slate-200/80 rounded-2xl py-16 flex flex-col items-center justify-center gap-3">
           <Loader2 className="w-6 h-6 text-brand-600 animate-spin" />
           <p className="text-sm text-slate-600">Memuat Live Sheet...</p>
         </div>
       ) : !form ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center max-w-md mx-auto">
-          <p className="text-base font-semibold text-slate-900">
-            Formulir Tidak Ditemukan
-          </p>
-          <p className="mt-1 text-sm text-slate-600 mb-5">
-            Formulir tidak ditemukan atau telah dihapus.
-          </p>
-          <Link
-            to="/forms"
-            className="inline-block px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg"
-          >
-            Kembali ke Formulir Saya
-          </Link>
+        <div className="fb-finance-surface border border-slate-200/80 rounded-2xl p-8 text-center max-w-md mx-auto space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-brand-50 border border-brand-100 text-brand-600 flex items-center justify-center mx-auto">
+            <Table2 className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-base font-semibold text-slate-900">
+              Formulir Tidak Ditemukan
+            </p>
+            <p className="text-sm text-slate-600">
+              Formulir tidak ditemukan atau telah dihapus.
+            </p>
+          </div>
+          <div>
+            <Link
+              to="/forms"
+              className="inline-flex items-center justify-center min-h-10 px-4 py-2 text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors"
+            >
+              Kembali ke Formulir Saya
+            </Link>
+          </div>
         </div>
       ) : (
         <>
           {hasSensitiveVaultFeature && (
-            <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
+            <div className="fb-finance-surface border border-slate-200/80 rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                     vaultSession
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : 'bg-amber-50 text-amber-700 border-amber-200'
@@ -932,12 +1036,12 @@ export function LiveSheetPage() {
                         : 'Brankas Sensitif Content Terkunci'}
                     </span>
                     {vaultSession && (
-                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono tabular-nums font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md">
+                      <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-mono tabular-nums font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg">
                         Sisa {formatRemainingCountdown(vaultSession.expiresAt, vaultNowMs)}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 mt-0.5">
                     {vaultSession
                       ? 'Sesi aktif di memori browser dan otomatis terkunci saat halaman dimuat ulang.'
                       : 'Lampiran sensitif content responden terenkripsi. Buka brankas dengan password untuk melihat konten.'}
@@ -950,7 +1054,7 @@ export function LiveSheetPage() {
                   <button
                     type="button"
                     onClick={handleLockVaultNow}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition-colors cursor-pointer"
                   >
                     <Lock className="w-3.5 h-3.5" />
                     Kunci Sekarang
@@ -962,7 +1066,7 @@ export function LiveSheetPage() {
                       setPendingPreviewTarget(null);
                       setUnlockModalOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors cursor-pointer"
                   >
                     <LockOpen className="w-3.5 h-3.5" />
                     Buka Brankas
@@ -977,7 +1081,7 @@ export function LiveSheetPage() {
                     );
                     setVaultSettingsOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-xl transition-colors cursor-pointer"
                 >
                   {form.hasSensitiveVaultPassword ? (
                     <History className="w-3.5 h-3.5" />
@@ -994,17 +1098,17 @@ export function LiveSheetPage() {
             <div
               role="tablist"
               aria-label="Tampilan Live Sheet"
-              className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto max-md:[scrollbar-width:none] max-md:[-ms-overflow-style:none] max-md:[&::-webkit-scrollbar]:hidden"
+              className="inline-flex max-w-full items-center gap-1 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl overflow-x-auto max-md:[scrollbar-width:none] max-md:[-ms-overflow-style:none] max-md:[&::-webkit-scrollbar]:hidden"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'responses'}
                 onClick={() => setActiveTab('responses')}
-                className={`shrink-0 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                   activeTab === 'responses'
-                    ? 'border-brand-600 text-brand-700'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-brand-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Respons Formulir
@@ -1015,10 +1119,10 @@ export function LiveSheetPage() {
                   role="tab"
                   aria-selected={activeTab === 'take_item'}
                   onClick={() => setActiveTab('take_item')}
-                  className={`shrink-0 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`shrink-0 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                     activeTab === 'take_item'
-                      ? 'border-brand-600 text-brand-700'
-                      : 'border-transparent text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-brand-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Status Item
@@ -1030,10 +1134,10 @@ export function LiveSheetPage() {
                   role="tab"
                   aria-selected={activeTab === 'targets'}
                   onClick={() => setActiveTab('targets')}
-                  className={`shrink-0 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`shrink-0 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                     activeTab === 'targets'
-                      ? 'border-brand-600 text-brand-700'
-                      : 'border-transparent text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-brand-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Target Responden
@@ -1051,7 +1155,7 @@ export function LiveSheetPage() {
           {deleteError && (
             <div
               role="alert"
-              className="p-3.5 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl"
+              className="px-4 py-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl"
             >
               {deleteError}
             </div>
@@ -1061,17 +1165,17 @@ export function LiveSheetPage() {
             <div
               role="tablist"
               aria-label="Halaman Pengiriman Formulir"
-              className="flex items-center gap-1.5 overflow-x-auto pb-1 max-md:[scrollbar-width:none] max-md:[-ms-overflow-style:none] max-md:[&::-webkit-scrollbar]:hidden"
+              className="flex items-center gap-2 overflow-x-auto pb-1 max-md:[scrollbar-width:none] max-md:[-ms-overflow-style:none] max-md:[&::-webkit-scrollbar]:hidden"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeStageKey === 'overview'}
                 onClick={() => setActiveStageKey('overview')}
-                className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl border transition-all cursor-pointer whitespace-nowrap ${
                   activeStageKey === 'overview'
-                    ? 'bg-brand-50 text-brand-700 border-brand-200'
-                    : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-50'
+                    ? 'bg-brand-50 text-brand-700 border-brand-200 shadow-xs font-semibold'
+                    : 'bg-white/95 text-slate-600 border-slate-200/80 hover:text-slate-900 hover:bg-white'
                 }`}
               >
                 <span>Ringkasan Peserta</span>
@@ -1091,10 +1195,10 @@ export function LiveSheetPage() {
                     role="tab"
                     aria-selected={isSelected}
                     onClick={() => setActiveStageKey(st.stageId)}
-                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl border transition-all cursor-pointer whitespace-nowrap ${
                       isSelected
-                        ? 'bg-brand-50 text-brand-700 border-brand-200'
-                        : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-50'
+                        ? 'bg-brand-50 text-brand-700 border-brand-200 shadow-xs font-semibold'
+                        : 'bg-white/95 text-slate-600 border-slate-200/80 hover:text-slate-900 hover:bg-white'
                     }`}
                   >
                     <span className="text-[11px] font-mono tabular-nums text-slate-400">
@@ -1110,66 +1214,122 @@ export function LiveSheetPage() {
             </div>
           )}
 
-          {/* Search & Table Card */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
-                <div className="relative flex-1 max-w-sm">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari nama pengirim atau jawaban..."
-                    aria-label="Cari respons"
-                    className="w-full pl-9 pr-3.5 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600"
-                  />
+          {/* Responses & Sticky Summary Grid */}
+          <div
+            className={
+              showSummaryPanel && baseFilteredAndSorted.length > 0
+                ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_348px] 2xl:grid-cols-[minmax(0,1fr)_368px] gap-5 items-start'
+                : ''
+            }
+          >
+            {/* Search & Table Card */}
+            <div className="fb-finance-surface border border-slate-200/80 rounded-2xl overflow-hidden min-w-0">
+              <div className="p-4 sm:px-5 border-b border-slate-200/80 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
+                    <div className="relative flex-1 max-w-sm">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Cari nama pengirim atau jawaban..."
+                        aria-label="Cari respons"
+                        className="w-full pl-9 pr-3.5 py-2 text-sm text-slate-900 bg-slate-50/90 border border-slate-200/90 rounded-xl focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all"
+                      />
+                    </div>
+
+                    {hasApprovementColumn && (
+                      <select
+                        value={approvalFilter}
+                        onChange={(e) =>
+                          setApprovalFilter(e.target.value as 'all' | ApprovalStatus)
+                        }
+                        aria-label="Filter status review & approval"
+                        className="px-3.5 py-2 text-sm text-slate-900 bg-slate-50/90 border border-slate-200/90 rounded-xl focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all cursor-pointer"
+                      >
+                        <option value="all">Semua Status</option>
+                        <option value="pending">Menunggu Review</option>
+                        <option value="approved">Disetujui</option>
+                        <option value="revision">Perlu Revisi</option>
+                        <option value="rejected">Ditolak</option>
+                      </select>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-100/80 text-xs text-slate-600 font-mono tabular-nums whitespace-nowrap">
+                      {filteredAndSorted.length} dari {submissions.length}
+                    </span>
+
+                    {baseFilteredAndSorted.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowSummaryPanel((prev) => !prev)}
+                        aria-expanded={showSummaryPanel}
+                        className={`inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 text-xs font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          showSummaryPanel
+                            ? 'bg-brand-50 text-brand-700 border-brand-200 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50'
+                        }`}
+                      >
+                        <BarChart3 className="w-3.5 h-3.5" />
+                        <span>Ringkasan &amp; Grafik</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {hasApprovementColumn && (
-                  <select
-                    value={approvalFilter}
-                    onChange={(e) =>
-                      setApprovalFilter(e.target.value as 'all' | ApprovalStatus)
-                    }
-                    aria-label="Filter status review & approval"
-                    className="px-3 py-2 text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-600 cursor-pointer"
-                  >
-                    <option value="all">Semua Status</option>
-                    <option value="pending">Menunggu Review</option>
-                    <option value="approved">Disetujui</option>
-                    <option value="revision">Perlu Revisi</option>
-                    <option value="rejected">Ditolak</option>
-                  </select>
+                {summaryFilter && (
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-brand-50/80 border border-brand-200/80 text-xs">
+                    <span className="text-brand-900 truncate">
+                      Filter Ringkasan ({summaryFilter.groupLabel}):{' '}
+                      <span className="font-semibold">{summaryFilter.rowLabel}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSummaryFilter(null)}
+                      className="inline-flex items-center gap-1 font-medium text-brand-700 hover:text-brand-900 shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
                 )}
               </div>
 
-              <span className="text-xs text-slate-500 font-mono tabular-nums">
-                Menampilkan {filteredAndSorted.length} dari {submissions.length}
-              </span>
-            </div>
-
-            {submissions.length === 0 ? (
-              <div className="py-14 px-6 text-center max-w-md mx-auto">
-                <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center mx-auto mb-3">
-                  <Table2 className="w-5 h-5" />
+              {submissions.length === 0 ? (
+                <div className="py-16 px-6 text-center max-w-md mx-auto">
+                  <div className="w-11 h-11 rounded-2xl bg-brand-50 border border-brand-100 text-brand-600 flex items-center justify-center mx-auto mb-3">
+                    <Table2 className="w-5 h-5" />
+                  </div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Belum ada respons masuk
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Respons baru yang dikirim responden akan muncul di tabel ini secara realtime.
+                  </p>
                 </div>
-                <p className="text-sm font-medium text-slate-900">
-                  Belum ada respons masuk
-                </p>
-                <p className="mt-1 text-sm text-slate-500">
-                  Respons baru yang dikirim responden akan muncul di tabel ini secara realtime.
-                </p>
-              </div>
-            ) : filteredAndSorted.length === 0 ? (
-              <div className="py-12 px-6 text-center text-sm text-slate-500">
-                Tidak ada respons yang cocok dengan filter saat ini.
-              </div>
-            ) : (
+              ) : filteredAndSorted.length === 0 ? (
+                <div className="py-12 px-6 text-center space-y-3">
+                  <p className="text-sm text-slate-500">
+                    Tidak ada respons yang cocok dengan filter saat ini.
+                  </p>
+                  {summaryFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setSummaryFilter(null)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors cursor-pointer"
+                    >
+                      Hapus filter ringkasan
+                    </button>
+                  )}
+                </div>
+              ) : (
               <>
                 {/* Mobile Cards View (< md) */}
                 <div className="md:hidden divide-y divide-slate-100">
-                  {filteredAndSorted.map((sub) => {
+                  {paginatedRows.map((sub) => {
                     const isOverviewMode = isStagedForm && !activeStage;
                     const stageState = activeStage
                       ? sub.stageStates?.[activeStage.stageId] ?? null
@@ -1190,7 +1350,7 @@ export function LiveSheetPage() {
                       : canOwnerReview;
 
                     return (
-                      <div key={sub.id} className="p-4 space-y-3">
+                      <div key={sub.id} className="p-4 space-y-3 hover:bg-slate-50/60 transition-colors">
                         <div className="flex items-start justify-between gap-2.5">
                           <div className="min-w-0">
                             <p className="text-sm font-semibold text-slate-900 truncate">
@@ -1267,22 +1427,22 @@ export function LiveSheetPage() {
                           )
                         )}
 
-                        <div className="flex items-center justify-end gap-3 pt-1">
+                        <div className="flex items-center justify-end gap-2 pt-1">
                           {confirmDeleteId === sub.id ? (
                             <>
-                              <span className="text-xs text-red-700">Hapus?</span>
+                              <span className="text-xs text-red-700 font-medium">Hapus?</span>
                               <button
                                 type="button"
                                 disabled={deletingId === sub.id}
                                 onClick={() => void handleDeleteSubmission(sub.id)}
-                                className="px-3 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer"
+                                className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl cursor-pointer"
                               >
                                 {deletingId === sub.id ? 'Menghapus...' : 'Ya'}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="px-2.5 py-1.5 text-xs font-medium text-slate-600 cursor-pointer"
+                                className="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                               >
                                 Batal
                               </button>
@@ -1304,7 +1464,7 @@ export function LiveSheetPage() {
                                         : {}),
                                     });
                                   }}
-                                  className="inline-flex items-center gap-1 min-h-9 px-2.5 text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 min-h-10 px-3 text-xs font-medium text-emerald-700 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200/70 rounded-xl transition-colors cursor-pointer"
                                 >
                                   <ClipboardCheck className="w-3.5 h-3.5" />
                                   Review
@@ -1313,7 +1473,7 @@ export function LiveSheetPage() {
                               <button
                                 type="button"
                                 onClick={() => setSelectedSubmission(sub)}
-                                className="inline-flex items-center gap-1 min-h-9 px-2.5 text-xs font-medium text-brand-600 hover:text-brand-700 cursor-pointer"
+                                className="inline-flex items-center gap-1.5 min-h-10 px-3 text-xs font-medium text-brand-700 bg-brand-50/70 hover:bg-brand-50 border border-brand-200/70 rounded-xl transition-colors cursor-pointer"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                                 Detail
@@ -1325,9 +1485,9 @@ export function LiveSheetPage() {
                                   setConfirmDeleteId(sub.id);
                                 }}
                                 aria-label={`Hapus respons ${sub.userName}`}
-                                className="p-2 text-slate-400 hover:text-red-600 rounded transition-colors cursor-pointer"
+                                className="min-w-10 min-h-10 inline-flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4" />
                               </button>
                             </>
                           )}
@@ -1341,7 +1501,7 @@ export function LiveSheetPage() {
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+                      <tr className="border-b border-slate-200/80 bg-slate-50/80 text-xs font-semibold text-slate-600">
                         <th className="py-3 px-4 w-14 text-right whitespace-nowrap">
                           No
                         </th>
@@ -1421,7 +1581,7 @@ export function LiveSheetPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
-                      {filteredAndSorted.map((sub, rowIdx) => {
+                      {paginatedRows.map((sub, rowIdx) => {
                         const isOverviewMode = isStagedForm && !activeStage;
                         const stageState = activeStage
                           ? sub.stageStates?.[activeStage.stageId] ?? null
@@ -1436,10 +1596,10 @@ export function LiveSheetPage() {
                         return (
                           <tr
                             key={sub.id}
-                            className="hover:bg-slate-50 transition-colors align-top"
+                            className="hover:bg-slate-50/80 transition-colors align-top"
                           >
                             <td className="py-3 px-4 text-right font-mono tabular-nums text-xs text-slate-500 whitespace-nowrap">
-                              {rowIdx + 1}
+                              {pageStartIndex + rowIdx + 1}
                             </td>
                             <td className="py-3 px-4 font-medium text-slate-900 whitespace-nowrap">
                               {sub.userName}
@@ -1692,12 +1852,12 @@ export function LiveSheetPage() {
                             <td className="py-3 px-4 text-right whitespace-nowrap">
                               {confirmDeleteId === sub.id ? (
                                 <div className="inline-flex items-center gap-2">
-                                  <span className="text-xs text-red-700">Hapus?</span>
+                                  <span className="text-xs text-red-700 font-medium">Hapus?</span>
                                   <button
                                     type="button"
                                     disabled={deletingId === sub.id}
                                     onClick={() => void handleDeleteSubmission(sub.id)}
-                                    className="px-2.5 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-md cursor-pointer"
+                                    className="px-2.5 py-1 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 rounded-lg cursor-pointer"
                                   >
                                     {deletingId === sub.id ? 'Menghapus...' : 'Ya'}
                                   </button>
@@ -1705,13 +1865,13 @@ export function LiveSheetPage() {
                                     type="button"
                                     disabled={deletingId === sub.id}
                                     onClick={() => setConfirmDeleteId(null)}
-                                    className="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                                    className="px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg cursor-pointer"
                                   >
                                     Batal
                                   </button>
                                 </div>
                               ) : (
-                                <div className="inline-flex items-center gap-3">
+                                <div className="inline-flex items-center gap-1.5">
                                   {canReviewRow && (
                                     <button
                                       type="button"
@@ -1727,7 +1887,7 @@ export function LiveSheetPage() {
                                             : {}),
                                         });
                                       }}
-                                      className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
                                     >
                                       <ClipboardCheck className="w-3.5 h-3.5" />
                                       Review
@@ -1736,7 +1896,7 @@ export function LiveSheetPage() {
                                   <button
                                     type="button"
                                     onClick={() => setSelectedSubmission(sub)}
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-brand-600 hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors cursor-pointer"
                                   >
                                     <Eye className="w-3.5 h-3.5" />
                                     Detail
@@ -1749,7 +1909,7 @@ export function LiveSheetPage() {
                                     }}
                                     title="Hapus respons"
                                     aria-label={`Hapus respons ${sub.userName}`}
-                                    className="p-1 text-slate-400 hover:text-red-600 rounded transition-colors cursor-pointer"
+                                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -1762,15 +1922,54 @@ export function LiveSheetPage() {
                     </tbody>
                   </table>
                 </div>
+
+                {totalPages > 1 && (
+                  <div className="px-4 sm:px-5 py-3.5 border-t border-slate-200/80 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <span className="text-slate-600 font-mono tabular-nums">
+                      Menampilkan {pageStartIndex + 1}–{pageStartIndex + paginatedRows.length} dari {filteredAndSorted.length} respons
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        className="min-h-9 px-3.5 py-1.5 font-medium text-slate-700 bg-white border border-slate-200/90 rounded-xl hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        Sebelumnya
+                      </button>
+                      <span className="px-2 text-slate-600 font-mono tabular-nums whitespace-nowrap">
+                        Hal {safePage} / {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        className="min-h-9 px-3.5 py-1.5 font-medium text-slate-700 bg-white border border-slate-200/90 rounded-xl hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      >
+                        Berikutnya
+                      </button>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>
 
-          <LiveSheetSummaryCard
-            submissions={filteredAndSorted}
-            columns={columns}
-            questions={activeStage ? activeStage.inputQuestions : questions}
-          />
+            {showSummaryPanel && baseFilteredAndSorted.length > 0 && (
+              <aside className="order-first xl:order-last xl:sticky xl:top-6 min-w-0">
+                <LiveSheetSummaryCard
+                  submissions={baseFilteredAndSorted}
+                  columns={columns}
+                  questions={activeStage ? activeStage.inputQuestions : questions}
+                  hasApprovement={hasApprovementColumn}
+                  getApprovalStatus={getSummaryApprovalStatus}
+                  activeFilter={summaryFilter}
+                  onSelectFilter={setSummaryFilter}
+                  onClose={() => setShowSummaryPanel(false)}
+                />
+              </aside>
+            )}
+          </div>
         </>
       )}
         </>

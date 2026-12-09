@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileCheck2,
   FileText,
+  ImagePlus,
   Layers,
   Loader2,
   MessageCircle,
@@ -81,6 +82,7 @@ const PAYG_ITEM_ICONS: Record<PaygItemId, typeof FileText> = {
   feature_multipage_30d: SeparatorHorizontal,
   feature_vault_30d: ShieldCheck,
   clean_pdf_30d: FileCheck2,
+  custom_pdf_logo_30d: ImagePlus,
   comp_metrics_row_30d: Columns3,
   comp_whatsapp_30d: MessageCircle,
   comp_social_media_30d: Share2,
@@ -1220,7 +1222,9 @@ export function UpgradePassModal({
                             (item.id === 'feature_vault_30d' && tierLimits.allowSensitiveVault) ||
                             (item.id === 'feature_multipage_30d' &&
                               tierLimits.maxPageBreaksPerForm === null) ||
-                            (item.id === 'clean_pdf_30d' && tierLimits.allowCustomPdfWatermark) ||
+                            (item.id === 'clean_pdf_30d' && !tierLimits.pdfWatermark) ||
+                            (item.id === 'custom_pdf_logo_30d' &&
+                              tierLimits.allowCustomPdfWatermark) ||
                             Boolean(
                               item.componentType &&
                                 item.id !== 'feature_multipage_30d' &&
@@ -1234,9 +1238,11 @@ export function UpgradePassModal({
                                 ? entitlement.addons?.multipageAddonExpiresAtMs
                                 : item.id === 'clean_pdf_30d'
                                   ? entitlement.addons?.cleanPdfAddonExpiresAtMs
-                                  : item.componentType
-                                    ? componentAddonsMap[item.componentType]
-                                    : null;
+                                  : item.id === 'custom_pdf_logo_30d'
+                                    ? entitlement.addons?.customPdfLogoAddonExpiresAtMs
+                                    : item.componentType
+                                      ? componentAddonsMap[item.componentType]
+                                      : null;
                           const activeKetenganExpiryMs =
                             typeof rawExpiryMs === 'number' && rawExpiryMs > nowMs
                               ? rawExpiryMs

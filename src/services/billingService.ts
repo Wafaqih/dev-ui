@@ -43,6 +43,7 @@ export interface UserEntitlementAddons {
   vaultAddonExpiresAtMs: number | null;
   multipageAddonExpiresAtMs: number | null;
   cleanPdfAddonExpiresAtMs: number | null;
+  customPdfLogoAddonExpiresAtMs: number | null;
   componentAddonsExpiresAt: Record<string, number>;
 }
 
@@ -117,7 +118,7 @@ export const DEFAULT_STARTER_ENTITLEMENT: UserEntitlement = {
   limits: PLAN_DEFINITIONS.starter.limits,
   isFirstTimeBuyer: true,
   canUseReferralDiscount: true,
-  canShareReferral: false,
+  canShareReferral: true,
   referralCode: null,
   creditBalanceIdr: 0,
   creditExpiresAtMs: null,
@@ -137,6 +138,7 @@ export const DEFAULT_STARTER_ENTITLEMENT: UserEntitlement = {
     vaultAddonExpiresAtMs: null,
     multipageAddonExpiresAtMs: null,
     cleanPdfAddonExpiresAtMs: null,
+    customPdfLogoAddonExpiresAtMs: null,
     componentAddonsExpiresAt: {},
   },
   pdfWatermarkConfig: null,

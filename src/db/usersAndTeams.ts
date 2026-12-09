@@ -2077,7 +2077,7 @@ export async function createTeamInviteDb(input: {
     if (input.relationType === 'partner' && limits.maxPartners === 0) {
       throw new AppHttpError(
         403,
-        'Paket Starter tidak dapat mengundang partner. Aktifkan paket Plus atau tambah Slot Partner lewat Ketengan.',
+        'Kuota Partner/Tim pada paket Anda tidak tersedia. Aktifkan paket Plus atau tambah Slot Partner lewat Ketengan.',
       );
     }
     if (input.relationType === 'member' && limits.maxMembers === 0) {
@@ -2294,7 +2294,7 @@ export async function activateTeamInviteLinkDb(input: {
     if (input.relationType === 'partner' && limits.maxPartners === 0) {
       throw new AppHttpError(
         403,
-        'Paket Starter tidak dapat mengundang partner. Aktifkan paket Plus atau tambah Slot Partner lewat Ketengan.',
+        'Kuota Partner/Tim pada paket Anda tidak tersedia. Aktifkan paket Plus atau tambah Slot Partner lewat Ketengan.',
       );
     }
     if (input.relationType === 'member' && limits.maxMembers === 0) {
@@ -2478,7 +2478,7 @@ export async function regenerateTeamInviteLinkDb(input: {
     if (input.relationType === 'partner' && limits.maxPartners === 0) {
       throw new AppHttpError(
         403,
-        'Paket Starter tidak dapat mengundang partner. Aktifkan paket Plus atau tambah Slot Partner lewat Ketengan.',
+        'Kuota Partner/Tim pada paket Anda tidak tersedia. Aktifkan paket Plus atau tambah Slot Partner lewat Ketengan.',
       );
     }
     if (input.relationType === 'member' && limits.maxMembers === 0) {
@@ -2669,7 +2669,7 @@ export async function promoteConnectionToPartnerDb(
     if (limits.maxPartners === 0) {
       throw new AppHttpError(
         403,
-        'Paket Starter tidak dapat mengundang partner. Aktifkan paket Plus atau tambah Slot Partner lewat Ketengan.',
+        'Kuota Partner/Tim pada paket Anda tidak tersedia. Aktifkan paket Plus atau tambah Slot Partner lewat Ketengan.',
       );
     }
     const partnerCount = activeConns.filter((c) => c.relationType === 'partner').length;
@@ -3018,7 +3018,7 @@ export async function acceptTeamInviteDb(
           if (limits.maxPartners === 0) {
             throw new AppHttpError(
               403,
-              'Pengundang belum mengaktifkan paket yang mendukung Partner/Tim.',
+              'Kuota Partner/Tim pengundang tidak tersedia.',
             );
           }
           const partnerCount = inviterActiveConns.filter(

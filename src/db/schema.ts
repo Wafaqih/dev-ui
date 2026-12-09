@@ -16,32 +16,39 @@ import type { PdfWatermarkConfig } from '../config/plans.ts';
 // Billing & Subscriptions (Existing - Preserved Verbatim)
 // ============================================================================
 
-export const userSubscriptions = pgTable('user_subscriptions', {
-  uid: text('uid').primaryKey(),
-  email: text('email').notNull(),
-  planTier: text('plan_tier').notNull().default('starter'),
-  isPermanentAgency: boolean('is_permanent_agency').notNull().default(false),
-  planExpiresAt: timestamp('plan_expires_at', { withTimezone: true }),
-  formsCreatedTotal: integer('forms_created_total').notNull().default(0),
-  formsCreatedMonthly: integer('forms_created_monthly').notNull().default(0),
-  formsQuotaMonthKey: text('forms_quota_month_key'),
-  referralCode: text('referral_code').unique(),
-  referredByUid: text('referred_by_uid'),
-  creditBalanceIdr: integer('credit_balance_idr').notNull().default(0),
-  creditExpiresAt: timestamp('credit_expires_at', { withTimezone: true }),
-  extraFormsQuota: integer('extra_forms_quota').notNull().default(0),
-  extraRecapsQuota: integer('extra_recaps_quota').notNull().default(0),
-  extraTakeItemListsQuota: integer('extra_take_item_lists_quota').notNull().default(0),
-  extraMembersQuota: integer('extra_members_quota').notNull().default(0),
-  extraPartnersQuota: integer('extra_partners_quota').notNull().default(0),
-  vaultAddonExpiresAt: timestamp('vault_addon_expires_at', { withTimezone: true }),
-  multipageAddonExpiresAt: timestamp('multipage_addon_expires_at', { withTimezone: true }),
-  cleanPdfAddonExpiresAt: timestamp('clean_pdf_addon_expires_at', { withTimezone: true }),
-  componentAddonsExpiresAt: jsonb('component_addons_expires_at').$type<Record<string, number>>(),
-  pdfWatermarkConfig: jsonb('pdf_watermark_config').$type<PdfWatermarkConfig | null>(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const userSubscriptions = pgTable(
+  'user_subscriptions',
+  {
+    uid: text('uid').primaryKey(),
+    email: text('email').notNull(),
+    planTier: text('plan_tier').notNull().default('starter'),
+    isPermanentAgency: boolean('is_permanent_agency').notNull().default(false),
+    planExpiresAt: timestamp('plan_expires_at', { withTimezone: true }),
+    formsCreatedTotal: integer('forms_created_total').notNull().default(0),
+    formsCreatedMonthly: integer('forms_created_monthly').notNull().default(0),
+    formsQuotaMonthKey: text('forms_quota_month_key'),
+    referralCode: text('referral_code'),
+    referredByUid: text('referred_by_uid'),
+    creditBalanceIdr: integer('credit_balance_idr').notNull().default(0),
+    creditExpiresAt: timestamp('credit_expires_at', { withTimezone: true }),
+    extraFormsQuota: integer('extra_forms_quota').notNull().default(0),
+    extraRecapsQuota: integer('extra_recaps_quota').notNull().default(0),
+    extraTakeItemListsQuota: integer('extra_take_item_lists_quota').notNull().default(0),
+    extraMembersQuota: integer('extra_members_quota').notNull().default(0),
+    extraPartnersQuota: integer('extra_partners_quota').notNull().default(0),
+    vaultAddonExpiresAt: timestamp('vault_addon_expires_at', { withTimezone: true }),
+    multipageAddonExpiresAt: timestamp('multipage_addon_expires_at', { withTimezone: true }),
+    cleanPdfAddonExpiresAt: timestamp('clean_pdf_addon_expires_at', { withTimezone: true }),
+    customPdfLogoAddonExpiresAt: timestamp('custom_pdf_logo_addon_expires_at', { withTimezone: true }),
+    componentAddonsExpiresAt: jsonb('component_addons_expires_at').$type<Record<string, number>>(),
+    pdfWatermarkConfig: jsonb('pdf_watermark_config').$type<PdfWatermarkConfig | null>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('user_subscriptions_referral_code_unique').on(table.referralCode),
+  ],
+);
 
 export const billingTransactions = pgTable('billing_transactions', {
   id: serial('id').primaryKey(),
@@ -252,6 +259,7 @@ export const takeItemLists = pgTable(
     description: text('description').notNull().default(''),
     ownerId: text('owner_id').notNull(),
     ownerName: text('owner_name').notNull(),
+    listMode: text('list_mode').notNull().default('exclusive'),
     reservationDurationMinutes: integer('reservation_duration_minutes')
       .notNull()
       .default(0),
@@ -275,11 +283,33 @@ export const takeItems = pgTable(
     takenUntil: timestamp('taken_until', { withTimezone: true }),
     submissionId: text('submission_id'),
     claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    totalStock: integer('total_stock'),
+    maxPerUser: integer('max_per_user'),
     order: integer('order').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index('take_items_list_idx').on(table.listId)],
+);
+
+export const takeItemClaims = pgTable(
+  'take_item_claims',
+  {
+    id: text('id').primaryKey(),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => takeItems.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull(),
+    userName: text('user_name').notNull(),
+    quantity: integer('quantity').notNull().default(1),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('take_item_claims_item_idx').on(table.itemId),
+    index('take_item_claims_user_idx').on(table.userId),
+    uniqueIndex('take_item_claims_item_user_unique').on(table.itemId, table.userId),
+  ],
 );
 
 export const batchGroups = pgTable(
@@ -840,4 +870,37 @@ export const formDistributions = pgTable(
     index('form_distributions_owner_idx').on(table.ownerId),
   ],
 );
+
+export const passwordResetOtps = pgTable(
+  'password_reset_otps',
+  {
+    id: text('id').primaryKey(),
+    purpose: text('purpose').notNull(),
+    uid: text('uid').notNull(),
+    scopeId: text('scope_id').notNull().default(''),
+    targetEmail: text('target_email').notNull(),
+    otpSalt: text('otp_salt').notNull(),
+    otpHash: text('otp_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(5),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    requestIp: text('request_ip').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('password_reset_otps_lookup_idx').on(
+      table.purpose,
+      table.uid,
+      table.scopeId,
+      table.createdAt,
+    ),
+    index('password_reset_otps_email_idx').on(
+      table.purpose,
+      table.targetEmail,
+      table.createdAt,
+    ),
+  ],
+);
+
 

@@ -23,6 +23,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  QrCode,
   ScrollText,
   Search,
   Table2,
@@ -31,6 +32,7 @@ import {
   Users,
   Share2,
 } from 'lucide-react';
+import { QrCodeModal, type QrCodeModalTarget } from '@/src/components/QrCodeModal';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import {
   SYSTEM_FORM_PRESETS,
@@ -255,6 +257,7 @@ export function MyFormsPage() {
   const [quickRecapGroupKey, setQuickRecapGroupKey] = useState<string | null>(null);
   const [briefForm, setBriefForm] = useState<FormSummary | null>(null);
   const [shareFormTarget, setShareFormTarget] = useState<FormSummary | null>(null);
+  const [qrTarget, setQrTarget] = useState<QrCodeModalTarget | null>(null);
   const [templateModalTarget, setTemplateModalTarget] =
     useState<FormTemplateModalState>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -1075,6 +1078,22 @@ export function MyFormsPage() {
                           <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span>Salin Link</span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQrTarget({
+                              url: buildShareUrl(`/f/${form.id}`),
+                              title: form.title,
+                              category: 'Formulir Forbuz',
+                              subtitle: form.description?.trim() || undefined,
+                            });
+                            setOpenMenuFormId(null);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-1.5 text-slate-700 hover:bg-slate-50 hover:text-brand-600 transition-colors cursor-pointer text-left"
+                        >
+                          <QrCode className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span>QR Code Tautan</span>
+                        </button>
                         {!isArchiveView && form.status === 'Published' && (
                           <button
                             type="button"
@@ -1223,7 +1242,7 @@ export function MyFormsPage() {
         />
       </svg>
 
-      <div className="relative z-10 space-y-6">
+      <div className="max-w-5xl mx-auto relative z-10 space-y-6">
         {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2">
         <div>
@@ -1780,6 +1799,8 @@ export function MyFormsPage() {
           setUpgradeReason(null);
         }}
       />
+
+      <QrCodeModal target={qrTarget} onClose={() => setQrTarget(null)} />
     </>
   );
 }

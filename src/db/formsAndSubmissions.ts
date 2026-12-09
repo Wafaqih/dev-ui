@@ -1109,7 +1109,7 @@ function getDefaultQuestionPayload(type: QuestionType, uploadMaxSizeMB = 5) {
   }
 }
 
-async function assertFormOwner(formId: string, ownerId: string) {
+export async function assertFormOwner(formId: string, ownerId: string) {
   if (!isSafeId(formId)) {
     throw new AppHttpError(400, 'ID formulir tidak valid.');
   }
@@ -5351,73 +5351,6 @@ export async function setFormSensitiveVaultPasswordDb(
     actorUid: ownerId,
     actorEmail: actorMeta?.email ?? '',
     action: 'password_set',
-    ipAddress: actorMeta?.ipAddress,
-    userAgent: actorMeta?.userAgent,
-  });
-
-  return {
-    hasSensitiveVaultPassword: true,
-    sensitiveVaultUpdatedAt: now.toISOString(),
-    batchGroupId: ownedForm.batchGroupId ?? null,
-  };
-}
-
-export async function resetFormSensitiveVaultPasswordDb(
-  formId: string,
-  ownerId: string,
-  newPassword: string,
-  confirmEmail: string,
-  callerEmail?: string,
-  actorMeta?: { ipAddress?: string; userAgent?: string },
-) {
-  const cleanNew = typeof newPassword === 'string' ? newPassword : '';
-  if (cleanNew.length < 8 || cleanNew.length > 128) {
-    throw new AppHttpError(400, 'Password baru brankas harus antara 8 hingga 128 karakter.');
-  }
-
-  const ownedForm = await assertFormOwner(formId, ownerId);
-  const userRows = await db
-    .select({ email: users.email })
-    .from(users)
-    .where(eq(users.uid, ownerId))
-    .limit(1);
-
-  const expectedEmail = (userRows[0]?.email || callerEmail || '').trim().toLowerCase();
-  const providedEmail = (typeof confirmEmail === 'string' ? confirmEmail : '').trim().toLowerCase();
-
-  if (!expectedEmail) {
-    throw new AppHttpError(
-      400,
-      'Akun Anda belum memiliki email. Tambahkan email atau kaitkan akun Google di menu Akun terlebih dahulu untuk mereset password brankas.',
-    );
-  }
-
-  if (!providedEmail || expectedEmail !== providedEmail) {
-    throw new AppHttpError(
-      403,
-      'Email konfirmasi tidak cocok dengan email pemilik akun.',
-    );
-  }
-
-  const nextHash = hashVaultPassword(cleanNew);
-  const nextVersion = (ownedForm.sensitiveVaultVersion ?? 1) + 1;
-  const now = new Date();
-
-  await db
-    .update(forms)
-    .set({
-      sensitiveVaultPasswordHash: nextHash,
-      sensitiveVaultVersion: nextVersion,
-      sensitiveVaultUpdatedAt: now,
-      updatedAt: now,
-    })
-    .where(eq(forms.id, formId));
-
-  void recordSensitiveFileAccessLogDb({
-    formId,
-    actorUid: ownerId,
-    actorEmail: expectedEmail,
-    action: 'password_reset',
     ipAddress: actorMeta?.ipAddress,
     userAgent: actorMeta?.userAgent,
   });

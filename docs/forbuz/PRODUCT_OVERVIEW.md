@@ -98,7 +98,7 @@ Seluruh definisi paket dan kuota bersumber langsung dari `src/config/plans.ts`:
 | :--- | :--- | :--- | :--- | :--- |
 | **Durasi Paket** | Gratis selamanya | 30 / 90 / 180 hari (tanpa auto-debit) | 30 / 90 / 180 hari (tanpa auto-debit) | 30 / 90 / 180 hari (tanpa auto-debit) |
 | **Harga Promo Pengguna Baru (30 Hari)** | **Rp0** | **Rp7.500** | **Rp19.500** | **Rp39.000** |
-| **Harga Normal (30 Hari)** | — | Rp17.500 | Rp47.500 | Rp87.500 |
+| **Harga Normal (30 Hari)** | — | Rp17.500 | Rp37.500 | Rp67.500 |
 | **Maks. Formulir (`maxFormsTotal`)** | **3 / bulan** (reset bulanan) | 10 | 65 | Unlimited (`null`) |
 | **Maks. Respons per Formulir (`maxResponsesPerForm`)** | 50 | 350 | 1.000 | 100.000 |
 | **Maks. Daftar Take Item (`maxTakeItemLists`)** | 1 | 5 | 20 | Unlimited (`null`) |

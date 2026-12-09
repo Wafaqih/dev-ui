@@ -31,7 +31,7 @@ interface ConnectionDetailModalProps {
   loadingInspectedProfile: boolean;
   memberPayments: Record<string, PaymentInfo | null>;
   pendingPartnerInviteByUid: Map<string, TeamInvite>;
-  isCreator: boolean;
+  canManagePartners: boolean;
   activeTab: 'member' | 'partner' | 'incoming' | 'joined';
   modalError: string | null;
   busyActionId: string | null;
@@ -57,7 +57,7 @@ export function ConnectionDetailModal({
   loadingInspectedProfile,
   memberPayments,
   pendingPartnerInviteByUid,
-  isCreator,
+  canManagePartners,
   activeTab,
   modalError,
   busyActionId,
@@ -95,13 +95,12 @@ export function ConnectionDetailModal({
       : undefined;
   const canPromote =
     isOwned &&
-    isCreator &&
+    canManagePartners &&
     activeTab === 'member' &&
     conn.relationType === 'member' &&
     !pendingPartnerInvite;
   const canDemote =
     isOwned &&
-    isCreator &&
     activeTab === 'partner' &&
     conn.relationType === 'partner' &&
     conn.memberAccountType !== 'creator';

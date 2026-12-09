@@ -4,6 +4,8 @@ import {
   AlertCircle,
   Check,
   ChevronRight,
+  Copy,
+  Gift,
   LogOut,
   QrCode,
   Receipt,
@@ -50,6 +52,10 @@ import {
 import { ConnectionDetailModal } from '@/src/features/account/ConnectionDetailModal';
 import { useAuth } from '@/src/features/auth/AuthContext';
 import { AuthFormCard } from '@/src/features/auth/AuthPage';
+import {
+  confirmAccountPasswordResetOtp,
+  requestAccountPasswordResetOtp,
+} from '@/src/services/authService';
 import {
   fetchAdminStorageStatus,
   triggerAdminStorageCheck,
@@ -187,6 +193,12 @@ export function AccountPage() {
   const [showAccountPasswords, setShowAccountPasswords] = useState(false);
   const [editingPassword, setEditingPassword] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordResetMode, setPasswordResetMode] = useState(false);
+  const [passwordOtpSent, setPasswordOtpSent] = useState(false);
+  const [passwordOtpMaskedEmail, setPasswordOtpMaskedEmail] = useState('');
+  const [passwordOtpCooldown, setPasswordOtpCooldown] = useState(0);
+  const [sendingPasswordOtp, setSendingPasswordOtp] = useState(false);
+  const [passwordOtpInput, setPasswordOtpInput] = useState('');
   const [passwordFieldErrors, setPasswordFieldErrors] = useState<PasswordFieldErrors>({});
   const [passwordFeedback, setPasswordFeedback] = useState<{
     type: 'error';
@@ -204,6 +216,14 @@ export function AccountPage() {
     toastIdRef.current += 1;
     setSuccessToast({ id: toastIdRef.current, message });
   };
+
+  useEffect(() => {
+    if (passwordOtpCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setPasswordOtpCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [passwordOtpCooldown]);
 
   const securitySectionRef = useRef<HTMLElement | null>(null);
   const socialSectionRef = useRef<HTMLElement | null>(null);
@@ -723,16 +743,6 @@ export function AccountPage() {
   const isEmailChanged = normalizedEmailInput !== (profile.email || '').toLowerCase();
   const isProfileUnchanged = !isNameChanged && !isUsernameChanged && !isEmailChanged;
 
-  const maxFormsTotal = entitlement.limits.maxFormsTotal;
-  const isStarterMonthlyForms = entitlement.effectiveTier === 'starter';
-  const usedFormsCount = isStarterMonthlyForms
-    ? (entitlement.formsCreatedThisMonth ?? 0)
-    : entitlement.formsCreatedTotal;
-  const formQuotaPercent =
-    maxFormsTotal && maxFormsTotal > 0
-      ? Math.min(100, Math.round((usedFormsCount / maxFormsTotal) * 100))
-      : null;
-
   const nowMs = Date.now();
   const availableCreditIdr = Math.max(0, entitlement.availableCreditIdr ?? 0);
   const reservedCreditIdr = Math.max(0, entitlement.reservedCreditIdr ?? 0);
@@ -815,6 +825,10 @@ export function AccountPage() {
     setNewPasswordInput('');
     setConfirmPasswordInput('');
     setShowAccountPasswords(false);
+    setPasswordResetMode(false);
+    setPasswordOtpSent(false);
+    setPasswordOtpMaskedEmail('');
+    setPasswordOtpInput('');
     setPasswordFieldErrors({});
     setPasswordFeedback(null);
     setEditingPassword(true);
@@ -828,6 +842,10 @@ export function AccountPage() {
     setNewPasswordInput('');
     setConfirmPasswordInput('');
     setShowAccountPasswords(false);
+    setPasswordResetMode(false);
+    setPasswordOtpSent(false);
+    setPasswordOtpMaskedEmail('');
+    setPasswordOtpInput('');
     setPasswordFieldErrors({});
     setPasswordFeedback(null);
     setEditingPassword(false);
@@ -1048,13 +1066,42 @@ export function AccountPage() {
     }
   };
 
+  const handleSendAccountPasswordOtp = async () => {
+    if (!profile.email || sendingPasswordOtp || passwordOtpCooldown > 0) return;
+    setPasswordFeedback(null);
+    setPasswordFieldErrors((prev) => ({ ...prev, otp: undefined }));
+    setSendingPasswordOtp(true);
+    try {
+      const res = await requestAccountPasswordResetOtp(profile.email);
+      setPasswordOtpSent(true);
+      setPasswordOtpMaskedEmail(res.maskedEmail || profile.email);
+      setPasswordOtpCooldown(res.cooldownSeconds || 60);
+    } catch (error) {
+      setPasswordFeedback({
+        type: 'error',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Gagal mengirim kode OTP ke email akun.',
+      });
+    } finally {
+      setSendingPasswordOtp(false);
+    }
+  };
+
   const handleSavePassword = async (e: FormEvent) => {
     e.preventDefault();
     if (savingPassword) return;
     setPasswordFeedback(null);
 
     const nextErrors: PasswordFieldErrors = {};
-    if (profile.hasPassword && !currentPasswordInput) {
+    const usingOtpReset = Boolean(profile.hasPassword && passwordResetMode);
+
+    if (usingOtpReset) {
+      if (!/^\d{6}$/.test(passwordOtpInput.trim())) {
+        nextErrors.otp = 'Masukkan kode OTP 6 digit dari email Anda.';
+      }
+    } else if (profile.hasPassword && !currentPasswordInput) {
       nextErrors.currentPassword = 'Masukkan password saat ini.';
     }
     if (
@@ -1076,19 +1123,36 @@ export function AccountPage() {
     const wasPasswordSet = profile.hasPassword;
     setSavingPassword(true);
     try {
-      await setAccountPassword(
-        newPasswordInput,
-        wasPasswordSet ? currentPasswordInput : undefined,
-      );
+      if (usingOtpReset) {
+        if (!profile.email) {
+          throw new Error('Akun belum memiliki alamat email untuk reset via OTP.');
+        }
+        await confirmAccountPasswordResetOtp({
+          email: profile.email,
+          otp: passwordOtpInput.trim(),
+          newPassword: newPasswordInput,
+        });
+        notifyTopic(`user:${profile.uid}`);
+      } else {
+        await setAccountPassword(
+          newPasswordInput,
+          wasPasswordSet ? currentPasswordInput : undefined,
+        );
+      }
       setCurrentPasswordInput('');
       setNewPasswordInput('');
       setConfirmPasswordInput('');
+      setPasswordOtpInput('');
+      setPasswordResetMode(false);
+      setPasswordOtpSent(false);
       setShowAccountPasswords(false);
       setEditingPassword(false);
       showSuccessToast(
-        wasPasswordSet
-          ? 'Password akun berhasil diubah.'
-          : 'Password akun berhasil dibuat.',
+        usingOtpReset
+          ? 'Password akun berhasil direset.'
+          : wasPasswordSet
+            ? 'Password akun berhasil diubah.'
+            : 'Password akun berhasil dibuat.',
       );
     } catch (error) {
       setPasswordFeedback({
@@ -1298,7 +1362,7 @@ export function AccountPage() {
       const nextTier = getNextUpgradeTier(entitlement.effectiveTier);
       const nextPlan = PLAN_DEFINITIONS[nextTier];
       openUpgradeModal(
-        `Fitur Partner/Tim memerlukan ${nextPlan.name} atau Slot Partner Ketengan.`,
+        `Kuota Partner/Tim pada akun Anda belum tersedia. Tambah +3 Slot Partner lewat Ketengan atau aktifkan ${nextPlan.name}.`,
         nextTier,
         { tab: 'payg', paygItem: 'extra_partners_3' },
       );
@@ -1638,7 +1702,7 @@ export function AccountPage() {
       setSelectedConnectionId(null);
       openUpgradeModal(
         maxPartners === 0
-          ? `Fitur Partner/Tim memerlukan ${nextPlan.name} atau Slot Partner Ketengan.`
+          ? `Kuota Partner/Tim pada akun Anda belum tersedia. Tambah +3 Slot Partner lewat Ketengan atau aktifkan ${nextPlan.name}.`
           : `Batas ${maxPartners} Partner/Tim pada ${activePlanDef.name} tercapai. Tambah +3 Slot Partner lewat Ketengan atau aktifkan ${nextPlan.name}.`,
         nextTier,
         { tab: 'payg', paygItem: 'extra_partners_3' },
@@ -1906,22 +1970,6 @@ export function AccountPage() {
                     ? 'text-amber-700'
                     : 'text-slate-500';
 
-            const trackClass = isBusinessTier
-              ? 'bg-white/15'
-              : isProTier
-                ? 'bg-brand-100'
-                : isPlusTier
-                  ? 'bg-emerald-100'
-                  : 'bg-slate-200/70';
-
-            const barFillClass = isBusinessTier
-              ? 'bg-amber-400'
-              : formQuotaPercent !== null && formQuotaPercent >= 100
-                ? 'bg-amber-500'
-                : isPlusTier
-                  ? 'bg-emerald-600'
-                  : 'bg-brand-600';
-
             const ctaClass = isBusinessTier
               ? 'fb-tier-business-cta'
               : isPlusTier
@@ -1987,41 +2035,9 @@ export function AccountPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className={isBusinessTier ? 'text-white/80' : 'text-slate-600'}>
-                        {isStarterMonthlyForms ? 'Kuota Formulir Bulan Ini' : 'Kuota Formulir'}
-                      </span>
-                      <span
-                        className={`font-mono font-bold tabular-nums ${
-                          isBusinessTier ? 'text-white' : 'text-slate-900'
-                        }`}
-                      >
-                        {maxFormsTotal === null
-                          ? `${entitlement.formsCreatedTotal} (Unlimited)`
-                          : `${usedFormsCount} / ${maxFormsTotal}`}
-                      </span>
-                    </div>
-                    {formQuotaPercent !== null && (
-                      <div className={`h-2 w-full rounded-full overflow-hidden ${trackClass}`}>
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${barFillClass}`}
-                          style={{ width: `${Math.max(4, formQuotaPercent)}%` }}
-                        />
-                      </div>
-                    )}
-                    <p
-                      className={`text-xs tabular-nums pt-0.5 ${
-                        isBusinessTier ? 'text-amber-200/85' : 'text-slate-500'
-                      }`}
-                    >
-                      Maks. {entitlement.limits.maxResponsesPerForm.toLocaleString('id-ID')} respons/form · Upload {entitlement.limits.maxUploadSizeMB} MB
-                    </p>
-                  </div>
-
                   {!entitlement.isPermanent && (
                     <div
-                      className={`flex items-center justify-between gap-3 pt-2.5 border-t text-xs sm:text-[13px] ${
+                      className={`space-y-2 pt-2.5 border-t text-xs sm:text-[13px] ${
                         isBusinessTier
                           ? 'border-white/15'
                           : isProTier
@@ -2031,40 +2047,74 @@ export function AccountPage() {
                               : 'border-slate-200/70'
                       }`}
                     >
-                      <span
-                        className={`inline-flex items-center gap-1.5 font-medium ${
-                          isBusinessTier ? 'text-white/80' : 'text-slate-600'
-                        }`}
-                      >
-                        <Wallet className="w-3.5 h-3.5 shrink-0" />
-                        <span>Kredit Saldo</span>
-                      </span>
-                      <span className="text-right font-mono tabular-nums">
+                      <div className="flex items-center justify-between gap-3">
                         <span
-                          className={`font-bold ${
-                            isBusinessTier
-                              ? availableCreditIdr > 0
-                                ? 'text-amber-300'
-                                : 'text-white'
-                              : availableCreditIdr > 0
-                                ? isPlusTier
-                                  ? 'text-emerald-700'
-                                  : 'text-brand-700'
-                                : 'text-slate-900'
+                          className={`inline-flex items-center gap-1.5 font-medium ${
+                            isBusinessTier ? 'text-white/80' : 'text-slate-600'
                           }`}
                         >
-                          {formatIdrCurrency(availableCreditIdr)}
+                          <Wallet className="w-3.5 h-3.5 shrink-0" />
+                          <span>Kredit Saldo</span>
                         </span>
-                        {reservedCreditIdr > 0 && (
+                        <span className="text-right font-mono tabular-nums">
                           <span
-                            className={`block text-[11px] font-normal ${
-                              isBusinessTier ? 'text-amber-200/85' : 'text-amber-700'
+                            className={`font-bold ${
+                              isBusinessTier
+                                ? availableCreditIdr > 0
+                                  ? 'text-amber-300'
+                                  : 'text-white'
+                                : availableCreditIdr > 0
+                                  ? isPlusTier
+                                    ? 'text-emerald-700'
+                                    : 'text-brand-700'
+                                  : 'text-slate-900'
                             }`}
                           >
-                            {formatIdrCurrency(reservedCreditIdr)} pending
+                            {formatIdrCurrency(availableCreditIdr)}
                           </span>
-                        )}
-                      </span>
+                          {reservedCreditIdr > 0 && (
+                            <span
+                              className={`block text-[11px] font-normal ${
+                                isBusinessTier ? 'text-amber-200/85' : 'text-amber-700'
+                              }`}
+                            >
+                              {formatIdrCurrency(reservedCreditIdr)} pending
+                            </span>
+                          )}
+                        </span>
+                      </div>
+
+                      {entitlement.referralCode && (
+                        <div className="flex items-center justify-between gap-3">
+                          <span
+                            className={`inline-flex items-center gap-1.5 font-medium ${
+                              isBusinessTier ? 'text-white/80' : 'text-slate-600'
+                            }`}
+                          >
+                            <Gift className="w-3.5 h-3.5 shrink-0" />
+                            <span>Kode Referral</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopyText('account-referral', entitlement.referralCode!)
+                            }
+                            aria-label="Salin kode referral"
+                            className={`inline-flex items-center gap-1.5 font-mono font-bold tracking-wider transition-colors cursor-pointer ${
+                              isBusinessTier
+                                ? 'text-amber-200 hover:text-white'
+                                : 'text-slate-900 hover:text-brand-700'
+                            }`}
+                          >
+                            <span>{entitlement.referralCode}</span>
+                            {copiedContactKey === 'account-referral' ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5 opacity-70 shrink-0" />
+                            )}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -2235,9 +2285,9 @@ export function AccountPage() {
           }}
           onOpenCustomWatermarkUpgrade={() =>
             openUpgradeModal(
-              'Fitur Custom Watermark & Logo PDF tersedia mulai Pro, Business, atau Ketengan PDF Tanpa Watermark.',
+              'Fitur Custom Logo & Watermark PDF tersedia mulai Pro, Business, atau Ketengan Custom Logo PDF.',
               'creator',
-              { tab: 'payg', paygItem: 'clean_pdf_30d' },
+              { tab: 'payg', paygItem: 'custom_pdf_logo_30d' },
             )
           }
         />
@@ -2292,6 +2342,12 @@ export function AccountPage() {
           onLinkGoogle={handleLinkGoogle}
           editingPassword={editingPassword}
           savingPassword={savingPassword}
+          passwordResetMode={passwordResetMode}
+          passwordOtpSent={passwordOtpSent}
+          passwordOtpMaskedEmail={passwordOtpMaskedEmail}
+          passwordOtpCooldown={passwordOtpCooldown}
+          sendingPasswordOtp={sendingPasswordOtp}
+          passwordOtpInput={passwordOtpInput}
           currentPasswordInput={currentPasswordInput}
           newPasswordInput={newPasswordInput}
           confirmPasswordInput={confirmPasswordInput}
@@ -2304,6 +2360,16 @@ export function AccountPage() {
               setPasswordFieldErrors((prev) => ({
                 ...prev,
                 currentPassword: undefined,
+              }));
+            }
+            if (passwordFeedback) setPasswordFeedback(null);
+          }}
+          onPasswordOtpChange={(val) => {
+            setPasswordOtpInput(val);
+            if (passwordFieldErrors.otp) {
+              setPasswordFieldErrors((prev) => ({
+                ...prev,
+                otp: undefined,
               }));
             }
             if (passwordFeedback) setPasswordFeedback(null);
@@ -2329,6 +2395,12 @@ export function AccountPage() {
             if (passwordFeedback) setPasswordFeedback(null);
           }}
           onToggleShowPasswords={() => setShowAccountPasswords((prev) => !prev)}
+          onTogglePasswordResetMode={(enabled) => {
+            setPasswordResetMode(enabled);
+            setPasswordFieldErrors({});
+            setPasswordFeedback(null);
+          }}
+          onSendPasswordOtp={handleSendAccountPasswordOtp}
           onOpenEditPassword={openEditPassword}
           onCancelEditPassword={cancelEditPassword}
           onSavePassword={handleSavePassword}
@@ -2441,7 +2513,10 @@ export function AccountPage() {
         loadingInspectedProfile={loadingInspectedProfile}
         memberPayments={memberPayments}
         pendingPartnerInviteByUid={pendingPartnerInviteByUid}
-        isCreator={isCreator}
+        canManagePartners={
+          entitlement.limits.maxPartners === null ||
+          entitlement.limits.maxPartners > 0
+        }
         activeTab={activeTab}
         modalError={modalError}
         busyActionId={busyActionId}

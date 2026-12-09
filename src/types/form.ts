@@ -451,9 +451,17 @@ export interface TakeItemList {
   description: string;
   ownerId: string;
   ownerName: string;
+  listMode: 'exclusive' | 'multi_claim';
   reservationDurationMinutes: number;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export interface TakeItemClaim {
+  userId: string;
+  userName: string;
+  quantity: number;
+  claimedAt: string;
 }
 
 export interface TakeItem {
@@ -466,6 +474,9 @@ export interface TakeItem {
   takenUntil: Timestamp | null;
   submissionId: string | null;
   claimedAt: Timestamp | null;
+  totalStock: number | null;
+  maxPerUser: number | null;
+  claims?: TakeItemClaim[];
   order: number;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;

@@ -62,6 +62,7 @@ import {
   ensureFormQuotaColumnsDb,
   getUploadQuestionForFormUploadDb,
 } from './src/db/formsAndSubmissions.ts';
+import { ensurePasswordResetSchemaDb } from './src/db/passwordReset.ts';
 import {
   deleteEncryptedSensitiveObject,
   storeEncryptedPaymentProofFile,
@@ -400,6 +401,9 @@ function serializeEntitlement(
         : null,
       cleanPdfAddonExpiresAtMs: sub.cleanPdfAddonExpiresAt
         ? sub.cleanPdfAddonExpiresAt.getTime()
+        : null,
+      customPdfLogoAddonExpiresAtMs: sub.customPdfLogoAddonExpiresAt
+        ? sub.customPdfLogoAddonExpiresAt.getTime()
         : null,
       componentAddonsExpiresAt: sub.componentAddonsExpiresAt ?? {},
     },
@@ -1726,6 +1730,7 @@ async function startServer(): Promise<void> {
     setTimeout(() => {
       void backfillLegacyUsersOnBootDb().catch(() => {});
       void ensureFormQuotaColumnsDb().catch(() => {});
+      void ensurePasswordResetSchemaDb().catch(() => {});
       void checkStorageAndNotifyIfNeeded();
     }, 15_000);
     setInterval(() => {

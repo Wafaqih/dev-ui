@@ -34,9 +34,9 @@ export interface SharePageMetadata {
   imageAlt: string;
 }
 
-const DEFAULT_TITLE = 'Forbuz – Work Smarter, Manage Better';
+const DEFAULT_TITLE = 'Forbuz – Work & Campaign Operations Platform';
 const DEFAULT_DESCRIPTION =
-  'Solusi digital untuk menyederhanakan pengelolaan pekerjaan, koordinasi tim, pengumpulan data, dan pelaporan.';
+  'Platform pengelolaan pekerjaan dan kampanye kolaboratif: pengumpulan data, alokasi pekerjaan, Live Sheet real-time, Review & Approval, hingga rekapitulasi.';
 const DEFAULT_OG_IMAGE_PATH = '/assets/logo/Forbuz-og-card.png';
 
 export function escapeHtml(str: string): string {

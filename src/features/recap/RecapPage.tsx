@@ -363,7 +363,7 @@ function RecapSummarySection({
                         }}
                         className="w-full text-left px-3.5 py-2 border-t border-slate-100 mt-1 pt-2 hover:bg-brand-50/70 text-xs font-medium text-brand-700 cursor-pointer"
                       >
-                        Custom Watermark PDF (Pro / Ketengan)
+                        Custom Logo PDF (Pro / Ketengan)
                       </button>
                     )
                   )}
@@ -533,6 +533,11 @@ export function RecapPage() {
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [upgradeInitialTier, setUpgradeInitialTier] =
     useState<PaidPlanTier>('creator');
+  const [upgradeInitialTab, setUpgradeInitialTab] =
+    useState<'pass' | 'payg'>('pass');
+  const [upgradeInitialPaygItem, setUpgradeInitialPaygItem] = useState<
+    import('@/src/config/plans').PaygItemId | undefined
+  >(undefined);
   const [watermarkModalOpen, setWatermarkModalOpen] = useState(false);
   const [successToast, setSuccessToast] = useState<SuccessToastItem | null>(null);
   const toastIdRef = useRef(0);
@@ -895,6 +900,8 @@ export function RecapPage() {
 
     if (maxRecaps === 0) {
       setUpgradeInitialTier('pic');
+      setUpgradeInitialTab('pass');
+      setUpgradeInitialPaygItem(undefined);
       setUpgradeReason(
         'Fitur Rekapitulasi tersedia mulai paket Plus.',
       );
@@ -906,6 +913,8 @@ export function RecapPage() {
       const nextTier = getNextUpgradeTier(activeEntitlement.effectiveTier);
       const nextPlan = PLAN_DEFINITIONS[nextTier];
       setUpgradeInitialTier(nextTier);
+      setUpgradeInitialTab('pass');
+      setUpgradeInitialPaygItem(undefined);
       setUpgradeReason(
         `Batas maksimal ${maxRecaps} rekap pada ${currentPlan.name} telah tercapai. Aktifkan ${nextPlan.name} untuk kapasitas rekap lebih besar.`,
       );
@@ -1202,8 +1211,10 @@ export function RecapPage() {
         onRequestUpgrade={() => {
           setWatermarkModalOpen(false);
           setUpgradeInitialTier('creator');
+          setUpgradeInitialTab('payg');
+          setUpgradeInitialPaygItem('custom_pdf_logo_30d');
           setUpgradeReason(
-            'Fitur Custom Watermark & Logo PDF tersedia mulai Pro, Business, atau Ketengan PDF Tanpa Watermark.',
+            'Fitur Custom Logo & Watermark PDF tersedia mulai Pro, Business, atau Ketengan Custom Logo PDF.',
           );
           setUpgradeModalOpen(true);
         }}
@@ -1214,9 +1225,13 @@ export function RecapPage() {
         open={upgradeModalOpen}
         reason={upgradeReason}
         initialTier={upgradeInitialTier}
+        initialTab={upgradeInitialTab}
+        initialPaygItem={upgradeInitialPaygItem}
         onClose={() => {
           setUpgradeModalOpen(false);
           setUpgradeReason(null);
+          setUpgradeInitialTab('pass');
+          setUpgradeInitialPaygItem(undefined);
         }}
       />
 
@@ -1524,8 +1539,10 @@ export function RecapPage() {
             onOpenCustomWatermarkModal={() => setWatermarkModalOpen(true)}
             onRequestCleanPdfUpgrade={() => {
               setUpgradeInitialTier('creator');
+              setUpgradeInitialTab('payg');
+              setUpgradeInitialPaygItem('custom_pdf_logo_30d');
               setUpgradeReason(
-                'Fitur Custom Watermark & Logo PDF tersedia mulai Pro, Business, atau Ketengan PDF Tanpa Watermark.',
+                'Fitur Custom Logo & Watermark PDF tersedia mulai Pro, Business, atau Ketengan Custom Logo PDF.',
               );
               setUpgradeModalOpen(true);
             }}

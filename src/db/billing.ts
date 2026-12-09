@@ -50,6 +50,7 @@ export interface SubscriptionRecord {
   vaultAddonExpiresAt: Date | null;
   multipageAddonExpiresAt: Date | null;
   cleanPdfAddonExpiresAt: Date | null;
+  customPdfLogoAddonExpiresAt: Date | null;
   componentAddonsExpiresAt: Record<string, number>;
   pdfWatermarkConfig: PdfWatermarkConfig | null;
   createdAt: Date;
@@ -86,10 +87,65 @@ export interface BillingTransactionRecord {
 
 let ensureBillingSchemaPromise: Promise<void> | null = null;
 
+function isSchemaPermissionError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const obj = err as { code?: unknown; message?: unknown; cause?: unknown };
+  const code = typeof obj.code === 'string' ? obj.code : '';
+  const msg = typeof obj.message === 'string' ? obj.message.toLowerCase() : '';
+  if (
+    code === '42501' ||
+    msg.includes('must be owner of table') ||
+    msg.includes('permission denied')
+  ) {
+    return true;
+  }
+  if (obj.cause && obj.cause !== err) {
+    return isSchemaPermissionError(obj.cause);
+  }
+  return false;
+}
+
 export async function ensureBillingSchemaColumnsDb(): Promise<void> {
   if (!ensureBillingSchemaPromise) {
     ensureBillingSchemaPromise = (async () => {
       try {
+        const schemaCheck = await db.execute(sql`
+          SELECT
+            (SELECT count(*)::int FROM information_schema.columns
+             WHERE table_schema = 'public'
+               AND table_name = 'user_subscriptions'
+               AND column_name IN ('referral_code', 'pdf_watermark_config', 'credit_balance_idr', 'custom_pdf_logo_addon_expires_at')) AS sub_cols,
+            (SELECT count(*)::int FROM information_schema.columns
+             WHERE table_schema = 'public'
+               AND table_name = 'billing_transactions'
+               AND column_name IN ('item_kind', 'credit_deducted_at')) AS tx_cols,
+            (SELECT to_regclass('public.credit_ledger') IS NOT NULL) AS has_ledger,
+            (SELECT count(*)::int FROM pg_indexes
+             WHERE schemaname = 'public'
+               AND tablename = 'user_subscriptions'
+               AND indexname = 'user_subscriptions_referral_code_unique') AS has_ref_idx
+        `);
+        const row = (
+          schemaCheck as {
+            rows?: Array<{
+              sub_cols?: number;
+              tx_cols?: number;
+              has_ledger?: boolean;
+              has_ref_idx?: number;
+            }>;
+          }
+        )?.rows?.[0];
+
+        if (
+          row &&
+          Number(row.sub_cols) >= 4 &&
+          Number(row.tx_cols) >= 2 &&
+          Boolean(row.has_ledger) &&
+          Number(row.has_ref_idx) >= 1
+        ) {
+          return;
+        }
+
         await db.execute(sql`
           ALTER TABLE user_subscriptions
             ADD COLUMN IF NOT EXISTS forms_created_monthly integer NOT NULL DEFAULT 0,
@@ -106,6 +162,7 @@ export async function ensureBillingSchemaColumnsDb(): Promise<void> {
             ADD COLUMN IF NOT EXISTS vault_addon_expires_at timestamptz,
             ADD COLUMN IF NOT EXISTS multipage_addon_expires_at timestamptz,
             ADD COLUMN IF NOT EXISTS clean_pdf_addon_expires_at timestamptz,
+            ADD COLUMN IF NOT EXISTS custom_pdf_logo_addon_expires_at timestamptz,
             ADD COLUMN IF NOT EXISTS component_addons_expires_at jsonb,
             ADD COLUMN IF NOT EXISTS pdf_watermark_config jsonb
         `);
@@ -148,6 +205,14 @@ export async function ensureBillingSchemaColumnsDb(): Promise<void> {
           ON credit_ledger (reference_id)
         `);
       } catch (err) {
+        if (isTransientDbError(err)) {
+          ensureBillingSchemaPromise = null;
+          throw err;
+        }
+        if (isSchemaPermissionError(err)) {
+          // Schema is managed externally via Drizzle migrations / admin user
+          return;
+        }
         ensureBillingSchemaPromise = null;
         throw err;
       }
@@ -239,6 +304,7 @@ function toSubscriptionRecord(
     vaultAddonExpiresAt: row.vaultAddonExpiresAt ?? null,
     multipageAddonExpiresAt: row.multipageAddonExpiresAt ?? null,
     cleanPdfAddonExpiresAt: row.cleanPdfAddonExpiresAt ?? null,
+    customPdfLogoAddonExpiresAt: row.customPdfLogoAddonExpiresAt ?? null,
     componentAddonsExpiresAt: normalizeComponentAddonsMap(row.componentAddonsExpiresAt),
     pdfWatermarkConfig: normalizePdfWatermarkConfig(row.pdfWatermarkConfig),
     createdAt: row.createdAt,
@@ -257,6 +323,7 @@ export function resolveEffectiveLimits(
     vaultAddonExpiresAt?: Date | null;
     multipageAddonExpiresAt?: Date | null;
     cleanPdfAddonExpiresAt?: Date | null;
+    customPdfLogoAddonExpiresAt?: Date | null;
     componentAddonsExpiresAt?: Record<string, number> | null;
   },
   nowMs = Date.now(),
@@ -309,6 +376,13 @@ export function resolveEffectiveLimits(
   }
 
   if (sub.cleanPdfAddonExpiresAt && sub.cleanPdfAddonExpiresAt.getTime() > nowMs) {
+    base.pdfWatermark = false;
+  }
+
+  if (
+    sub.customPdfLogoAddonExpiresAt &&
+    sub.customPdfLogoAddonExpiresAt.getTime() > nowMs
+  ) {
     base.pdfWatermark = false;
     base.allowCustomPdfWatermark = true;
   }
@@ -414,6 +488,7 @@ export async function getOrCreateSubscription(
         vaultAddonExpiresAt: null,
         multipageAddonExpiresAt: null,
         cleanPdfAddonExpiresAt: null,
+        customPdfLogoAddonExpiresAt: null,
         componentAddonsExpiresAt: {},
         pdfWatermarkConfig: null,
         createdAt: new Date(),
@@ -1021,14 +1096,12 @@ export async function getBillingAccountExtras(
   const permanent = Boolean(sub.isPermanentAgency || isPermanentAgencyEmail(sub.email));
   const [
     freshCredit,
-    userSecurity,
     paidPassBefore,
     reservedCreditIdr,
     statsRows,
     ledgerRows,
   ] = await Promise.all([
     expireStaleCreditIfNeeded(sub),
-    getUserSecurityRecord(sub.uid),
     hasUserPaidPassBefore(sub.uid),
     getReservedCreditIdr(sub.uid),
     db
@@ -1057,7 +1130,7 @@ export async function getBillingAccountExtras(
   const isFirstTimeBuyer = !permanent && !paidPassBefore;
   const canUseReferralDiscount =
     !permanent && !(await hasAnyPaidTransaction(sub.uid)) && !sub.referredByUid;
-  const canShareReferral = permanent || userSecurity.isSecured;
+  const canShareReferral = true;
   const referralCode = canShareReferral
     ? sub.referralCode ?? (await ensureUserReferralCode(sub.uid))
     : null;
@@ -1152,16 +1225,6 @@ export async function validateReferralCodeForCheckout(
     ownerSecurity.googleUid === buyerSecurity.googleUid
   ) {
     return { valid: false, reason: 'Kode referral tidak dapat digunakan pada akun Google yang sama.' };
-  }
-
-  const ownerEligible =
-    Boolean(owner.isPermanentAgency) ||
-    isPermanentAgencyEmail(owner.email) ||
-    ownerSecurity.isSecured ||
-    (await hasAnyPaidTransaction(owner.uid));
-
-  if (!ownerEligible) {
-    return { valid: false, reason: 'Kode referral pemilik belum aktif.' };
   }
 
   return {
@@ -1519,6 +1582,8 @@ async function applyPaidTxRowInTx(
   let nextVaultExpiresAt: Date | null = subRow?.vaultAddonExpiresAt ?? null;
   let nextMultipageExpiresAt: Date | null = subRow?.multipageAddonExpiresAt ?? null;
   let nextCleanPdfExpiresAt: Date | null = subRow?.cleanPdfAddonExpiresAt ?? null;
+  let nextCustomPdfLogoExpiresAt: Date | null =
+    subRow?.customPdfLogoAddonExpiresAt ?? null;
   const nextComponentAddons = normalizeComponentAddonsMap(
     subRow?.componentAddonsExpiresAt,
   );
@@ -1545,6 +1610,12 @@ async function applyPaidTxRowInTx(
     } else if (paygItemId === 'clean_pdf_30d') {
       const baseMs = Math.max(nowMs, subRow?.cleanPdfAddonExpiresAt?.getTime() ?? 0);
       nextCleanPdfExpiresAt = new Date(baseMs + addonDurationMs);
+    } else if (paygItemId === 'custom_pdf_logo_30d') {
+      const baseMs = Math.max(
+        nowMs,
+        subRow?.customPdfLogoAddonExpiresAt?.getTime() ?? 0,
+      );
+      nextCustomPdfLogoExpiresAt = new Date(baseMs + addonDurationMs);
     } else if (paygDef.componentType) {
       const prevExp = nextComponentAddons[paygDef.componentType] ?? 0;
       nextComponentAddons[paygDef.componentType] =
@@ -1706,6 +1777,7 @@ async function applyPaidTxRowInTx(
       vaultAddonExpiresAt: nextVaultExpiresAt,
       multipageAddonExpiresAt: nextMultipageExpiresAt,
       cleanPdfAddonExpiresAt: nextCleanPdfExpiresAt,
+      customPdfLogoAddonExpiresAt: nextCustomPdfLogoExpiresAt,
       componentAddonsExpiresAt: nextComponentAddons,
       updatedAt: now,
     })
@@ -1950,7 +2022,7 @@ export async function updatePdfWatermarkConfigDb(
   if (!limits.allowCustomPdfWatermark) {
     throw new AppHttpError(
       403,
-      'Fitur Custom Watermark PDF tersedia di paket Pro, Business, atau Ketengan PDF Tanpa Watermark.',
+      'Fitur Custom Logo & Watermark PDF tersedia di paket Pro, Business, atau Ketengan Custom Logo PDF.',
     );
   }
 
