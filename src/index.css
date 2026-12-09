@@ -21,7 +21,8 @@
 }
 
 @layer base {
-  html {
+  html,
+  body {
     font-family: var(--font-sans);
   }
 
@@ -33,6 +34,34 @@
   input[type="radio"] {
     accent-color: var(--color-brand-600);
   }
+
+  fieldset {
+    min-width: 0;
+  }
+}
+
+/* =================================
+   FONT THEME PRESETS
+================================= */
+
+html[data-font-theme="editorial"] {
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+html[data-font-theme="humanist"] {
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Nunito", ui-sans-serif, system-ui, sans-serif;
+}
+
+html[data-font-theme="geometric"] {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+}
+
+html[data-font-theme="classic"] {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Source Serif 4", Georgia, serif;
 }
 
 /* =================================
@@ -54,6 +83,39 @@ html.theme-light {
   --fb-text-secondary: #334155;
   --fb-text-muted: #64748b;
   --fb-text-faint: #94a3b8;
+
+  /* Brand Accent Tokens (Dark Mode & Highlights) */
+  --fb-brand-soft-bg: rgba(37, 99, 235, 0.15);
+  --fb-brand-soft-bg-strong: rgba(37, 99, 235, 0.24);
+  --fb-brand-soft-hover: rgba(37, 99, 235, 0.22);
+  --fb-brand-soft-hover-strong: rgba(37, 99, 235, 0.3);
+  --fb-brand-border: rgba(59, 130, 246, 0.32);
+  --fb-brand-border-strong: rgba(59, 130, 246, 0.45);
+  --fb-brand-text-dark: #60a5fa;
+  --fb-brand-text-light-dark: #93c5fd;
+  --fb-brand-text-heading-dark: #dbeafe;
+  --fb-canvas-bg:
+    radial-gradient(62% 38% at 88% 4%, rgba(191, 219, 254, 0.55) 0%, rgba(239, 246, 255, 0) 70%),
+    radial-gradient(50% 35% at 10% 18%, rgba(219, 234, 254, 0.45) 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, #f3f7ff 0%, #ffffff 34%, #f6f9ff 100%);
+  --fb-canvas-dark-bg:
+    radial-gradient(60% 38% at 88% 4%, rgba(37, 99, 235, 0.16) 0%, rgba(15, 23, 42, 0) 72%),
+    radial-gradient(48% 35% at 10% 18%, rgba(59, 130, 246, 0.11) 0%, rgba(15, 23, 42, 0) 72%),
+    linear-gradient(180deg, #0d162a 0%, #0b1120 42%, #0d1527 100%);
+  --fb-highlight-bg: linear-gradient(128deg, #1d5cff 0%, #3b7bff 54%, #6a6dff 100%);
+  --fb-highlight-dark-bg: linear-gradient(128deg, #1d4ed8 0%, #2563eb 54%, #4f46e5 100%);
+  --fb-highlight-shadow: 0 18px 38px -14px rgba(37, 99, 235, 0.42);
+  --fb-highlight-cta-text: #1d4ed8;
+  --fb-highlight-cta-hover: #eff6ff;
+  --fb-pro-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(0, 99, 255, 0.1) 0%, rgba(0, 99, 255, 0) 72%),
+    linear-gradient(170deg, #eff6ff 0%, #e0edff 55%, #f5f9ff 100%);
+  --fb-pro-dark-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0) 72%),
+    linear-gradient(170deg, rgba(30, 64, 175, 0.34) 0%, rgba(15, 31, 68, 0.94) 62%, rgba(15, 23, 42, 0.96) 100%);
+  --fb-pro-border: rgba(0, 99, 255, 0.45);
+  --fb-pro-dark-border: rgba(59, 130, 246, 0.58);
+  --fb-pro-shadow: 0 14px 32px -14px rgba(0, 99, 255, 0.22);
 }
 
 html.dark,
@@ -71,6 +133,475 @@ html.theme-dark {
   --fb-text-secondary: #cbd5e1;
   --fb-text-muted: #94a3b8;
   --fb-text-faint: #64748b;
+}
+
+/* Color Theme: Rose Feminis */
+html[data-color-theme="feminine"] {
+  --color-brand-50: #fdf2f8;
+  --color-brand-100: #fce7f3;
+  --color-brand-200: #fbcfe8;
+  --color-brand-300: #f9a8d4;
+  --color-brand-400: #f472b6;
+  --color-brand-500: #ec4899;
+  --color-brand-600: #c81e64;
+  --color-brand-700: #a61452;
+  --color-brand-800: #831843;
+  --color-brand-900: #631135;
+  --color-brand-950: #450923;
+
+  --fb-bg-canvas: #fdf7fa;
+  --fb-bg-subtle: #fdf5f8;
+  --fb-bg-muted: #f9edf2;
+  --fb-border-subtle: #f7eaf0;
+  --fb-border-default: #efdce5;
+  --fb-border-strong: #dfc2d0;
+
+  --fb-brand-soft-bg: rgba(236, 72, 153, 0.16);
+  --fb-brand-soft-bg-strong: rgba(236, 72, 153, 0.24);
+  --fb-brand-soft-hover: rgba(236, 72, 153, 0.22);
+  --fb-brand-soft-hover-strong: rgba(236, 72, 153, 0.3);
+  --fb-brand-border: rgba(244, 114, 182, 0.34);
+  --fb-brand-border-strong: rgba(244, 114, 182, 0.48);
+  --fb-brand-text-dark: #f472b6;
+  --fb-brand-text-light-dark: #f9a8d4;
+  --fb-brand-text-heading-dark: #fce7f3;
+
+  --fb-canvas-bg:
+    radial-gradient(62% 38% at 88% 4%, rgba(251, 207, 232, 0.5) 0%, rgba(253, 242, 248, 0) 70%),
+    radial-gradient(50% 35% at 10% 18%, rgba(252, 231, 243, 0.45) 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, #fdf4f8 0%, #ffffff 36%, #fcf5f9 100%);
+  --fb-canvas-dark-bg:
+    radial-gradient(60% 38% at 88% 4%, rgba(219, 39, 119, 0.16) 0%, rgba(23, 14, 23, 0) 72%),
+    radial-gradient(48% 35% at 10% 18%, rgba(236, 72, 153, 0.11) 0%, rgba(23, 14, 23, 0) 72%),
+    linear-gradient(180deg, #1b111c 0%, #160e17 42%, #1a101b 100%);
+  --fb-highlight-bg: linear-gradient(128deg, #be185d 0%, #db2777 54%, #e11d74 100%);
+  --fb-highlight-dark-bg: linear-gradient(128deg, #9d174d 0%, #be185d 54%, #db2777 100%);
+  --fb-highlight-shadow: 0 18px 38px -14px rgba(190, 24, 93, 0.36);
+  --fb-highlight-cta-text: #a61452;
+  --fb-highlight-cta-hover: #fdf2f8;
+  --fb-pro-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(219, 39, 119, 0.1) 0%, rgba(219, 39, 119, 0) 72%),
+    linear-gradient(170deg, #fdf2f8 0%, #fce7f3 55%, #fff7fb 100%);
+  --fb-pro-dark-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(236, 72, 153, 0.2) 0%, rgba(236, 72, 153, 0) 72%),
+    linear-gradient(170deg, rgba(131, 24, 67, 0.42) 0%, rgba(45, 16, 36, 0.94) 62%, rgba(26, 15, 27, 0.96) 100%);
+  --fb-pro-border: rgba(200, 30, 100, 0.42);
+  --fb-pro-dark-border: rgba(244, 114, 182, 0.55);
+  --fb-pro-shadow: 0 14px 32px -14px rgba(200, 30, 100, 0.2);
+}
+
+html.dark[data-color-theme="feminine"] {
+  --fb-bg-canvas: #160e17;
+  --fb-bg-surface: #201521;
+  --fb-bg-subtle: #281b29;
+  --fb-bg-muted: #322234;
+  --fb-bg-elevated: #402c42;
+  --fb-border-subtle: #2f2031;
+  --fb-border-default: #3d2a3f;
+  --fb-border-strong: #543b56;
+  --fb-text-primary: #fdf4f8;
+  --fb-text-secondary: #e7ceda;
+  --fb-text-muted: #b796a8;
+  --fb-text-faint: #87697a;
+}
+
+/* Color Theme: Lavender Soft */
+html[data-color-theme="lavender"] {
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-300: #c4b5fd;
+  --color-brand-400: #a78bfa;
+  --color-brand-500: #8b5cf6;
+  --color-brand-600: #6d28d9;
+  --color-brand-700: #5b21b6;
+  --color-brand-800: #4c1d95;
+  --color-brand-900: #3b1775;
+  --color-brand-950: #260d4f;
+
+  --fb-bg-canvas: #f9f8fe;
+  --fb-bg-subtle: #f7f5fd;
+  --fb-bg-muted: #f0ecfb;
+  --fb-border-subtle: #eee9fa;
+  --fb-border-default: #e4ddf5;
+  --fb-border-strong: #cfc3eb;
+
+  --fb-brand-soft-bg: rgba(139, 92, 246, 0.16);
+  --fb-brand-soft-bg-strong: rgba(139, 92, 246, 0.25);
+  --fb-brand-soft-hover: rgba(139, 92, 246, 0.22);
+  --fb-brand-soft-hover-strong: rgba(139, 92, 246, 0.32);
+  --fb-brand-border: rgba(167, 139, 250, 0.34);
+  --fb-brand-border-strong: rgba(167, 139, 250, 0.48);
+  --fb-brand-text-dark: #a78bfa;
+  --fb-brand-text-light-dark: #c4b5fd;
+  --fb-brand-text-heading-dark: #ede9fe;
+
+  --fb-canvas-bg:
+    radial-gradient(62% 38% at 88% 4%, rgba(221, 214, 254, 0.52) 0%, rgba(245, 243, 255, 0) 70%),
+    radial-gradient(50% 35% at 10% 18%, rgba(237, 233, 254, 0.45) 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, #f6f4fe 0%, #ffffff 36%, #f8f6fe 100%);
+  --fb-canvas-dark-bg:
+    radial-gradient(60% 38% at 88% 4%, rgba(124, 58, 237, 0.16) 0%, rgba(18, 15, 30, 0) 72%),
+    radial-gradient(48% 35% at 10% 18%, rgba(139, 92, 246, 0.11) 0%, rgba(18, 15, 30, 0) 72%),
+    linear-gradient(180deg, #161226 0%, #120f1e 42%, #151124 100%);
+  --fb-highlight-bg: linear-gradient(128deg, #5b21b6 0%, #7c3aed 54%, #9333ea 100%);
+  --fb-highlight-dark-bg: linear-gradient(128deg, #4c1d95 0%, #6d28d9 54%, #7c3aed 100%);
+  --fb-highlight-shadow: 0 18px 38px -14px rgba(109, 40, 217, 0.38);
+  --fb-highlight-cta-text: #5b21b6;
+  --fb-highlight-cta-hover: #f5f3ff;
+  --fb-pro-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(124, 58, 237, 0.1) 0%, rgba(124, 58, 237, 0) 72%),
+    linear-gradient(170deg, #f5f3ff 0%, #ede9fe 55%, #faf8ff 100%);
+  --fb-pro-dark-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(139, 92, 246, 0.2) 0%, rgba(139, 92, 246, 0) 72%),
+    linear-gradient(170deg, rgba(76, 29, 149, 0.4) 0%, rgba(28, 21, 56, 0.94) 62%, rgba(20, 16, 36, 0.96) 100%);
+  --fb-pro-border: rgba(109, 40, 217, 0.42);
+  --fb-pro-dark-border: rgba(167, 139, 250, 0.55);
+  --fb-pro-shadow: 0 14px 32px -14px rgba(109, 40, 217, 0.2);
+}
+
+html.dark[data-color-theme="lavender"] {
+  --fb-bg-canvas: #120f1e;
+  --fb-bg-surface: #19152a;
+  --fb-bg-subtle: #211c36;
+  --fb-bg-muted: #292342;
+  --fb-bg-elevated: #362f54;
+  --fb-border-subtle: #26203c;
+  --fb-border-default: #322b4d;
+  --fb-border-strong: #463d69;
+  --fb-text-primary: #f6f4ff;
+  --fb-text-secondary: #d5cef0;
+  --fb-text-muted: #a197c2;
+  --fb-text-faint: #756b96;
+}
+
+/* Color Theme: Sage Alami */
+html[data-color-theme="sage"] {
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #047857;
+  --color-brand-700: #065f46;
+  --color-brand-800: #064e3b;
+  --color-brand-900: #053e30;
+  --color-brand-950: #022c22;
+
+  --fb-bg-canvas: #f5faf7;
+  --fb-bg-subtle: #f3f9f6;
+  --fb-bg-muted: #eaf3ee;
+  --fb-border-subtle: #e7f0eb;
+  --fb-border-default: #dae8e0;
+  --fb-border-strong: #c0d6ca;
+
+  --fb-brand-soft-bg: rgba(16, 185, 129, 0.16);
+  --fb-brand-soft-bg-strong: rgba(16, 185, 129, 0.24);
+  --fb-brand-soft-hover: rgba(16, 185, 129, 0.22);
+  --fb-brand-soft-hover-strong: rgba(16, 185, 129, 0.3);
+  --fb-brand-border: rgba(52, 211, 153, 0.34);
+  --fb-brand-border-strong: rgba(52, 211, 153, 0.48);
+  --fb-brand-text-dark: #34d399;
+  --fb-brand-text-light-dark: #6ee7b7;
+  --fb-brand-text-heading-dark: #d1fae5;
+
+  --fb-canvas-bg:
+    radial-gradient(62% 38% at 88% 4%, rgba(167, 243, 208, 0.48) 0%, rgba(236, 253, 245, 0) 70%),
+    radial-gradient(50% 35% at 10% 18%, rgba(209, 250, 229, 0.42) 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, #f2fbf6 0%, #ffffff 36%, #f4faf7 100%);
+  --fb-canvas-dark-bg:
+    radial-gradient(60% 38% at 88% 4%, rgba(16, 185, 129, 0.15) 0%, rgba(10, 22, 18, 0) 72%),
+    radial-gradient(48% 35% at 10% 18%, rgba(52, 211, 153, 0.1) 0%, rgba(10, 22, 18, 0) 72%),
+    linear-gradient(180deg, #0c1b16 0%, #0a1612 42%, #0c1a15 100%);
+  --fb-highlight-bg: linear-gradient(128deg, #065f46 0%, #059669 54%, #0d9488 100%);
+  --fb-highlight-dark-bg: linear-gradient(128deg, #064e3b 0%, #047857 54%, #0f766e 100%);
+  --fb-highlight-shadow: 0 18px 38px -14px rgba(4, 120, 87, 0.36);
+  --fb-highlight-cta-text: #065f46;
+  --fb-highlight-cta-hover: #ecfdf5;
+  --fb-pro-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(5, 150, 105, 0.1) 0%, rgba(5, 150, 105, 0) 72%),
+    linear-gradient(170deg, #ecfdf5 0%, #d1fae5 55%, #f5fcf9 100%);
+  --fb-pro-dark-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(16, 185, 129, 0.2) 0%, rgba(16, 185, 129, 0) 72%),
+    linear-gradient(170deg, rgba(6, 78, 59, 0.42) 0%, rgba(13, 36, 28, 0.94) 62%, rgba(10, 24, 19, 0.96) 100%);
+  --fb-pro-border: rgba(4, 120, 87, 0.42);
+  --fb-pro-dark-border: rgba(52, 211, 153, 0.52);
+  --fb-pro-shadow: 0 14px 32px -14px rgba(4, 120, 87, 0.2);
+}
+
+html.dark[data-color-theme="sage"] {
+  --fb-bg-canvas: #0a1612;
+  --fb-bg-surface: #10201b;
+  --fb-bg-subtle: #152922;
+  --fb-bg-muted: #1b332b;
+  --fb-bg-elevated: #244238;
+  --fb-border-subtle: #1b3129;
+  --fb-border-default: #233f35;
+  --fb-border-strong: #32574a;
+  --fb-text-primary: #eefaf5;
+  --fb-text-secondary: #c5ded4;
+  --fb-text-muted: #8fb3a5;
+  --fb-text-faint: #628578;
+}
+
+/* Color Theme: Terracotta Hangat */
+html[data-color-theme="warm"] {
+  --color-brand-50: #fff7ed;
+  --color-brand-100: #ffedd5;
+  --color-brand-200: #fed7aa;
+  --color-brand-300: #fdba74;
+  --color-brand-400: #fb923c;
+  --color-brand-500: #f97316;
+  --color-brand-600: #c2410c;
+  --color-brand-700: #9a3412;
+  --color-brand-800: #7c2d12;
+  --color-brand-900: #5c210e;
+  --color-brand-950: #431407;
+
+  --fb-bg-canvas: #fbf8f4;
+  --fb-bg-subtle: #faf6f0;
+  --fb-bg-muted: #f4ece3;
+  --fb-border-subtle: #f2ebe2;
+  --fb-border-default: #eae0d4;
+  --fb-border-strong: #d8c8b6;
+
+  --fb-brand-soft-bg: rgba(249, 115, 22, 0.16);
+  --fb-brand-soft-bg-strong: rgba(249, 115, 22, 0.24);
+  --fb-brand-soft-hover: rgba(249, 115, 22, 0.22);
+  --fb-brand-soft-hover-strong: rgba(249, 115, 22, 0.3);
+  --fb-brand-border: rgba(251, 146, 60, 0.34);
+  --fb-brand-border-strong: rgba(251, 146, 60, 0.48);
+  --fb-brand-text-dark: #fb923c;
+  --fb-brand-text-light-dark: #fdba74;
+  --fb-brand-text-heading-dark: #ffedd5;
+
+  --fb-canvas-bg:
+    radial-gradient(62% 38% at 88% 4%, rgba(254, 215, 170, 0.48) 0%, rgba(255, 247, 237, 0) 70%),
+    radial-gradient(50% 35% at 10% 18%, rgba(255, 237, 213, 0.42) 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, #fdf6ee 0%, #ffffff 36%, #fbf7f2 100%);
+  --fb-canvas-dark-bg:
+    radial-gradient(60% 38% at 88% 4%, rgba(234, 88, 12, 0.15) 0%, rgba(23, 17, 13, 0) 72%),
+    radial-gradient(48% 35% at 10% 18%, rgba(249, 115, 22, 0.1) 0%, rgba(23, 17, 13, 0) 72%),
+    linear-gradient(180deg, #1d150f 0%, #17110d 42%, #1b140f 100%);
+  --fb-highlight-bg: linear-gradient(128deg, #9a3412 0%, #c2410c 54%, #d97706 100%);
+  --fb-highlight-dark-bg: linear-gradient(128deg, #7c2d12 0%, #9a3412 54%, #c2410c 100%);
+  --fb-highlight-shadow: 0 18px 38px -14px rgba(194, 65, 12, 0.36);
+  --fb-highlight-cta-text: #9a3412;
+  --fb-highlight-cta-hover: #fff7ed;
+  --fb-pro-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(194, 65, 12, 0.1) 0%, rgba(194, 65, 12, 0) 72%),
+    linear-gradient(170deg, #fff7ed 0%, #ffedd5 55%, #fffaf5 100%);
+  --fb-pro-dark-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(249, 115, 22, 0.2) 0%, rgba(249, 115, 22, 0) 72%),
+    linear-gradient(170deg, rgba(124, 45, 18, 0.4) 0%, rgba(39, 24, 15, 0.94) 62%, rgba(25, 18, 13, 0.96) 100%);
+  --fb-pro-border: rgba(194, 65, 12, 0.42);
+  --fb-pro-dark-border: rgba(251, 146, 60, 0.52);
+  --fb-pro-shadow: 0 14px 32px -14px rgba(194, 65, 12, 0.2);
+}
+
+html.dark[data-color-theme="warm"] {
+  --fb-bg-canvas: #17110d;
+  --fb-bg-surface: #211914;
+  --fb-bg-subtle: #2a2019;
+  --fb-bg-muted: #342820;
+  --fb-bg-elevated: #43342a;
+  --fb-border-subtle: #2f241c;
+  --fb-border-default: #3d2f25;
+  --fb-border-strong: #544235;
+  --fb-text-primary: #fcf6f0;
+  --fb-text-secondary: #e2d3c6;
+  --fb-text-muted: #b39d8c;
+  --fb-text-faint: #847163;
+}
+
+/* Color Theme: Royal Indigo */
+html[data-color-theme="indigo"] {
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4338ca;
+  --color-brand-700: #3730a3;
+  --color-brand-800: #312e81;
+  --color-brand-900: #252263;
+  --color-brand-950: #1e1b4b;
+
+  --fb-bg-canvas: #f7f8fc;
+  --fb-bg-subtle: #f5f6fb;
+  --fb-bg-muted: #eceef8;
+  --fb-border-subtle: #eaedf6;
+  --fb-border-default: #dfe3f1;
+  --fb-border-strong: #c6cde6;
+
+  --fb-brand-soft-bg: rgba(99, 102, 241, 0.16);
+  --fb-brand-soft-bg-strong: rgba(99, 102, 241, 0.25);
+  --fb-brand-soft-hover: rgba(99, 102, 241, 0.22);
+  --fb-brand-soft-hover-strong: rgba(99, 102, 241, 0.32);
+  --fb-brand-border: rgba(129, 140, 248, 0.34);
+  --fb-brand-border-strong: rgba(129, 140, 248, 0.48);
+  --fb-brand-text-dark: #818cf8;
+  --fb-brand-text-light-dark: #a5b4fc;
+  --fb-brand-text-heading-dark: #e0e7ff;
+
+  --fb-canvas-bg:
+    radial-gradient(62% 38% at 88% 4%, rgba(199, 210, 254, 0.5) 0%, rgba(238, 242, 255, 0) 70%),
+    radial-gradient(50% 35% at 10% 18%, rgba(224, 231, 255, 0.44) 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, #f3f5fe 0%, #ffffff 36%, #f6f7fd 100%);
+  --fb-canvas-dark-bg:
+    radial-gradient(60% 38% at 88% 4%, rgba(79, 70, 229, 0.18) 0%, rgba(12, 15, 30, 0) 72%),
+    radial-gradient(48% 35% at 10% 18%, rgba(99, 102, 241, 0.11) 0%, rgba(12, 15, 30, 0) 72%),
+    linear-gradient(180deg, #10142a 0%, #0c0f1e 42%, #0f1327 100%);
+  --fb-highlight-bg: linear-gradient(128deg, #3730a3 0%, #4f46e5 54%, #6366f1 100%);
+  --fb-highlight-dark-bg: linear-gradient(128deg, #312e81 0%, #4338ca 54%, #4f46e5 100%);
+  --fb-highlight-shadow: 0 18px 38px -14px rgba(67, 56, 202, 0.4);
+  --fb-highlight-cta-text: #3730a3;
+  --fb-highlight-cta-hover: #eef2ff;
+  --fb-pro-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(79, 70, 229, 0.1) 0%, rgba(79, 70, 229, 0) 72%),
+    linear-gradient(170deg, #eef2ff 0%, #e0e7ff 55%, #f7f8ff 100%);
+  --fb-pro-dark-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(99, 102, 241, 0.2) 0%, rgba(99, 102, 241, 0) 72%),
+    linear-gradient(170deg, rgba(49, 46, 129, 0.42) 0%, rgba(20, 23, 53, 0.94) 62%, rgba(15, 18, 36, 0.96) 100%);
+  --fb-pro-border: rgba(67, 56, 202, 0.42);
+  --fb-pro-dark-border: rgba(129, 140, 248, 0.55);
+  --fb-pro-shadow: 0 14px 32px -14px rgba(67, 56, 202, 0.2);
+}
+
+html.dark[data-color-theme="indigo"] {
+  --fb-bg-canvas: #0c0f1e;
+  --fb-bg-surface: #13172b;
+  --fb-bg-subtle: #191f38;
+  --fb-bg-muted: #202745;
+  --fb-bg-elevated: #2a3357;
+  --fb-border-subtle: #1e2540;
+  --fb-border-default: #283052;
+  --fb-border-strong: #394470;
+  --fb-text-primary: #f2f4ff;
+  --fb-text-secondary: #ccd3f0;
+  --fb-text-muted: #939ec7;
+  --fb-text-faint: #67729b;
+}
+
+/* Color Theme: Teal Ocean */
+html[data-color-theme="ocean"] {
+  --color-brand-50: #f0fdfa;
+  --color-brand-100: #ccfbf1;
+  --color-brand-200: #99f6e4;
+  --color-brand-300: #5eead4;
+  --color-brand-400: #2dd4bf;
+  --color-brand-500: #14b8a6;
+  --color-brand-600: #0f766e;
+  --color-brand-700: #115e59;
+  --color-brand-800: #134e4a;
+  --color-brand-900: #0f3f3c;
+  --color-brand-950: #042f2e;
+
+  --fb-bg-canvas: #f4fbfa;
+  --fb-bg-subtle: #f2faf9;
+  --fb-bg-muted: #e6f4f2;
+  --fb-border-subtle: #e5f1ef;
+  --fb-border-default: #d7e9e6;
+  --fb-border-strong: #bad7d3;
+
+  --fb-brand-soft-bg: rgba(20, 184, 166, 0.16);
+  --fb-brand-soft-bg-strong: rgba(20, 184, 166, 0.24);
+  --fb-brand-soft-hover: rgba(20, 184, 166, 0.22);
+  --fb-brand-soft-hover-strong: rgba(20, 184, 166, 0.3);
+  --fb-brand-border: rgba(45, 212, 191, 0.34);
+  --fb-brand-border-strong: rgba(45, 212, 191, 0.48);
+  --fb-brand-text-dark: #2dd4bf;
+  --fb-brand-text-light-dark: #5eead4;
+  --fb-brand-text-heading-dark: #ccfbf1;
+
+  --fb-canvas-bg:
+    radial-gradient(62% 38% at 88% 4%, rgba(153, 246, 228, 0.46) 0%, rgba(240, 253, 250, 0) 70%),
+    radial-gradient(50% 35% at 10% 18%, rgba(204, 251, 241, 0.42) 0%, rgba(255, 255, 255, 0) 72%),
+    linear-gradient(180deg, #effcf9 0%, #ffffff 36%, #f2fbf9 100%);
+  --fb-canvas-dark-bg:
+    radial-gradient(60% 38% at 88% 4%, rgba(13, 148, 136, 0.16) 0%, rgba(9, 22, 23, 0) 72%),
+    radial-gradient(48% 35% at 10% 18%, rgba(20, 184, 166, 0.1) 0%, rgba(9, 22, 23, 0) 72%),
+    linear-gradient(180deg, #0b1c1e 0%, #091617 42%, #0b1a1c 100%);
+  --fb-highlight-bg: linear-gradient(128deg, #115e59 0%, #0d9488 54%, #0284c7 100%);
+  --fb-highlight-dark-bg: linear-gradient(128deg, #134e4a 0%, #0f766e 54%, #0369a1 100%);
+  --fb-highlight-shadow: 0 18px 38px -14px rgba(15, 118, 110, 0.36);
+  --fb-highlight-cta-text: #115e59;
+  --fb-highlight-cta-hover: #f0fdfa;
+  --fb-pro-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(13, 148, 136, 0.1) 0%, rgba(13, 148, 136, 0) 72%),
+    linear-gradient(170deg, #f0fdfa 0%, #ccfbf1 55%, #f5fdfb 100%);
+  --fb-pro-dark-bg:
+    radial-gradient(75% 48% at 90% 0%, rgba(20, 184, 166, 0.2) 0%, rgba(20, 184, 166, 0) 72%),
+    linear-gradient(170deg, rgba(19, 78, 74, 0.42) 0%, rgba(13, 35, 36, 0.94) 62%, rgba(9, 24, 26, 0.96) 100%);
+  --fb-pro-border: rgba(15, 118, 110, 0.42);
+  --fb-pro-dark-border: rgba(45, 212, 191, 0.52);
+  --fb-pro-shadow: 0 14px 32px -14px rgba(15, 118, 110, 0.2);
+}
+
+html.dark[data-color-theme="ocean"] {
+  --fb-bg-canvas: #091617;
+  --fb-bg-surface: #0f2022;
+  --fb-bg-subtle: #142a2c;
+  --fb-bg-muted: #1a3538;
+  --fb-bg-elevated: #23464a;
+  --fb-border-subtle: #1a3133;
+  --fb-border-default: #224043;
+  --fb-border-strong: #31595d;
+  --fb-text-primary: #eefaf9;
+  --fb-text-secondary: #c4dfdd;
+  --fb-text-muted: #8cb3b0;
+  --fb-text-faint: #618583;
+}
+
+/* Light-mode surface & blue-accent harmony for custom color themes */
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) body,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .min-h-screen.bg-slate-50 {
+  background-color: var(--fb-bg-canvas);
+}
+
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-slate-200,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-slate-200\/80 {
+  border-color: var(--fb-border-default);
+}
+
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-50,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-50\/40,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-50\/60,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-50\/70,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-50\/80 {
+  background-color: var(--color-brand-50);
+}
+
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-100,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .bg-blue-100\/70,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .hover\:bg-blue-100\/70:hover {
+  background-color: var(--color-brand-100);
+}
+
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .hover\:bg-blue-50\/60:hover {
+  background-color: var(--color-brand-50);
+}
+
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-blue-100,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-blue-200,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-blue-200\/60,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-blue-200\/70,
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .border-blue-200\/80 {
+  border-color: var(--color-brand-200);
+}
+
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .text-blue-600 {
+  color: var(--color-brand-600);
+}
+
+html[data-color-theme]:not([data-color-theme="default"]):not(.dark) .text-blue-700 {
+  color: var(--color-brand-700);
+}
+
+html[data-color-theme]:not([data-color-theme="default"]) .from-brand-500.to-indigo-600 {
+  --tw-gradient-to: var(--color-brand-700);
 }
 
 html.dark body,
@@ -92,12 +623,12 @@ html.theme-dark .bg-white {
 
 html.dark .bg-white\/95,
 html.theme-dark .bg-white\/95 {
-  background-color: rgba(15, 23, 42, 0.95);
+  background-color: color-mix(in srgb, var(--fb-bg-surface) 95%, transparent);
 }
 
 html.dark .bg-white\/90,
 html.theme-dark .bg-white\/90 {
-  background-color: rgba(15, 23, 42, 0.9);
+  background-color: color-mix(in srgb, var(--fb-bg-surface) 90%, transparent);
 }
 
 html.dark .bg-white\/60,
@@ -106,7 +637,7 @@ html.dark .bg-white\/80,
 html.theme-dark .bg-white\/60,
 html.theme-dark .bg-white\/70,
 html.theme-dark .bg-white\/80 {
-  background-color: rgba(15, 23, 42, 0.72);
+  background-color: color-mix(in srgb, var(--fb-bg-surface) 74%, transparent);
 }
 
 html.dark .focus\:bg-white:focus,
@@ -129,7 +660,7 @@ html.theme-dark .bg-slate-50\/60,
 html.theme-dark .bg-slate-50\/70,
 html.theme-dark .bg-slate-50\/80,
 html.theme-dark .bg-slate-50\/90 {
-  background-color: rgba(30, 41, 59, 0.62);
+  background-color: color-mix(in srgb, var(--fb-bg-muted) 64%, transparent);
 }
 
 html.dark .bg-slate-100,
@@ -154,12 +685,12 @@ html.theme-dark .bg-slate-200\/70 {
 
 html.dark .bg-slate-300,
 html.theme-dark .bg-slate-300 {
-  background-color: #334155;
+  background-color: var(--fb-border-strong);
 }
 
 html.dark .bg-slate-900,
 html.theme-dark .bg-slate-900 {
-  background-color: #1e293b;
+  background-color: var(--fb-bg-muted);
 }
 
 html.dark .bg-slate-900\/30,
@@ -191,12 +722,12 @@ html.theme-dark .hover\:bg-slate-50\/50:hover,
 html.theme-dark .hover\:bg-slate-50\/60:hover,
 html.theme-dark .hover\:bg-slate-50\/70:hover,
 html.theme-dark .hover\:bg-slate-50\/80:hover {
-  background-color: #1e293b;
+  background-color: var(--fb-bg-muted);
 }
 
 html.dark .hover\:bg-slate-100:hover,
 html.theme-dark .hover\:bg-slate-100:hover {
-  background-color: #263348;
+  background-color: var(--fb-bg-elevated);
 }
 
 html.dark .hover\:bg-slate-200:hover,
@@ -205,14 +736,14 @@ html.dark .hover\:bg-slate-200\/80:hover,
 html.theme-dark .hover\:bg-slate-200:hover,
 html.theme-dark .hover\:bg-slate-200\/60:hover,
 html.theme-dark .hover\:bg-slate-200\/80:hover {
-  background-color: #334155;
+  background-color: var(--fb-border-strong);
 }
 
 html.dark .hover\:bg-slate-800:hover,
 html.dark .hover\:bg-slate-900:hover,
 html.theme-dark .hover\:bg-slate-800:hover,
 html.theme-dark .hover\:bg-slate-900:hover {
-  background-color: #334155;
+  background-color: var(--fb-border-strong);
 }
 
 html.dark .hover\:bg-slate-900\/5:hover,
@@ -302,7 +833,7 @@ html.theme-dark textarea::placeholder {
   color: #64748b;
 }
 
-/* Brand & Blue Tints */
+/* Brand & Accent Tints */
 html.dark .bg-brand-50,
 html.dark .bg-brand-50\/25,
 html.dark .bg-brand-50\/30,
@@ -316,6 +847,7 @@ html.dark .bg-blue-50,
 html.dark .bg-blue-50\/40,
 html.dark .bg-blue-50\/60,
 html.dark .bg-blue-50\/70,
+html.dark .bg-blue-50\/80,
 html.theme-dark .bg-brand-50,
 html.theme-dark .bg-brand-50\/25,
 html.theme-dark .bg-brand-50\/30,
@@ -328,8 +860,9 @@ html.theme-dark .bg-brand-50\/80,
 html.theme-dark .bg-blue-50,
 html.theme-dark .bg-blue-50\/40,
 html.theme-dark .bg-blue-50\/60,
-html.theme-dark .bg-blue-50\/70 {
-  background-color: rgba(37, 99, 235, 0.15);
+html.theme-dark .bg-blue-50\/70,
+html.theme-dark .bg-blue-50\/80 {
+  background-color: var(--fb-brand-soft-bg);
 }
 
 html.dark .bg-brand-100,
@@ -340,19 +873,21 @@ html.theme-dark .bg-brand-100,
 html.theme-dark .bg-brand-100\/70,
 html.theme-dark .bg-blue-100,
 html.theme-dark .bg-blue-100\/70 {
-  background-color: rgba(37, 99, 235, 0.24);
+  background-color: var(--fb-brand-soft-bg-strong);
 }
 
 html.dark .hover\:bg-brand-50:hover,
 html.dark .hover\:bg-blue-50\/60:hover,
 html.theme-dark .hover\:bg-brand-50:hover,
 html.theme-dark .hover\:bg-blue-50\/60:hover {
-  background-color: rgba(37, 99, 235, 0.22);
+  background-color: var(--fb-brand-soft-hover);
 }
 
 html.dark .hover\:bg-brand-100:hover,
-html.theme-dark .hover\:bg-brand-100:hover {
-  background-color: rgba(37, 99, 235, 0.3);
+html.dark .hover\:bg-blue-100\/70:hover,
+html.theme-dark .hover\:bg-brand-100:hover,
+html.theme-dark .hover\:bg-blue-100\/70:hover {
+  background-color: var(--fb-brand-soft-hover-strong);
 }
 
 html.dark .border-brand-100,
@@ -360,6 +895,7 @@ html.dark .border-brand-200,
 html.dark .border-blue-100,
 html.dark .border-blue-200,
 html.dark .border-blue-200\/60,
+html.dark .border-blue-200\/70,
 html.dark .border-blue-200\/80,
 html.dark .divide-brand-200\/70 > :not(:last-child),
 html.theme-dark .border-brand-100,
@@ -367,16 +903,17 @@ html.theme-dark .border-brand-200,
 html.theme-dark .border-blue-100,
 html.theme-dark .border-blue-200,
 html.theme-dark .border-blue-200\/60,
+html.theme-dark .border-blue-200\/70,
 html.theme-dark .border-blue-200\/80,
 html.theme-dark .divide-brand-200\/70 > :not(:last-child) {
-  border-color: rgba(59, 130, 246, 0.32);
+  border-color: var(--fb-brand-border);
 }
 
 html.dark .border-brand-300,
 html.dark .hover\:border-brand-300:hover,
 html.theme-dark .border-brand-300,
 html.theme-dark .hover\:border-brand-300:hover {
-  border-color: rgba(59, 130, 246, 0.45);
+  border-color: var(--fb-brand-border-strong);
 }
 
 html.dark .text-brand-600,
@@ -387,7 +924,7 @@ html.theme-dark .text-brand-600,
 html.theme-dark .text-blue-600,
 html.theme-dark .hover\:text-brand-600:hover,
 html.theme-dark .group:hover .group-hover\:text-brand-600 {
-  color: #60a5fa;
+  color: var(--fb-brand-text-dark);
 }
 
 html.dark .text-brand-700,
@@ -398,7 +935,7 @@ html.theme-dark .text-brand-700,
 html.theme-dark .text-blue-700,
 html.theme-dark .hover\:text-brand-700:hover,
 html.theme-dark .group:hover .group-hover\:text-brand-700 {
-  color: #93c5fd;
+  color: var(--fb-brand-text-light-dark);
 }
 
 html.dark .text-brand-900,
@@ -409,7 +946,7 @@ html.theme-dark .text-brand-900,
 html.theme-dark .text-brand-950,
 html.theme-dark .text-blue-900,
 html.theme-dark .text-blue-950 {
-  color: #dbeafe;
+  color: var(--fb-brand-text-heading-dark);
 }
 
 /* Semantic Status Palettes */
@@ -742,18 +1279,12 @@ html.theme-dark .theme-light .text-violet-700 {
 ================================= */
 
 .fb-finance-canvas {
-  background:
-    radial-gradient(62% 38% at 88% 4%, rgba(191, 219, 254, 0.55) 0%, rgba(239, 246, 255, 0) 70%),
-    radial-gradient(50% 35% at 10% 18%, rgba(219, 234, 254, 0.45) 0%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(180deg, #f3f7ff 0%, #ffffff 34%, #f6f9ff 100%);
+  background: var(--fb-canvas-bg);
 }
 
 html.dark .fb-finance-canvas,
 html.theme-dark .fb-finance-canvas {
-  background:
-    radial-gradient(60% 38% at 88% 4%, rgba(37, 99, 235, 0.16) 0%, rgba(15, 23, 42, 0) 72%),
-    radial-gradient(48% 35% at 10% 18%, rgba(59, 130, 246, 0.11) 0%, rgba(15, 23, 42, 0) 72%),
-    linear-gradient(180deg, #0d162a 0%, #0b1120 42%, #0d1527 100%);
+  background: var(--fb-canvas-dark-bg);
 }
 
 .fb-finance-surface {
@@ -763,29 +1294,29 @@ html.theme-dark .fb-finance-canvas {
 
 html.dark .fb-finance-surface,
 html.theme-dark .fb-finance-surface {
-  background-color: rgba(15, 23, 42, 0.94);
+  background-color: color-mix(in srgb, var(--fb-bg-surface) 94%, transparent);
   box-shadow: 0 10px 30px rgba(2, 6, 23, 0.36);
 }
 
 .fb-finance-highlight {
-  background: linear-gradient(128deg, #1d5cff 0%, #3b7bff 54%, #6a6dff 100%);
-  box-shadow: 0 18px 38px -14px rgba(37, 99, 235, 0.42);
+  background: var(--fb-highlight-bg);
+  box-shadow: var(--fb-highlight-shadow);
 }
 
 html.dark .fb-finance-highlight,
 html.theme-dark .fb-finance-highlight {
-  background: linear-gradient(128deg, #1d4ed8 0%, #2563eb 54%, #4f46e5 100%);
+  background: var(--fb-highlight-dark-bg);
   box-shadow: 0 18px 40px -14px rgba(15, 23, 42, 0.72);
 }
 
 .fb-highlight-pill-cta {
   background-color: #ffffff;
-  color: #1d4ed8;
+  color: var(--fb-highlight-cta-text);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
 }
 
 .fb-highlight-pill-cta:hover {
-  background-color: #eff6ff;
+  background-color: var(--fb-highlight-cta-hover);
 }
 
 .fb-highlight-pill-ghost {
@@ -862,19 +1393,15 @@ html.theme-dark .fb-tier-plus-cta:disabled {
 }
 
 .fb-tier-pro {
-  background:
-    radial-gradient(75% 48% at 90% 0%, rgba(0, 99, 255, 0.1) 0%, rgba(0, 99, 255, 0) 72%),
-    linear-gradient(170deg, #eff6ff 0%, #e0edff 55%, #f5f9ff 100%);
-  border: 1.5px solid rgba(0, 99, 255, 0.45);
-  box-shadow: 0 14px 32px -14px rgba(0, 99, 255, 0.22);
+  background: var(--fb-pro-bg);
+  border: 1.5px solid var(--fb-pro-border);
+  box-shadow: var(--fb-pro-shadow);
 }
 
 html.dark .fb-tier-pro,
 html.theme-dark .fb-tier-pro {
-  background:
-    radial-gradient(75% 48% at 90% 0%, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0) 72%),
-    linear-gradient(170deg, rgba(30, 64, 175, 0.34) 0%, rgba(15, 31, 68, 0.94) 62%, rgba(15, 23, 42, 0.96) 100%);
-  border-color: rgba(59, 130, 246, 0.58);
+  background: var(--fb-pro-dark-bg);
+  border-color: var(--fb-pro-dark-border);
   box-shadow: 0 16px 34px -14px rgba(2, 6, 23, 0.65);
 }
 

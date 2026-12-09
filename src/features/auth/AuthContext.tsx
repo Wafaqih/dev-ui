@@ -30,6 +30,7 @@ import {
   updateUserUsername,
   updateUserVisibility,
   saveUserPassword,
+  type UpdateThemePreferenceInput,
 } from '@/src/services/userService';
 import {
   DEFAULT_STARTER_ENTITLEMENT,
@@ -98,7 +99,9 @@ interface AuthContextValue {
   }) => Promise<UserProfile | null>;
   setAccountPassword: (newPassword: string, currentPassword?: string) => Promise<UserProfile | null>;
   updateAccountType: (accountType: AccountType) => Promise<void>;
-  updateThemePreference: (themePreference: ThemeMode) => Promise<UserProfile | null>;
+  updateThemePreference: (
+    themePreference: ThemeMode | UpdateThemePreferenceInput,
+  ) => Promise<UserProfile | null>;
   logout: () => Promise<void>;
 }
 
@@ -570,7 +573,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateThemePreference = useCallback(
-    async (themePreference: ThemeMode): Promise<UserProfile | null> => {
+    async (
+      themePreference: ThemeMode | UpdateThemePreferenceInput,
+    ): Promise<UserProfile | null> => {
       const currentUid = profileRef.current?.uid;
       if (!currentUid) return null;
       const updated = await updateUserThemePreference(currentUid, themePreference);

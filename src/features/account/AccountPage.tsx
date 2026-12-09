@@ -7,6 +7,7 @@ import {
   Copy,
   Gift,
   LogOut,
+  Palette,
   QrCode,
   Receipt,
   Share2,
@@ -31,6 +32,7 @@ import {
   type PaidPlanTier,
   type PaygItemId,
 } from '@/src/config/plans';
+import { AccountAppearanceTab } from '@/src/features/account/AccountAppearanceTab';
 import { AccountBillingTab } from '@/src/features/account/AccountBillingTab';
 import {
   AccountProfileTab,
@@ -118,7 +120,13 @@ import {
   validateWhatsapp,
 } from '@/src/utils/validation';
 
-type AccountSettingsTab = 'profil' | 'sosial' | 'keamanan' | 'tim' | 'tagihan';
+type AccountSettingsTab =
+  | 'profil'
+  | 'tampilan'
+  | 'sosial'
+  | 'keamanan'
+  | 'tim'
+  | 'tagihan';
 
 function formatShortPassDate(ms: number): string {
   return new Intl.DateTimeFormat('id-ID', {
@@ -339,6 +347,8 @@ export function AccountPage() {
       setSettingsTab('tim');
     } else if (location.hash === '#tagihan') {
       setSettingsTab('tagihan');
+    } else if (location.hash === '#tampilan') {
+      setSettingsTab('tampilan');
     }
   }, [location.hash, navigate, profileUid]);
 
@@ -1782,6 +1792,7 @@ export function AccountPage() {
     badge?: number;
   }[] = [
     { id: 'profil', label: 'Profil', icon: User },
+    { id: 'tampilan', label: 'Tampilan', icon: Palette },
     { id: 'sosial', label: 'Media Sosial', icon: Share2 },
     { id: 'keamanan', label: 'Keamanan', icon: ShieldCheck },
     {
@@ -2179,12 +2190,15 @@ export function AccountPage() {
           role="tablist"
           aria-label="Pengaturan Akun"
           onKeyDown={handleSettingsTabKeyDown}
-          className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-1.5 fb-finance-surface border border-slate-200/80 rounded-3xl sm:rounded-full gap-1"
+          className="grid grid-cols-2 sm:inline-flex sm:flex-wrap w-full sm:w-auto p-1.5 fb-finance-surface border border-slate-200/80 rounded-3xl sm:rounded-full gap-1"
         >
           {settingsTabs.map((tab, idx) => {
             const Icon = tab.icon;
             const isActive = settingsTab === tab.id;
-            const spanLastMobile = idx === settingsTabs.length - 1 ? 'col-span-2 sm:col-span-1' : '';
+            const spanLastMobile =
+              settingsTabs.length % 2 === 1 && idx === settingsTabs.length - 1
+                ? 'col-span-2 sm:col-span-1'
+                : '';
             return (
               <button
                 key={tab.id}
@@ -2291,6 +2305,11 @@ export function AccountPage() {
             )
           }
         />
+      )}
+
+      {/* 5a. TAB TAMPILAN */}
+      {settingsTab === 'tampilan' && (
+        <AccountAppearanceTab onThemeSaved={showSuccessToast} />
       )}
 
       {/* 5b. TAB MEDIA SOSIAL */}

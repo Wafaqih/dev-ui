@@ -3,6 +3,8 @@ import { hydrateTimestamps, type Unsubscribe } from '@/src/types/timestamp';
 import type {
   AccountType,
   PublicUserProfile,
+  ThemeColorId,
+  ThemeFontId,
   ThemeMode,
   UserProfile,
   VisibilityScope,
@@ -227,13 +229,23 @@ export async function updateUserAccountType(
   notifyTopic(`user:${uid}`);
 }
 
+export interface UpdateThemePreferenceInput {
+  themePreference?: ThemeMode;
+  themeColor?: ThemeColorId;
+  themeFont?: ThemeFontId;
+}
+
 export async function updateUserThemePreference(
   uid: string,
-  themePreference: ThemeMode,
+  input: ThemeMode | UpdateThemePreferenceInput,
 ): Promise<UserProfile> {
+  const body =
+    typeof input === 'string'
+      ? { themePreference: input }
+      : input;
   const res = await apiFetch<{ profile: UserProfile }>('/api/users/me/theme', {
     method: 'PATCH',
-    body: { themePreference },
+    body,
   });
 
   notifyTopic(`user:${uid}`);

@@ -48,6 +48,7 @@ import {
 } from '@/src/services/liveSheetService';
 import { SocialAccountConfirmModal } from '@/src/components/SocialAccountConfirmModal';
 import {
+  bulkUpdateSharedSubmissionApproval,
   getSharedLiveSheetInfo,
   registerSharedLiveSheetViewer,
   resolveShareAccessMode,
@@ -125,6 +126,12 @@ export function SharedLiveSheetPage() {
     stageId?: string;
     stageTitle?: string;
   } | null>(null);
+  const [selectedReviewIds, setSelectedReviewIds] = useState<string[]>([]);
+  const [bulkReviewOpen, setBulkReviewOpen] = useState(false);
+  const [bulkReviewFeedback, setBulkReviewFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [confirmSocial, setConfirmSocial] = useState<{
@@ -136,6 +143,7 @@ export function SharedLiveSheetPage() {
 
   const batchTabListRef = useRef<HTMLDivElement | null>(null);
   const batchTabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const headerReviewCheckboxRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!shareToken) {
@@ -596,6 +604,100 @@ export function SharedLiveSheetPage() {
     [filteredAndSorted, pageStartIndex],
   );
 
+  const isRowReviewable = useCallback(
+    (sub: SubmissionRecord) => {
+      if (!canReview) return false;
+      if (activeStage) {
+        return sub.stageStates?.[activeStage.stageId]?.status === 'submitted';
+      }
+      return true;
+    },
+    [activeStage, canReview],
+  );
+
+  const reviewableFilteredIds = useMemo(
+    () => filteredAndSorted.filter(isRowReviewable).map((sub) => sub.id),
+    [filteredAndSorted, isRowReviewable],
+  );
+
+  const reviewablePageIds = useMemo(
+    () => paginatedRows.filter(isRowReviewable).map((sub) => sub.id),
+    [isRowReviewable, paginatedRows],
+  );
+
+  const selectedReviewSet = useMemo(
+    () => new Set(selectedReviewIds),
+    [selectedReviewIds],
+  );
+
+  const selectedBulkSubmissions = useMemo(
+    () =>
+      visibleSubmissions.filter(
+        (sub) => selectedReviewSet.has(sub.id) && isRowReviewable(sub),
+      ),
+    [isRowReviewable, selectedReviewSet, visibleSubmissions],
+  );
+
+  const allPageReviewableSelected =
+    reviewablePageIds.length > 0 &&
+    reviewablePageIds.every((id) => selectedReviewSet.has(id));
+  const somePageReviewableSelected =
+    !allPageReviewableSelected &&
+    reviewablePageIds.some((id) => selectedReviewSet.has(id));
+
+  useEffect(() => {
+    if (headerReviewCheckboxRef.current) {
+      headerReviewCheckboxRef.current.indeterminate = somePageReviewableSelected;
+    }
+  }, [somePageReviewableSelected]);
+
+  useEffect(() => {
+    setSelectedReviewIds([]);
+    setBulkReviewOpen(false);
+    setBulkReviewFeedback(null);
+  }, [activeFormId, activeStageKey]);
+
+  useEffect(() => {
+    const allowed = new Set(reviewableFilteredIds);
+    setSelectedReviewIds((prev) => {
+      const next = prev.filter((id) => allowed.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [reviewableFilteredIds]);
+
+  const handleToggleReviewSelection = (submissionId: string) => {
+    setBulkReviewFeedback(null);
+    setSelectedReviewIds((prev) =>
+      prev.includes(submissionId)
+        ? prev.filter((id) => id !== submissionId)
+        : [...prev, submissionId],
+    );
+  };
+
+  const handleTogglePageReviewSelection = () => {
+    if (reviewablePageIds.length === 0) return;
+    setBulkReviewFeedback(null);
+    setSelectedReviewIds((prev) => {
+      const prevSet = new Set(prev);
+      if (reviewablePageIds.every((id) => prevSet.has(id))) {
+        const pageSet = new Set(reviewablePageIds);
+        return prev.filter((id) => !pageSet.has(id));
+      }
+      const next = [...prev];
+      for (const id of reviewablePageIds) {
+        if (!prevSet.has(id)) {
+          next.push(id);
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleSelectAllFilteredForReview = () => {
+    setBulkReviewFeedback(null);
+    setSelectedReviewIds(reviewableFilteredIds.slice(0, 500));
+  };
+
   const handleToggleSort = (field: SortField) => {
     if (sortField === field) {
       setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
@@ -610,7 +712,69 @@ export function SharedLiveSheetPage() {
     note: string,
     stageId?: string,
   ) => {
-    if (!shareToken || !reviewTarget || reviewSaving) return;
+    if (!shareToken || reviewSaving) return;
+
+    if (bulkReviewOpen) {
+      if (selectedBulkSubmissions.length === 0) {
+        setBulkReviewOpen(false);
+        return;
+      }
+      setReviewSaving(true);
+      setReviewError(null);
+      setBulkReviewFeedback(null);
+      try {
+        const targetStageId = stageId ?? activeStage?.stageId;
+        const result = await bulkUpdateSharedSubmissionApproval(shareToken, {
+          submissionIds: selectedBulkSubmissions.map((item) => item.id),
+          decision,
+          note,
+          ...(targetStageId ? { stageId: targetStageId } : {}),
+        });
+        if (result.updated.length > 0) {
+          const updatedMap = new Map(
+            result.updated.map((item) => [item.id, item]),
+          );
+          setSubmissions((prev) =>
+            prev.map((item) => updatedMap.get(item.id) ?? item),
+          );
+          setSelectedSubmission((prev) =>
+            prev ? (updatedMap.get(prev.id) ?? prev) : null,
+          );
+        }
+
+        if (result.failed.length === 0) {
+          setBulkReviewOpen(false);
+          setSelectedReviewIds([]);
+          setBulkReviewFeedback({
+            type: 'success',
+            message: `${result.updated.length} respons berhasil diperbarui.`,
+          });
+        } else if (result.updated.length > 0) {
+          setBulkReviewOpen(false);
+          setSelectedReviewIds(result.failed.map((item) => item.submissionId));
+          setBulkReviewFeedback({
+            type: 'error',
+            message: `${result.updated.length} respons berhasil diperbarui, ${result.failed.length} gagal: ${result.failed[0].message}`,
+          });
+        } else {
+          setReviewError(
+            result.failed[0]?.message ||
+              'Gagal memperbarui status Review & Approval massal.',
+          );
+        }
+      } catch (error) {
+        setReviewError(
+          error instanceof Error
+            ? error.message
+            : 'Gagal memperbarui status Review & Approval massal.',
+        );
+      } finally {
+        setReviewSaving(false);
+      }
+      return;
+    }
+
+    if (!reviewTarget) return;
     setReviewSaving(true);
     setReviewError(null);
     try {
@@ -1029,7 +1193,67 @@ export function SharedLiveSheetPage() {
                           </button>
                         </div>
                       )}
+
+                      {bulkReviewFeedback && (
+                        <div
+                          role={bulkReviewFeedback.type === 'error' ? 'alert' : 'status'}
+                          className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs ${
+                            bulkReviewFeedback.type === 'success'
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                              : 'bg-red-50 border-red-200 text-red-700'
+                          }`}
+                        >
+                          <span className="font-medium">{bulkReviewFeedback.message}</span>
+                          <button
+                            type="button"
+                            onClick={() => setBulkReviewFeedback(null)}
+                            aria-label="Tutup notifikasi review massal"
+                            className="p-0.5 opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
+
+                    {canReview && selectedBulkSubmissions.length > 0 && (
+                      <div className="px-4 sm:px-5 py-3 bg-brand-50/85 border-b border-brand-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                          <span className="font-semibold text-brand-900">
+                            {selectedBulkSubmissions.length} respons dipilih
+                          </span>
+                          {reviewableFilteredIds.length > selectedBulkSubmissions.length && (
+                            <button
+                              type="button"
+                              onClick={handleSelectAllFilteredForReview}
+                              className="font-semibold text-brand-700 hover:text-brand-900 underline underline-offset-2 cursor-pointer"
+                            >
+                              Pilih semua terfilter (
+                              {Math.min(reviewableFilteredIds.length, 500)})
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedReviewIds([])}
+                            className="font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                          >
+                            Batal pilih
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewTarget(null);
+                            setReviewError(null);
+                            setBulkReviewOpen(true);
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 min-h-9 px-4 py-1.5 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                        >
+                          <ClipboardCheck className="w-3.5 h-3.5" />
+                          <span>Review Massal ({selectedBulkSubmissions.length})</span>
+                        </button>
+                      </div>
+                    )}
 
                     {submissions.length === 0 ? (
                       <div className="py-16 px-6 text-center max-w-md mx-auto">
@@ -1060,147 +1284,23 @@ export function SharedLiveSheetPage() {
                       </div>
                     ) : (
                     <>
-                      {/* Mobile Cards View (< md) */}
-                      <div className="md:hidden divide-y divide-slate-100">
-                        {paginatedRows.map((sub) => {
-                          const isOverviewMode = isStagedForm && !activeStage;
-                          const stageState = activeStage
-                            ? sub.stageStates?.[activeStage.stageId] ?? null
-                            : null;
-                          const progress = isStagedForm
-                            ? computeStageProgressSummary(stages, sub.stageStates)
-                            : null;
-                          const rawStatus = activeStage
-                            ? stageState?.approvalStatus
-                            : sub.approvalStatus;
-                          const status = normalizeApprovalStatus(rawStatus);
-                          const statusMeta = APPROVAL_STATUS_META[status];
-                          const showStatusBadge = activeStage
-                            ? Boolean(stageState) && hasApprovementColumn
-                            : hasApprovementColumn;
-                          const canReviewRow = activeStage
-                            ? canReview && stageState?.status === 'submitted'
-                            : canReview;
-
-                          return (
-                            <div key={sub.id} className="p-4 space-y-3 hover:bg-slate-50/60 transition-colors">
-                              <div className="flex items-start justify-between gap-2.5">
-                                <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-slate-900 truncate">
-                                    {sub.userName}
-                                  </p>
-                                  <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
-                                    {activeStage
-                                      ? stageState?.submittedAt
-                                        ? formatIndonesianDateTime(stageState.submittedAt)
-                                        : 'Belum mengisi halaman ini'
-                                      : formatIndonesianDateTime(sub.submittedAt)}
-                                  </p>
-                                </div>
-                                {showStatusBadge && (
-                                  <span
-                                    className={`inline-flex items-center px-2 py-0.5 text-[11px] font-medium border rounded-md shrink-0 whitespace-nowrap ${statusMeta.badgeClass}`}
-                                  >
-                                    {statusMeta.shortLabel}
-                                  </span>
-                                )}
-                              </div>
-
-                              {isOverviewMode && progress ? (
-                                <div className="space-y-1.5">
-                                  <p className="text-xs text-slate-600 tabular-nums">
-                                    Progres: {progress.submittedCount}/{progress.totalStages} halaman
-                                  </p>
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {stages.map((st, idx) => {
-                                      const stState = sub.stageStates?.[st.stageId];
-                                      if (!stState) {
-                                        return (
-                                          <span
-                                            key={st.stageId}
-                                            className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium rounded-md border bg-slate-50 text-slate-500 border-slate-200"
-                                          >
-                                            H{idx + 1}: Belum
-                                          </span>
-                                        );
-                                      }
-                                      const stNorm = normalizeApprovalStatus(stState.approvalStatus);
-                                      const stMeta = APPROVAL_STATUS_META[stNorm];
-                                      return (
-                                        <span
-                                          key={st.stageId}
-                                          className={`inline-flex items-center px-2 py-0.5 text-[11px] font-medium rounded-md border ${
-                                            st.approvementEnabled || stNorm !== 'pending'
-                                              ? stMeta.badgeClass
-                                              : 'bg-brand-50 text-brand-700 border-brand-200'
-                                          }`}
-                                        >
-                                          H{idx + 1}:{' '}
-                                          {st.approvementEnabled || stNorm !== 'pending'
-                                            ? stMeta.shortLabel
-                                            : 'Terkirim'}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              ) : (
-                                columns.slice(0, 2).length > 0 && (
-                                  <div className="space-y-1 text-xs text-slate-600">
-                                    {columns.slice(0, 2).map((col) => {
-                                      const text = formatAnswerAsText(sub.answers?.[col.id], col.question);
-                                      return (
-                                        <p key={col.id} className="truncate">
-                                          <span className="text-slate-400">{col.title}: </span>
-                                          <span className="text-slate-800">{text || '-'}</span>
-                                        </p>
-                                      );
-                                    })}
-                                  </div>
-                                )
-                              )}
-
-                              <div className="flex items-center justify-end gap-2 pt-1">
-                                {canReviewRow && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setReviewError(null);
-                                      setReviewTarget({
-                                        submission: sub,
-                                        ...(activeStage
-                                          ? {
-                                              stageId: activeStage.stageId,
-                                              stageTitle: activeStage.title,
-                                            }
-                                          : {}),
-                                      });
-                                    }}
-                                    className="inline-flex items-center gap-1.5 min-h-10 px-3 text-xs font-medium text-emerald-700 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200/70 rounded-xl transition-colors cursor-pointer"
-                                  >
-                                    <ClipboardCheck className="w-3.5 h-3.5" />
-                                    Review
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedSubmission(sub)}
-                                  className="inline-flex items-center gap-1.5 min-h-10 px-3 text-xs font-medium text-brand-700 bg-brand-50/70 hover:bg-brand-50 border border-brand-200/70 rounded-xl transition-colors cursor-pointer"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  Detail
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {/* Desktop Table View (>= md) */}
-                      <div className="hidden md:block overflow-x-auto">
+                      <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                           <thead>
                             <tr className="border-b border-slate-200/80 bg-slate-50/80 text-xs font-semibold text-slate-600">
+                              {canReview && (
+                                <th className="py-3 pl-4 pr-2 w-10 text-center whitespace-nowrap">
+                                  <input
+                                    ref={headerReviewCheckboxRef}
+                                    type="checkbox"
+                                    checked={allPageReviewableSelected}
+                                    disabled={reviewablePageIds.length === 0}
+                                    onChange={handleTogglePageReviewSelection}
+                                    aria-label="Pilih semua respons di halaman ini untuk review massal"
+                                    className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed align-middle"
+                                  />
+                                </th>
+                              )}
                               <th className="py-3 px-4 whitespace-nowrap">
                                 <button
                                   type="button"
@@ -1290,12 +1390,34 @@ export function SharedLiveSheetPage() {
                               const canReviewRow = activeStage
                                 ? canReview && stageState?.status === 'submitted'
                                 : canReview;
+                              const isRowSelected = canReviewRow && selectedReviewSet.has(sub.id);
 
                               return (
                                 <tr
                                   key={sub.id}
-                                  className="hover:bg-slate-50/80 transition-colors align-top"
+                                  className={`transition-colors align-top ${
+                                    isRowSelected
+                                      ? 'bg-brand-50/50 hover:bg-brand-50/75'
+                                      : 'hover:bg-slate-50/80'
+                                  }`}
                                 >
+                                  {canReview && (
+                                    <td className="py-3 pl-4 pr-2 text-center whitespace-nowrap">
+                                      <input
+                                        type="checkbox"
+                                        checked={isRowSelected}
+                                        disabled={!canReviewRow}
+                                        onChange={() => handleToggleReviewSelection(sub.id)}
+                                        title={
+                                          canReviewRow
+                                            ? `Pilih ${sub.userName}`
+                                            : 'Peserta belum mengirim halaman ini'
+                                        }
+                                        aria-label={`Pilih respons ${sub.userName}`}
+                                        className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed align-middle"
+                                      />
+                                    </td>
+                                  )}
                                   <td className="py-3 px-4 font-medium text-slate-900 whitespace-nowrap">
                                     {sub.userName}
                                   </td>
@@ -1652,11 +1774,12 @@ export function SharedLiveSheetPage() {
       />
 
       <ApprovementReviewModal
-        submission={reviewTarget?.submission ?? null}
-        stageId={reviewTarget?.stageId}
-        stageTitle={reviewTarget?.stageTitle}
+        submission={bulkReviewOpen ? null : (reviewTarget?.submission ?? null)}
+        bulkSubmissions={bulkReviewOpen ? selectedBulkSubmissions : undefined}
+        stageId={bulkReviewOpen ? activeStage?.stageId : reviewTarget?.stageId}
+        stageTitle={bulkReviewOpen ? activeStage?.title : reviewTarget?.stageTitle}
         existingStageState={
-          reviewTarget?.stageId
+          !bulkReviewOpen && reviewTarget?.stageId
             ? (reviewTarget.submission.stageStates?.[reviewTarget.stageId] ?? null)
             : null
         }
@@ -1664,6 +1787,7 @@ export function SharedLiveSheetPage() {
         error={reviewError}
         onClose={() => {
           setReviewTarget(null);
+          setBulkReviewOpen(false);
           setReviewError(null);
         }}
         onSubmit={handleSubmitReview}

@@ -8,22 +8,36 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import {
+  DEFAULT_THEME_SETTINGS,
+  encodeThemePreference,
+  isValidThemeColorId,
+  isValidThemeFontId,
+  isValidThemeMode,
+  parseThemePreference,
+  type ThemeColorId,
+  type ThemeFontId,
+  type ThemeMode,
+  type UserThemeSettings,
+} from '@/src/config/themes';
 import { useAuth } from '@/src/features/auth/AuthContext';
-import type { ThemeMode } from '@/src/types/user';
 
 const GLOBAL_THEME_STORAGE_KEY = 'forbiz:theme';
+const GLOBAL_COLOR_STORAGE_KEY = 'forbiz:theme-color';
+const GLOBAL_FONT_STORAGE_KEY = 'forbiz:theme-font';
 const userThemeStorageKey = (uid: string) => `forbiz:theme:user:${uid}`;
+const userThemeSettingsStorageKey = (uid: string) =>
+  `forbiz:theme-settings:user:${uid}`;
 
-function readStoredTheme(key: string): ThemeMode | null {
+function readStoredString(key: string): string | null {
   try {
-    const val = window.localStorage.getItem(key);
-    return val === 'dark' || val === 'light' ? val : null;
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function writeStoredTheme(key: string, value: ThemeMode): void {
+function writeStoredString(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
   } catch {
@@ -31,20 +45,74 @@ function writeStoredTheme(key: string, value: ThemeMode): void {
   }
 }
 
-export function applyThemeCssClasses(theme: ThemeMode): void {
+function readGlobalThemeSettings(): UserThemeSettings {
+  const rawMode = readStoredString(GLOBAL_THEME_STORAGE_KEY);
+  const rawColor = readStoredString(GLOBAL_COLOR_STORAGE_KEY);
+  const rawFont = readStoredString(GLOBAL_FONT_STORAGE_KEY);
+
+  return {
+    mode: isValidThemeMode(rawMode) ? rawMode : 'light',
+    color: isValidThemeColorId(rawColor) ? rawColor : 'default',
+    font: isValidThemeFontId(rawFont) ? rawFont : 'default',
+  };
+}
+
+function readUserThemeSettings(uid: string): UserThemeSettings | null {
+  const rawEncoded = readStoredString(userThemeSettingsStorageKey(uid));
+  if (rawEncoded) {
+    return parseThemePreference(rawEncoded);
+  }
+  const legacyMode = readStoredString(userThemeStorageKey(uid));
+  if (isValidThemeMode(legacyMode)) {
+    return {
+      mode: legacyMode,
+      color: 'default',
+      font: 'default',
+    };
+  }
+  return null;
+}
+
+function writeGlobalThemeSettings(settings: UserThemeSettings): void {
+  writeStoredString(GLOBAL_THEME_STORAGE_KEY, settings.mode);
+  writeStoredString(GLOBAL_COLOR_STORAGE_KEY, settings.color);
+  writeStoredString(GLOBAL_FONT_STORAGE_KEY, settings.font);
+}
+
+function writeUserThemeSettings(uid: string, settings: UserThemeSettings): void {
+  writeStoredString(userThemeStorageKey(uid), settings.mode);
+  writeStoredString(
+    userThemeSettingsStorageKey(uid),
+    encodeThemePreference(settings),
+  );
+}
+
+export function applyThemeCssClasses(
+  theme: ThemeMode,
+  colorTheme: ThemeColorId = 'default',
+  fontTheme: ThemeFontId = 'default',
+): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   root.classList.toggle('dark', theme === 'dark');
   root.classList.toggle('theme-dark', theme === 'dark');
   root.classList.toggle('theme-light', theme === 'light');
   root.dataset.theme = theme;
+  root.dataset.colorTheme = colorTheme;
+  root.dataset.fontTheme = fontTheme;
   root.style.colorScheme = theme;
 }
 
 interface ThemeContextValue {
   theme: ThemeMode;
+  colorTheme: ThemeColorId;
+  fontTheme: ThemeFontId;
   savingTheme: boolean;
   setTheme: (nextTheme: ThemeMode) => Promise<void>;
+  setColorTheme: (nextColor: ThemeColorId) => Promise<void>;
+  setFontTheme: (nextFont: ThemeFontId) => Promise<void>;
+  updateAppearance: (patch: Partial<UserThemeSettings>) => Promise<void>;
+  resetTheme: () => Promise<void>;
   toggleTheme: () => Promise<void>;
 }
 
@@ -52,74 +120,123 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { profile, updateThemePreference } = useAuth();
-  const [theme, setThemeState] = useState<ThemeMode>(() => {
-    if (typeof window === 'undefined') return 'light';
-    return readStoredTheme(GLOBAL_THEME_STORAGE_KEY) ?? 'light';
+  const [settings, setSettingsState] = useState<UserThemeSettings>(() => {
+    if (typeof window === 'undefined') return { ...DEFAULT_THEME_SETTINGS };
+    return readGlobalThemeSettings();
   });
   const [savingTheme, setSavingTheme] = useState(false);
 
+  const settingsRef = useRef<UserThemeSettings>(settings);
+  settingsRef.current = settings;
+
   const syncedUidRef = useRef<string | null>(null);
-  const lastServerThemeRef = useRef<ThemeMode | null>(null);
+  const lastServerEncodedRef = useRef<string | null>(null);
 
   useLayoutEffect(() => {
-    applyThemeCssClasses(theme);
-  }, [theme]);
+    applyThemeCssClasses(settings.mode, settings.color, settings.font);
+  }, [settings]);
 
   useEffect(() => {
     const uid = profile?.uid ?? null;
     if (!uid) {
       syncedUidRef.current = null;
-      lastServerThemeRef.current = null;
+      lastServerEncodedRef.current = null;
       return;
     }
 
-    const serverTheme: ThemeMode =
-      profile?.themePreference === 'dark' ? 'dark' : 'light';
-    const localUserTheme = readStoredTheme(userThemeStorageKey(uid));
+    const serverSettings: UserThemeSettings = {
+      mode: profile?.themePreference === 'dark' ? 'dark' : 'light',
+      color: isValidThemeColorId(profile?.themeColor)
+        ? profile.themeColor
+        : 'default',
+      font: isValidThemeFontId(profile?.themeFont)
+        ? profile.themeFont
+        : 'default',
+    };
+    const serverEncoded = encodeThemePreference(serverSettings);
+    const localUserSettings = readUserThemeSettings(uid);
 
     if (syncedUidRef.current !== uid) {
       syncedUidRef.current = uid;
-      lastServerThemeRef.current = serverTheme;
+      lastServerEncodedRef.current = serverEncoded;
 
-      if (serverTheme === 'dark') {
-        setThemeState('dark');
-        writeStoredTheme(GLOBAL_THEME_STORAGE_KEY, 'dark');
-        writeStoredTheme(userThemeStorageKey(uid), 'dark');
-      } else if (localUserTheme) {
-        setThemeState(localUserTheme);
-        writeStoredTheme(GLOBAL_THEME_STORAGE_KEY, localUserTheme);
-        if (localUserTheme !== serverTheme) {
-          void updateThemePreference(localUserTheme).catch(() => {});
+      const isServerCustomized =
+        serverSettings.mode !== 'light' ||
+        serverSettings.color !== 'default' ||
+        serverSettings.font !== 'default';
+
+      if (isServerCustomized) {
+        setSettingsState(serverSettings);
+        writeGlobalThemeSettings(serverSettings);
+        writeUserThemeSettings(uid, serverSettings);
+      } else if (localUserSettings) {
+        const localEncoded = encodeThemePreference(localUserSettings);
+        setSettingsState(localUserSettings);
+        writeGlobalThemeSettings(localUserSettings);
+        if (localEncoded !== serverEncoded) {
+          lastServerEncodedRef.current = localEncoded;
+          void updateThemePreference({
+            themePreference: localUserSettings.mode,
+            themeColor: localUserSettings.color,
+            themeFont: localUserSettings.font,
+          }).catch(() => {});
         }
       } else {
-        setThemeState(serverTheme);
-        writeStoredTheme(GLOBAL_THEME_STORAGE_KEY, serverTheme);
-        writeStoredTheme(userThemeStorageKey(uid), serverTheme);
+        setSettingsState(serverSettings);
+        writeGlobalThemeSettings(serverSettings);
+        writeUserThemeSettings(uid, serverSettings);
       }
       return;
     }
 
-    if (lastServerThemeRef.current !== serverTheme) {
-      lastServerThemeRef.current = serverTheme;
-      setThemeState(serverTheme);
-      writeStoredTheme(GLOBAL_THEME_STORAGE_KEY, serverTheme);
-      writeStoredTheme(userThemeStorageKey(uid), serverTheme);
+    if (lastServerEncodedRef.current !== serverEncoded) {
+      lastServerEncodedRef.current = serverEncoded;
+      setSettingsState(serverSettings);
+      writeGlobalThemeSettings(serverSettings);
+      writeUserThemeSettings(uid, serverSettings);
     }
-  }, [profile?.themePreference, profile?.uid, updateThemePreference]);
+  }, [
+    profile?.themeColor,
+    profile?.themeFont,
+    profile?.themePreference,
+    profile?.uid,
+    updateThemePreference,
+  ]);
 
-  const setTheme = useCallback(
-    async (nextTheme: ThemeMode) => {
-      setThemeState(nextTheme);
-      applyThemeCssClasses(nextTheme);
-      writeStoredTheme(GLOBAL_THEME_STORAGE_KEY, nextTheme);
+  const updateAppearance = useCallback(
+    async (patch: Partial<UserThemeSettings>) => {
+      const current = settingsRef.current;
+      const next: UserThemeSettings = {
+        mode:
+          patch.mode && isValidThemeMode(patch.mode) ? patch.mode : current.mode,
+        color:
+          patch.color && isValidThemeColorId(patch.color)
+            ? patch.color
+            : current.color,
+        font:
+          patch.font && isValidThemeFontId(patch.font)
+            ? patch.font
+            : current.font,
+      };
+
+      settingsRef.current = next;
+      setSettingsState(next);
+      applyThemeCssClasses(next.mode, next.color, next.font);
+      writeGlobalThemeSettings(next);
 
       const uid = profile?.uid;
       if (uid) {
-        writeStoredTheme(userThemeStorageKey(uid), nextTheme);
-        lastServerThemeRef.current = nextTheme;
+        writeUserThemeSettings(uid, next);
+        lastServerEncodedRef.current = encodeThemePreference(next);
         setSavingTheme(true);
         try {
-          await updateThemePreference(nextTheme);
+          await updateThemePreference({
+            themePreference: next.mode,
+            themeColor: next.color,
+            themeFont: next.font,
+          });
+        } catch {
+          // Keep local preference active even if network save fails temporarily
         } finally {
           setSavingTheme(false);
         }
@@ -128,16 +245,49 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [profile?.uid, updateThemePreference],
   );
 
+  const setTheme = useCallback(
+    async (nextTheme: ThemeMode) => {
+      await updateAppearance({ mode: nextTheme });
+    },
+    [updateAppearance],
+  );
+
+  const setColorTheme = useCallback(
+    async (nextColor: ThemeColorId) => {
+      await updateAppearance({ color: nextColor });
+    },
+    [updateAppearance],
+  );
+
+  const setFontTheme = useCallback(
+    async (nextFont: ThemeFontId) => {
+      await updateAppearance({ font: nextFont });
+    },
+    [updateAppearance],
+  );
+
+  const resetTheme = useCallback(async () => {
+    await updateAppearance({ ...DEFAULT_THEME_SETTINGS });
+  }, [updateAppearance]);
+
   const toggleTheme = useCallback(async () => {
-    await setTheme(theme === 'dark' ? 'light' : 'dark');
-  }, [setTheme, theme]);
+    await updateAppearance({
+      mode: settingsRef.current.mode === 'dark' ? 'light' : 'dark',
+    });
+  }, [updateAppearance]);
 
   return (
     <ThemeContext.Provider
       value={{
-        theme,
+        theme: settings.mode,
+        colorTheme: settings.color,
+        fontTheme: settings.font,
         savingTheme,
         setTheme,
+        setColorTheme,
+        setFontTheme,
+        updateAppearance,
+        resetTheme,
         toggleTheme,
       }}
     >

@@ -23,7 +23,6 @@ import {
   Target,
   Users,
   X,
-  FileEdit,
   Image as ImageIcon,
 } from 'lucide-react';
 import { QrCodeModal } from '@/src/components/QrCodeModal';
@@ -68,7 +67,6 @@ import {
   subscribeForm,
   subscribeFormQuestions,
   updateFormApprovement,
-  updateFormEditAnswers,
   updateFormMetadata,
   updateFormPerUserResponseLimit,
   updateFormResponseLimit,
@@ -152,13 +150,8 @@ export function FormBuilderPage() {
     | 'approvement'
     | 'target'
     | 'vault'
-    | 'edit-answers'
     | null
   >(null);
-  const [allowEditAnswersDraft, setAllowEditAnswersDraft] = useState(false);
-  const [savingEditAnswers, setSavingEditAnswers] = useState(false);
-  const [editAnswersError, setEditAnswersError] = useState<string | null>(null);
-  const [confirmEditAnswersSave, setConfirmEditAnswersSave] = useState(false);
   const [scheduleOpenInput, setScheduleOpenInput] = useState('');
   const [scheduleCloseInput, setScheduleCloseInput] = useState('');
   const [scheduleError, setScheduleError] = useState<string | null>(null);
@@ -1423,33 +1416,6 @@ export function FormBuilderPage() {
     }
   };
 
-  const handleOpenEditAnswersModal = () => {
-    setAllowEditAnswersDraft(Boolean(form?.allowEditAnswers));
-    setEditAnswersError(null);
-    setConfirmEditAnswersSave(false);
-    setActiveSettingModal('edit-answers');
-  };
-
-  const handleSaveEditAnswers = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formId || isClosed || savingEditAnswers) return;
-    if (!confirmEditAnswersSave) {
-      setConfirmEditAnswersSave(true);
-      return;
-    }
-    setSavingEditAnswers(true);
-    setEditAnswersError(null);
-    try {
-      await updateFormEditAnswers(formId, allowEditAnswersDraft);
-      setActiveSettingModal(null);
-      setConfirmEditAnswersSave(false);
-    } catch (err: any) {
-      setEditAnswersError(err?.message || 'Gagal menyimpan pengaturan edit jawaban.');
-    } finally {
-      setSavingEditAnswers(false);
-    }
-  };
-
   const handleOpenTargetModal = () => {
     const enabled = Boolean(form?.submissionTargetEnabled);
     setTargetEnabledDraft(enabled);
@@ -2038,32 +2004,6 @@ export function FormBuilderPage() {
                         <span className="whitespace-nowrap">
                           {hasDeadline ? 'Target · Deadline Aktif' : 'Target · Tanpa Deadline'}
                         </span>
-                      )}
-                    </button>
-                  );
-                })()}
-
-                {(() => {
-                  const hasEditAnswers = Boolean(form.allowEditAnswers);
-                  return (
-                    <button
-                      type="button"
-                      onClick={handleOpenEditAnswersModal}
-                      aria-label="Edit Jawaban"
-                      title={hasEditAnswers ? 'Edit Jawaban: Diizinkan' : 'Edit Jawaban'}
-                      className={
-                        hasEditAnswers
-                          ? 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-xl transition-colors cursor-pointer'
-                          : 'inline-flex items-center justify-center p-2 text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer'
-                      }
-                    >
-                      <FileEdit
-                        className={`w-4 h-4 shrink-0 ${
-                          hasEditAnswers ? 'text-brand-600' : ''
-                        }`}
-                      />
-                      {hasEditAnswers && (
-                        <span className="whitespace-nowrap">Edit Jawaban</span>
                       )}
                     </button>
                   );
@@ -2884,96 +2824,6 @@ export function FormBuilderPage() {
                 >
                   {savingTargetConfig && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Simpan</span>
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
-      )}
-
-      {activeSettingModal === 'edit-answers' && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/45 backdrop-blur-[2px] fb-modal-backdrop">
-          <div
-            className="fixed inset-0"
-            onClick={() => setActiveSettingModal(null)}
-            aria-hidden="true"
-          />
-          <form
-            onSubmit={(e) => void handleSaveEditAnswers(e)}
-            className="relative z-10 bg-white rounded-t-[20px] sm:rounded-3xl shadow-[0_16px_48px_rgba(20,35,65,0.16)] max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 border border-slate-200 space-y-4 fb-modal-panel"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-bold text-slate-900">Pengaturan Edit Jawaban</h2>
-              <button
-                type="button"
-                onClick={() => setActiveSettingModal(null)}
-                aria-label="Tutup pengaturan edit jawaban"
-                className="min-w-9 min-h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <label className="flex items-center justify-between gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl cursor-pointer">
-                <div>
-                  <span className="block text-sm font-medium text-slate-900">
-                    Izinkan Responden Mengedit Jawaban
-                  </span>
-                  <span className="block text-xs text-slate-500 mt-0.5">
-                    Responden dapat mengubah atau memperbarui jawaban mereka setelah dikirim.
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  disabled={isClosed || savingEditAnswers}
-                  checked={allowEditAnswersDraft}
-                  onChange={(e) => {
-                    setAllowEditAnswersDraft(e.target.checked);
-                    setEditAnswersError(null);
-                    setConfirmEditAnswersSave(false);
-                  }}
-                  className="w-4 h-4 accent-brand-600 rounded cursor-pointer shrink-0"
-                />
-              </label>
-
-              {confirmEditAnswersSave && (
-                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl space-y-2">
-                  <p className="text-xs font-semibold text-amber-900">
-                    Konfirmasi Eksekusi Perubahan
-                  </p>
-                  <p className="text-xs text-amber-800">
-                    Apakah Anda yakin ingin menyimpan pengaturan edit jawaban ini? Perubahan akan langsung diterapkan pada formulir.
-                  </p>
-                </div>
-              )}
-
-              {editAnswersError && (
-                <p role="alert" className="text-xs text-red-600">
-                  {editAnswersError}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveSettingModal(null);
-                  setConfirmEditAnswersSave(false);
-                }}
-                className="min-h-10 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
-              >
-                Batal
-              </button>
-              {!isClosed && (
-                <button
-                  type="submit"
-                  disabled={savingEditAnswers}
-                  className="inline-flex items-center gap-1.5 min-h-10 px-5 py-2 text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-full shadow-xs transition-all active:scale-[0.98] cursor-pointer"
-                >
-                  {savingEditAnswers && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{confirmEditAnswersSave ? 'Ya, Simpan & Eksekusi' : 'Simpan'}</span>
                 </button>
               )}
             </div>

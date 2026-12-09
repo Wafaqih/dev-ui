@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Menu,
   Moon,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Sun,
@@ -19,9 +20,11 @@ import {
   X,
 } from 'lucide-react';
 import { NotificationBell } from '@/src/components/NotificationBell';
+import { ThemeCustomizerModal } from '@/src/components/ThemeCustomizerModal';
 import { TierBadgeIcon } from '@/src/components/TierBadgeIcon';
 import { UpgradePassModal } from '@/src/components/UpgradePassModal';
 import { APP_VERSION } from '@/src/config/appInfo';
+import { getThemeColorPreset } from '@/src/config/themes';
 import {
   formatIdrCurrency,
   getNextUpgradeTier,
@@ -63,7 +66,8 @@ const NAV_ITEMS = [
 
 export function AppLayout({ children }: AppLayoutProps) {
   const { profile, entitlement } = useAuth();
-  const { theme, setTheme, savingTheme } = useTheme();
+  const { theme, colorTheme, setTheme, savingTheme } = useTheme();
+  const activeColorPreset = getThemeColorPreset(colorTheme);
   const location = useLocation();
   const remainingPassDays =
     entitlement.isActivePass &&
@@ -101,6 +105,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     isNotificationSoundEnabled(),
   );
@@ -357,7 +362,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                 onClick={handleToggleTheme}
                 disabled={savingTheme}
                 title={theme === 'dark' ? 'Mode terang (aktif: gelap)' : 'Mode gelap (aktif: terang)'}
-                aria-label="Ganti tema tampilan"
+                aria-label="Ganti mode terang atau gelap"
                 className="min-w-10 min-h-10 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {theme === 'dark' ? (
@@ -365,6 +370,15 @@ export function AppLayout({ children }: AppLayoutProps) {
                 ) : (
                   <Moon className="w-4 h-4 text-slate-600" />
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setThemeModalOpen(true)}
+                title={`Atur tema & font (${activeColorPreset.name})`}
+                aria-label="Atur tema warna dan font"
+                className="min-w-10 min-h-10 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              >
+                <Palette className="w-4 h-4 text-brand-600" />
               </button>
               {profile && (
                 <NotificationBell
@@ -438,6 +452,23 @@ export function AppLayout({ children }: AppLayoutProps) {
                 </button>
               </div>
               )}
+              <button
+                type="button"
+                onClick={() => setThemeModalOpen(true)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-100/80 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0"
+                    style={{ backgroundColor: activeColorPreset.swatches.primary }}
+                  />
+                  <span className="text-xs font-medium text-slate-700 truncate">
+                    Tema · {activeColorPreset.name}
+                  </span>
+                </span>
+                <Palette className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+              </button>
               <div className="px-3 pt-3 border-t border-slate-100 text-xs text-slate-500 tabular-nums">
                 Forbuz - Versi {APP_VERSION}
               </div>
@@ -456,6 +487,15 @@ export function AppLayout({ children }: AppLayoutProps) {
           />
         </Link>
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setThemeModalOpen(true)}
+            title={`Atur tema & font (${activeColorPreset.name})`}
+            aria-label="Atur tema warna dan font"
+            className="min-w-11 min-h-11 inline-flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+          >
+            <Palette className="w-4 h-4 text-brand-600" />
+          </button>
           <button
             type="button"
             onClick={handleToggleTheme}
@@ -558,6 +598,11 @@ export function AppLayout({ children }: AppLayoutProps) {
         open={upgradeModalOpen}
         initialTier={recommendedTier}
         onClose={() => setUpgradeModalOpen(false)}
+      />
+
+      <ThemeCustomizerModal
+        open={themeModalOpen}
+        onClose={() => setThemeModalOpen(false)}
       />
     </div>
   );

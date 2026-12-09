@@ -445,85 +445,8 @@ export function TakeItemStatusView({
             Tidak ada item yang cocok dengan filter saat ini.
           </div>
         ) : (
-          <>
-            {/* Mobile List View (< md) */}
-            <div className="md:hidden divide-y divide-slate-100">
-              {filteredItems.map((item) => (
-                <div key={item.id} className="p-4 space-y-2 hover:bg-slate-50/60 transition-colors">
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900">
-                        <span className="font-mono tabular-nums text-xs text-slate-400 mr-1.5">
-                          #{item.number}
-                        </span>
-                        {item.label}
-                      </p>
-                      {isMulti && item.maxPerUser !== null && (
-                        <p className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
-                          Maks. {item.maxPerUser}/orang
-                        </p>
-                      )}
-                    </div>
-
-                    {isMulti ? (
-                      <span
-                        className={`shrink-0 inline-flex items-center px-2 py-0.5 text-[11px] font-mono tabular-nums font-medium rounded-lg border ${
-                          item.isFull
-                            ? 'bg-red-50 text-red-700 border-red-200'
-                            : 'bg-brand-50 text-brand-700 border-brand-200'
-                        }`}
-                      >
-                        {item.totalClaimed}
-                        {item.totalStock !== null ? `/${item.totalStock}` : '/∞'}
-                      </span>
-                    ) : (
-                      <span
-                        className={`shrink-0 inline-flex items-center px-2 py-0.5 text-[11px] font-medium rounded-lg border ${
-                          item.effectiveStatus === 'taken'
-                            ? 'bg-brand-50 text-brand-700 border-brand-200'
-                            : 'bg-slate-50 text-slate-600 border-slate-200'
-                        }`}
-                      >
-                        {item.effectiveStatus === 'taken' ? 'Diambil' : 'Tersedia'}
-                      </span>
-                    )}
-                  </div>
-
-                  {isMulti ? (
-                    item.claims.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 leading-relaxed">
-                        {item.claims.map((claim, cIdx) => (
-                          <span key={claim.userId} className="inline-flex items-baseline gap-1">
-                            {cIdx > 0 && (
-                              <span aria-hidden="true" className="text-slate-300 mr-1">
-                                ·
-                              </span>
-                            )}
-                            <span className="font-medium text-slate-800">{claim.userName}</span>
-                            <span className="font-mono tabular-nums text-brand-600 font-semibold">
-                              ({claim.quantity})
-                            </span>
-                          </span>
-                        ))}
-                      </div>
-                    )
-                  ) : (
-                    item.effectiveStatus !== 'available' && (
-                      <p className="text-xs text-slate-600">
-                        Pengguna:{' '}
-                        <span className="font-medium text-slate-900">
-                          {item.takenByName ?? '-'}
-                        </span>
-                      </p>
-                    )
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {/* Desktop Table View (>= md) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200/80 bg-slate-50/80 text-xs font-semibold text-slate-600">
                     <th className="py-3 px-4 w-14 text-right">No</th>
@@ -633,7 +556,6 @@ export function TakeItemStatusView({
                 </tbody>
               </table>
             </div>
-          </>
         )}
       </div>
 
@@ -649,37 +571,7 @@ export function TakeItemStatusView({
             </span>
           </div>
 
-          <div className="md:hidden divide-y divide-slate-100">
-            {userSummary.map((row) => (
-              <div key={row.key} className="p-4 space-y-1.5 hover:bg-slate-50/60 transition-colors">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-slate-900 truncate">{row.name}</p>
-                  <span className="shrink-0 font-mono tabular-nums text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-lg">
-                    {row.total} {isMulti ? 'unit' : 'item'}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 leading-relaxed">
-                  {row.items.map((entry, eIdx) => (
-                    <span key={`${row.key}-${entry.label}-${eIdx}`}>
-                      {eIdx > 0 && (
-                        <span aria-hidden="true" className="text-slate-300 mr-2">
-                          ·
-                        </span>
-                      )}
-                      <span>{entry.label}</span>
-                      {isMulti && (
-                        <span className="ml-1 font-mono tabular-nums font-semibold text-slate-800">
-                          ({entry.quantity})
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="hidden md:block overflow-x-auto">
+          <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200/80 bg-slate-50/80 text-xs font-semibold text-slate-600">

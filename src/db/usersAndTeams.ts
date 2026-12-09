@@ -28,11 +28,20 @@ import {
 } from '../lib/authSession.ts';
 import { resolveEffectiveTier, PLAN_DEFINITIONS, type PlanTier } from '../config/plans.ts';
 import {
+  encodeThemePreference,
+  isValidThemeColorId,
+  isValidThemeFontId,
+  isValidThemeMode,
+  parseThemePreference,
+  type ThemeColorId,
+  type ThemeFontId,
+  type ThemeMode,
+} from '../config/themes.ts';
+import {
   maskAccountHolder,
   type AccountType,
   type TeamInviteMode,
   type TeamRelationType,
-  type ThemeMode,
   type VisibilityScope,
 } from '../types/user.ts';
 import {
@@ -43,7 +52,6 @@ import {
 } from '../types/socialMedia.ts';
 
 const VALID_ACCOUNT_TYPES = new Set<AccountType>(['standard', 'pic', 'creator', 'team']);
-const VALID_THEME_MODES = new Set<ThemeMode>(['light', 'dark']);
 const VALID_VISIBILITY_SCOPES = new Set<VisibilityScope>(['private', 'team', 'public']);
 
 function normalizeVisibilityScope(
@@ -284,6 +292,7 @@ export async function backfillLegacyUsersOnBootDb(): Promise<number> {
 }
 
 export function serializeUser(row: typeof users.$inferSelect) {
+  const parsedTheme = parseThemePreference(row.themePreference);
   return {
     uid: row.uid,
     name: row.name,
@@ -293,7 +302,9 @@ export function serializeUser(row: typeof users.$inferSelect) {
     accountType: (VALID_ACCOUNT_TYPES.has(row.accountType as AccountType)
       ? row.accountType
       : 'standard') as AccountType,
-    themePreference: (row.themePreference === 'dark' ? 'dark' : 'light') as ThemeMode,
+    themePreference: parsedTheme.mode,
+    themeColor: parsedTheme.color,
+    themeFont: parsedTheme.font,
     whatsapp: row.whatsapp ?? '',
     telegram: row.telegram ?? '',
     contactVisibility: normalizeVisibilityScope(row.contactVisibility),
@@ -356,6 +367,8 @@ export async function getUserByUid(uid: string) {
         hasGoogleLinked: true,
         accountType: 'creator' as const,
         themePreference: 'light' as const,
+        themeColor: 'default' as const,
+        themeFont: 'default' as const,
         whatsapp: '',
         telegram: '',
         contactVisibility: 'team' as const,
@@ -1045,17 +1058,89 @@ export async function updateUserAccountTypeDb(uid: string, rawType: unknown) {
   }
 }
 
-export async function updateUserThemePreferenceDb(uid: string, rawTheme: unknown) {
-  if (typeof rawTheme !== 'string' || !VALID_THEME_MODES.has(rawTheme as ThemeMode)) {
+export async function updateUserThemePreferenceDb(
+  uid: string,
+  rawTheme: unknown,
+) {
+  let nextMode: ThemeMode | undefined;
+  let nextColor: ThemeColorId | undefined;
+  let nextFont: ThemeFontId | undefined;
+
+  if (typeof rawTheme === 'string') {
+    const trimmed = rawTheme.trim();
+    if (trimmed.includes('|')) {
+      const parts = trimmed.split('|');
+      if (
+        parts.length !== 3 ||
+        !isValidThemeMode(parts[0]) ||
+        !isValidThemeColorId(parts[1]) ||
+        !isValidThemeFontId(parts[2])
+      ) {
+        throw new AppHttpError(400, 'Pilihan tema tampilan tidak valid.');
+      }
+      nextMode = parts[0];
+      nextColor = parts[1];
+      nextFont = parts[2];
+    } else {
+      if (!isValidThemeMode(trimmed)) {
+        throw new AppHttpError(400, 'Pilihan tema tampilan tidak valid.');
+      }
+      nextMode = trimmed;
+    }
+  } else if (rawTheme && typeof rawTheme === 'object') {
+    const record = rawTheme as Record<string, unknown>;
+    if (record.themePreference !== undefined) {
+      if (!isValidThemeMode(record.themePreference)) {
+        throw new AppHttpError(400, 'Mode tampilan tidak valid.');
+      }
+      nextMode = record.themePreference;
+    }
+    if (record.themeColor !== undefined) {
+      if (!isValidThemeColorId(record.themeColor)) {
+        throw new AppHttpError(400, 'Pilihan tema warna tidak valid.');
+      }
+      nextColor = record.themeColor;
+    }
+    if (record.themeFont !== undefined) {
+      if (!isValidThemeFontId(record.themeFont)) {
+        throw new AppHttpError(400, 'Pilihan gaya font tidak valid.');
+      }
+      nextFont = record.themeFont;
+    }
+    if (
+      nextMode === undefined &&
+      nextColor === undefined &&
+      nextFont === undefined
+    ) {
+      throw new AppHttpError(400, 'Pilihan tema tampilan tidak valid.');
+    }
+  } else {
     throw new AppHttpError(400, 'Pilihan tema tampilan tidak valid.');
   }
 
   try {
+    const existingRows = await db
+      .select({ themePreference: users.themePreference })
+      .from(users)
+      .where(eq(users.uid, uid))
+      .limit(1);
+
+    if (!existingRows[0]) {
+      throw new AppHttpError(404, 'Profil pengguna tidak ditemukan.');
+    }
+
+    const current = parseThemePreference(existingRows[0].themePreference);
+    const encoded = encodeThemePreference({
+      mode: nextMode ?? current.mode,
+      color: nextColor ?? current.color,
+      font: nextFont ?? current.font,
+    });
+
     const now = new Date();
     const updated = await db
       .update(users)
       .set({
-        themePreference: rawTheme,
+        themePreference: encoded,
         updatedAt: now,
       })
       .where(eq(users.uid, uid))
